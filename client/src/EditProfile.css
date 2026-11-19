@@ -1,0 +1,676 @@
+.gl-edit-page {
+  min-height: 100vh;
+  background-color: #f6f9f7;
+  color: #123b2b;
+  display: flex;
+  flex-direction: column;
+}
+
+
+.gl-edit-topbar {
+  background-color: #0c2b1d;
+  color: #8be3ab;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.gl-edit-topbar-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gl-edit-topbar-inner svg {
+  width: 14px;
+  height: 14px;
+  stroke: #8be3ab;
+}
+
+
+.gl-edit-navbar {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2ebe4;
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  box-shadow: 0 2px 10px rgba(18, 59, 43, 0.03);
+}
+
+.gl-edit-navbar-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gl-edit-brand-logo {
+  height: 32px;
+  width: auto;
+  display: block;
+}
+
+.gl-edit-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.gl-edit-nav-item {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #355343;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.gl-edit-nav-item:hover {
+  color: #123b2b;
+}
+
+.gl-edit-nav-item.active {
+  color: #16533c;
+  border-bottom: 2px solid #16533c;
+  padding-bottom: 2px;
+}
+
+.gl-edit-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #eef6f1;
+  color: #16533c;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid #cfe2d6;
+  transition: all 0.15s ease;
+}
+
+.gl-edit-back-btn:hover {
+  background-color: #e2f0e7;
+  border-color: #16533c;
+  transform: translateX(-2px);
+}
+
+.gl-edit-back-btn svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+}
+
+
+.gl-edit-hero {
+  background:
+    radial-gradient(ellipse at 15% 30%, rgba(206, 240, 222, 0.65) 0%, rgba(235, 247, 240, 0.35) 45%, transparent 70%),
+    radial-gradient(ellipse at 85% 20%, rgba(215, 235, 225, 0.5) 0%, transparent 60%),
+    #eef4f0;
+  padding: 36px 0 44px 0;
+  border-bottom: 1px solid #dce8e0;
+}
+
+.gl-edit-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px;
+  width: 100%;
+}
+
+.gl-edit-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #5d7567;
+  margin-bottom: 14px;
+}
+
+.gl-edit-breadcrumb a {
+  color: #5d7567;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.gl-edit-breadcrumb a:hover {
+  color: #16533c;
+  text-decoration: underline;
+}
+
+.gl-edit-breadcrumb-sep {
+  opacity: 0.5;
+}
+
+.gl-edit-breadcrumb-current {
+  color: #123b2b;
+  font-weight: 600;
+}
+
+.gl-edit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background-color: #d1f4e0;
+  color: #0f593b;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+  border: 1px solid #b5e8cb;
+}
+
+.gl-edit-badge svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.gl-edit-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 34px;
+  font-weight: 600;
+  color: #123b2b;
+  margin: 0 0 8px 0;
+  line-height: 1.2;
+}
+
+.gl-edit-subtitle {
+  font-size: 14.5px;
+  color: #4f6859;
+  margin: 0;
+  max-width: 580px;
+  line-height: 1.5;
+}
+
+
+.gl-edit-main {
+  padding: 40px 0 60px 0;
+  flex: 1;
+}
+
+.gl-edit-grid {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+
+.gl-edit-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.gl-edit-card {
+  background-color: #ffffff;
+  border: 1px solid #dce7e0;
+  border-radius: 18px;
+  padding: 28px 24px;
+  box-shadow:
+    0 12px 30px -10px rgba(18, 59, 43, 0.06),
+    0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+.gl-avatar-preview-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.gl-avatar-ring {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #184230 0%, #0d2e1f 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 700;
+  font-family: "Playfair Display", Georgia, serif;
+  box-shadow:
+    0 0 0 4px #ffffff,
+    0 0 0 7px #a0e8be,
+    0 10px 24px rgba(18, 59, 43, 0.2);
+  overflow: hidden;
+  margin-bottom: 16px;
+  position: relative;
+}
+
+.gl-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gl-avatar-user-name {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #123b2b;
+  margin: 0 0 4px 0;
+}
+
+.gl-avatar-user-email {
+  font-size: 13px;
+  color: #5c7566;
+  margin: 0 0 10px 0;
+  word-break: break-all;
+}
+
+.gl-avatar-role-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background-color: #daf5e5;
+  color: #0f593b;
+  border: 1px solid #bcecd0;
+}
+
+.gl-avatar-role-tag.admin {
+  background-color: #16533c;
+  color: #ffffff;
+  border-color: #16533c;
+}
+
+.gl-avatar-role-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #10b981;
+}
+
+.gl-avatar-role-tag.admin .gl-avatar-role-dot {
+  background-color: #8be3ab;
+}
+
+
+.gl-sidebar-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #728c7d;
+  margin: 0 0 12px 0;
+}
+
+.gl-quick-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gl-quick-link-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: #f7faf8;
+  border: 1px solid #e1ebe4;
+  color: #1b4332;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.gl-quick-link-item:hover {
+  background-color: #eaf4ed;
+  border-color: #16533c;
+  transform: translateX(2px);
+}
+
+.gl-quick-link-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gl-quick-link-icon {
+  width: 16px;
+  height: 16px;
+  stroke: #1b5e43;
+}
+
+.gl-quick-link-arrow {
+  width: 14px;
+  height: 14px;
+  stroke: #8fa196;
+}
+
+
+.gl-form-card {
+  background-color: #ffffff;
+  border: 1px solid #dce7e0;
+  border-radius: 20px;
+  padding: 36px 34px;
+  box-shadow:
+    0 16px 36px -12px rgba(18, 59, 43, 0.07),
+    0 4px 12px rgba(0, 0, 0, 0.02);
+}
+
+.gl-card-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #e7eee9;
+}
+
+.gl-card-section-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background-color: #eaf6ee;
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid #cfe5d7;
+}
+
+.gl-card-section-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+}
+
+.gl-card-section-text h2 {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: #123b2b;
+  margin: 0;
+}
+
+.gl-card-section-text p {
+  font-size: 13px;
+  color: #556f60;
+  margin: 2px 0 0 0;
+}
+
+
+.gl-edit-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-bottom: 24px;
+  line-height: 1.4;
+}
+
+.gl-edit-alert svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.gl-edit-alert.success {
+  background-color: #e6f6ee;
+  color: #0f593b;
+  border: 1px solid #bfe8d3;
+}
+
+.gl-edit-alert.error {
+  background-color: #fdf2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+
+.gl-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.gl-field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gl-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gl-field-label-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #123b2b;
+}
+
+.gl-field-label-hint {
+  font-size: 12px;
+  color: #7b9485;
+}
+
+.gl-field-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background-color: #f7faf8;
+  border: 1.5px solid #dbe6de;
+  border-radius: 11px;
+  height: 48px;
+  transition: all 0.2s ease;
+}
+
+.gl-field-input-wrap:focus-within {
+  background-color: #ffffff;
+  border-color: #16533c;
+  box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.12);
+}
+
+.gl-field-icon {
+  width: 18px;
+  height: 18px;
+  stroke: #6c8677;
+  margin-left: 14px;
+  flex-shrink: 0;
+}
+
+.gl-field-input {
+  flex: 1;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0 14px 0 12px;
+  font-family: inherit;
+  font-size: 14.5px;
+  color: #123b2b;
+  outline: none;
+}
+
+.gl-field-input::placeholder {
+  color: #93a89c;
+}
+
+
+.gl-field-input-wrap.readonly {
+  background-color: #f1f5f2;
+  border-color: #e0e9e2;
+  cursor: not-allowed;
+}
+
+.gl-field-input.readonly {
+  color: #4f6658;
+  cursor: not-allowed;
+}
+
+.gl-readonly-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #e2ede5;
+  color: #1b5e43;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  margin-right: 12px;
+}
+
+.gl-readonly-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+.gl-field-support-text {
+  font-size: 12px;
+  color: #5c7767;
+  line-height: 1.45;
+  margin: 2px 0 0 0;
+}
+
+.gl-field-support-text a {
+  color: #16533c;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.gl-field-support-text a:hover {
+  color: #0b3825;
+}
+
+
+.gl-edit-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 20px;
+  border-top: 1px solid #e7eee9;
+}
+
+.gl-edit-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 28px;
+  background-color: #16533c;
+  color: #ffffff;
+  border: none;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 14px rgba(22, 83, 60, 0.22);
+}
+
+.gl-edit-submit-btn:hover:not(:disabled) {
+  background-color: #0e3b2a;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(22, 83, 60, 0.28);
+}
+
+.gl-edit-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.gl-edit-submit-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+}
+
+.gl-edit-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 20px;
+  background-color: transparent;
+  color: #496354;
+  border: 1px solid #d4e0d7;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.gl-edit-cancel-btn:hover {
+  background-color: #f1f6f3;
+  color: #123b2b;
+  border-color: #b7cbbf;
+}
+
+
+.gl-edit-loading {
+  text-align: center;
+  padding: 60px 20px;
+  color: #3b5a48;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.gl-edit-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #cfe2d6;
+  border-top-color: #16533c;
+  border-radius: 50%;
+  animation: glEditSpin 0.7s linear infinite;
+}
+
+@keyframes glEditSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+@media (max-width: 860px) {
+  .gl-edit-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .gl-edit-nav-links {
+    display: none;
+  }
+
+  .gl-edit-title {
+    font-size: 28px;
+  }
+
+  .gl-form-card {
+    padding: 26px 20px;
+  }
+}

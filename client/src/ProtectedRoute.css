@@ -1,0 +1,33 @@
+.gl-auth-guard-loader {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background-color: #f7faf8;
+  font-family: inherit;
+  color: #1a4331;
+}
+
+.gl-auth-guard-spinner {
+  width: 42px;
+  height: 42px;
+  border: 3.5px solid #d4e7db;
+  border-top-color: #123b2b;
+  border-radius: 50%;
+  animation: glGuardSpin 0.7s linear infinite;
+}
+
+.gl-auth-guard-loader p {
+  font-size: 14px;
+  font-weight: 600;
+  color: #3b5a4a;
+  letter-spacing: -0.01em;
+}
+
+@keyframes glGuardSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

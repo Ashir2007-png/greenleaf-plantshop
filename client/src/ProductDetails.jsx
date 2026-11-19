@@ -1,0 +1,569 @@
+import { useEffect, useState, useCallback, useRef } from "react";
+import "./ProductDetails.css";
+import "./Shop.css";
+import Header from "./components/Header.jsx";
+
+import { API_BASE } from "./config/api.js";
+
+export default function ProductDetails({ productId: propProductId }) {
+  let productId = propProductId;
+  if (!productId) {
+    const parts = window.location.pathname.split("/product/");
+    if (parts.length > 1) {
+      productId = parts[1].replace(/\/$/, "");
+    }
+  }
+
+  const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [quantity, setQuantity] = useState(1);
+  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+
+  const [isZooming, setIsZooming] = useState(false);
+  const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
+  const imageRef = useRef(null);
+
+  const token =
+    localStorage.getItem("greenleafToken") ||
+    sessionStorage.getItem("greenleafToken") ||
+    localStorage.getItem("token") ||
+    sessionStorage.getItem("token");
+
+  const isAdmin = (() => {
+    try {
+      const raw =
+        localStorage.getItem("greenleafUser") ||
+        sessionStorage.getItem("greenleafUser");
+      return raw ? JSON.parse(raw).role === "admin" : false;
+    } catch {
+      return false;
+    }
+  })();
+
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage("");
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    if (!productId) {
+      setError("Product identifier missing");
+      setLoading(false);
+      return;
+    }
+
+    async function loadProduct() {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`${API_BASE}/products/${productId}`);
+        if (!res.ok) {
+          setError("This specimen is no longer available in our collection.");
+          setProduct(null);
+        } else {
+          const data = await res.json();
+          setProduct(data.product);
+          setRelated(data.relatedProducts || []);
+          setActiveImageIndex(0);
+          setQuantity(1);
+        }
+      } catch {
+        setError("Failed to load specimen details.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadProduct();
+  }, [productId]);
+
+  useEffect(() => {
+    if (!token || !productId) return;
+    async function checkWishlist() {
+      try {
+        const res = await fetch(`${API_BASE}/wishlist`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const found = (data.items || []).some((p) => p._id === productId);
+          setIsWishlisted(found);
+        }
+      } catch {}
+    }
+    checkWishlist();
+  }, [token, productId]);
+
+  function handleMouseMove(e) {
+    if (!imageRef.current) return;
+    const { left, top, width, height } = imageRef.current.getBoundingClientRect();
+    const x = ((e.clientX - left) / width) * 100;
+    const y = ((e.clientY - top) / height) * 100;
+    setZoomPos({
+      x: Math.max(0, Math.min(100, x)),
+      y: Math.max(0, Math.min(100, y)),
+    });
+  }
+
+  async function handleToggleWishlist() {
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/wishlist/toggle`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ productId: product._id }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setIsWishlisted(data.isWishlisted);
+        showToast(
+          data.isWishlisted
+            ? "Saved to your Wishlist!"
+            : "Removed from Wishlist"
+        );
+      }
+    } catch {
+      showToast("Could not update wishlist");
+    }
+  }
+
+  async function handleAddToCart() {
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+
+    if (product.stock <= 0) {
+      showToast("Specimen is currently sold out");
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/cart/add`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ productId: product._id, quantity }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        showToast(`Added ${quantity} ${product.name} to Cart!`);
+        if (isWishlisted) {
+          setIsWishlisted(false);
+        }
+      } else {
+        showToast(data.message || "Failed to add to cart");
+      }
+    } catch {
+      showToast("Error adding item to cart");
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="gl-details-container">
+        <Header activeNav="shop" />
+        <div className="gl-details-main">
+          <div className="gl-shop-empty">
+            <p>Loading botanical specimen...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !product) {
+    return (
+      <div className="gl-details-container">
+        <Header activeNav="shop" />
+        <div className="gl-details-main">
+          <div className="gl-details-error">
+            <h2 className="gl-shop-empty-title">Specimen Unavailable</h2>
+            <p className="gl-shop-empty-desc">
+              {error || "The plant you are looking for is currently not available."}
+            </p>
+            <a
+              href="/shop"
+              className="gl-product-add-cart-btn"
+              style={{ display: "inline-flex", textDecoration: "none" }}
+            >
+              Return to Plant Catalog
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const images =
+    product.images && product.images.length > 0
+      ? product.images
+      : ["/catalog/products/monstera-deliciosa.jpg"];
+  const currentImg = images[activeImageIndex] || images[0];
+
+  const discountPercent =
+    product.discountPrice && product.discountPrice < product.price
+      ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
+      : 0;
+  const finalPrice = product.discountPrice || product.price;
+  const maxBuyable = Math.min(10, product.stock);
+
+  return (
+    <div className="gl-details-container">
+      <Header activeNav="shop" />
+
+      <main className="gl-details-main">
+        <div className="gl-breadcrumbs">
+          <a href="/">Home</a>
+          <span className="gl-breadcrumbs-sep">/</span>
+          <a href="/shop">Shop</a>
+          <span className="gl-breadcrumbs-sep">/</span>
+          {product.category?.name && (
+            <>
+              <a href={`/shop?category=${product.category._id}`}>
+                {product.category.name}
+              </a>
+              <span className="gl-breadcrumbs-sep">/</span>
+            </>
+          )}
+          <span className="gl-breadcrumbs-current">{product.name}</span>
+        </div>
+
+        <section className="gl-details-grid">
+          <div className="gl-gallery-wrap">
+            <div
+              ref={imageRef}
+              className="gl-gallery-main-view"
+              onMouseEnter={() => setIsZooming(true)}
+              onMouseLeave={() => setIsZooming(false)}
+              onMouseMove={handleMouseMove}
+            >
+              <img
+                src={currentImg}
+                alt={product.name}
+                className="gl-gallery-main-img"
+              />
+              {isZooming && (
+                <div
+                  className="gl-zoom-result"
+                  style={{
+                    backgroundImage: `url(${currentImg})`,
+                    backgroundPosition: `${zoomPos.x}% ${zoomPos.y}%`,
+                    backgroundSize: "220%",
+                  }}
+                />
+              )}
+            </div>
+
+            {images.length > 1 && (
+              <div className="gl-gallery-thumbs">
+                {images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActiveImageIndex(idx)}
+                    className={`gl-gallery-thumb-btn ${
+                      activeImageIndex === idx ? "active" : ""
+                    }`}
+                  >
+                    <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="gl-details-info">
+            <span className="gl-details-category-pill">
+              {product.category?.name || "Botanical Specimen"}
+            </span>
+            <h1 className="gl-details-title">{product.name}</h1>
+
+            <div className="gl-details-pricing">
+              <span className="gl-details-price">
+                ₹{finalPrice.toLocaleString()}
+              </span>
+              {product.discountPrice && product.discountPrice < product.price && (
+                <>
+                  <span className="gl-details-original">
+                    ₹{product.price.toLocaleString()}
+                  </span>
+                  <span className="gl-details-discount">
+                    Save {discountPercent}%
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="gl-details-stock-status">
+              <span
+                className={`gl-stock-dot ${
+                  product.stock > 0 ? "in-stock" : "out-stock"
+                }`}
+              />
+              {product.stock > 0 ? (
+                <span style={{ color: "#166534" }}>
+                  In Stock ({product.stock} specimens available)
+                </span>
+              ) : (
+                <span style={{ color: "#b91c1c" }}>
+                  Currently Out of Stock
+                </span>
+              )}
+            </div>
+
+            {product.highlights && product.highlights.length > 0 && (
+              <div className="gl-details-highlights">
+                {product.highlights.map((h, i) => (
+                  <span key={i} className="gl-details-highlight-chip">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>{h}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <h3 className="gl-details-desc-title">Specimen Overview</h3>
+            <p className="gl-details-description">{product.description}</p>
+
+            <div className="gl-details-actions">
+              {!isAdmin ? (
+                <>
+                  {product.stock > 0 && (
+                    <div className="gl-qty-control">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        disabled={quantity <= 1}
+                        className="gl-qty-btn"
+                      >
+                        –
+                      </button>
+                      <span className="gl-qty-display">{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuantity((q) => Math.min(maxBuyable, q + 1))
+                        }
+                        disabled={quantity >= maxBuyable}
+                        className="gl-qty-btn"
+                      >
+                        +
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={product.stock <= 0}
+                    onClick={handleAddToCart}
+                    className="gl-btn-add-cart"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ width: "18px", height: "18px" }}
+                      aria-hidden="true"
+                    >
+                      <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                      <line x1="3" y1="6" x2="21" y2="6" />
+                      <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg>
+                    <span>
+                      {product.stock > 0 ? "Add to Botanical Cart" : "Out of Stock"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleWishlist}
+                    className={`gl-btn-wishlist ${isWishlisted ? "active" : ""}`}
+                    title={
+                      isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"
+                    }
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill={isWishlisted ? "currentColor" : "none"}
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ width: "20px", height: "20px" }}
+                      aria-hidden="true"
+                    >
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  </button>
+                </>
+              ) : (
+                <a
+                  href="/admin/products"
+                  className="gl-btn-add-cart"
+                  style={{ textDecoration: "none", background: "#1b4d36" }}
+                  title="Manage this specimen in Admin Panel"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{ width: "18px", height: "18px" }}
+                    aria-hidden="true"
+                  >
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                  </svg>
+                  <span>Manage Specimen in Admin</span>
+                </a>
+              )}
+            </div>
+
+            <div className="gl-details-perks">
+              <div className="gl-perk-item">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                >
+                  <rect x="1" y="3" width="15" height="13" />
+                  <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                  <circle cx="5.5" cy="18.5" r="2.5" />
+                  <circle cx="18.5" cy="18.5" r="2.5" />
+                </svg>
+                <span>Protected climate-controlled courier packaging</span>
+              </div>
+              <div className="gl-perk-item">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>30-Day Healthy Plant Guarantee or free replacement</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {related.length > 0 && (
+          <section className="gl-related-section">
+            <h2 className="gl-related-title">Complementary Botanical Specimens</h2>
+            <div className="gl-shop-products-grid">
+              {related.map((rp) => {
+                const rpDiscount =
+                  rp.discountPrice && rp.discountPrice < rp.price
+                    ? Math.round(((rp.price - rp.discountPrice) / rp.price) * 100)
+                    : 0;
+                const rpPrice = rp.discountPrice || rp.price;
+                const rpImg =
+                  rp.images && rp.images[0]
+                    ? rp.images[0]
+                    : "/catalog/products/monstera-deliciosa.jpg";
+
+                return (
+                  <article
+                    key={rp._id}
+                    className="gl-product-card"
+                    onClick={() => (window.location.href = `/product/${rp._id}`)}
+                  >
+                    <div className="gl-product-img-wrap">
+                      <img
+                        src={rpImg}
+                        alt={rp.name}
+                        className="gl-product-img"
+                        loading="lazy"
+                      />
+                      {rpDiscount > 0 && (
+                        <span className="gl-product-discount-pill">
+                          -{rpDiscount}%
+                        </span>
+                      )}
+                    </div>
+                    <div className="gl-product-body">
+                      <span className="gl-product-category">
+                        {rp.category?.name || "Botanical Specimen"}
+                      </span>
+                      <h3 className="gl-product-name">{rp.name}</h3>
+                      <div className="gl-product-footer">
+                        <span className="gl-product-price">
+                          ₹{rpPrice.toLocaleString()}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            color: rp.stock > 0 ? "#166534" : "#b91c1c",
+                          }}
+                        >
+                          {rp.stock > 0 ? "In Stock" : "Sold Out"}
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {toastMessage && (
+        <div className="gl-shop-toast">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ width: "16px", height: "16px" }}
+            aria-hidden="true"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}

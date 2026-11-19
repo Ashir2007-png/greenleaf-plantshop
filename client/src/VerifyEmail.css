@@ -1,0 +1,470 @@
+.gl-verify-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f7f9f7;
+  color: #123b2b;
+}
+
+
+.gl-verify-topbar {
+  background-color: #0c2b1d;
+  color: #8be3ab;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 16px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.gl-verify-topbar-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gl-verify-topbar-inner svg {
+  width: 14px;
+  height: 14px;
+  stroke: #8be3ab;
+}
+
+
+.gl-verify-navbar {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2ebe4;
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  box-shadow: 0 2px 10px rgba(18, 59, 43, 0.03);
+}
+
+.gl-verify-navbar-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gl-verify-brand-logo {
+  height: 32px;
+  width: auto;
+  display: block;
+}
+
+.gl-verify-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.gl-verify-nav-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #355343;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.gl-verify-nav-link:hover {
+  color: #123b2b;
+}
+
+
+.gl-verify-hero {
+  flex: 1;
+  padding: 50px 0 80px 0;
+  background:
+    radial-gradient(ellipse at 10% 20%, rgba(206, 240, 222, 0.7) 0%, rgba(235, 247, 240, 0.4) 40%, transparent 65%),
+    radial-gradient(ellipse at 90% 30%, rgba(215, 235, 225, 0.45) 0%, transparent 55%),
+    #eef3ef;
+}
+
+.gl-verify-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px;
+  width: 100%;
+}
+
+.gl-verify-grid {
+  display: grid;
+  grid-template-columns: 1fr 480px;
+  gap: 56px;
+  align-items: center;
+}
+
+
+.gl-verify-hero-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-verify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background-color: #d1f4e0;
+  color: #0f593b;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin-bottom: 16px;
+  border: 1px solid #b5e8cb;
+  max-width: fit-content;
+}
+
+.gl-verify-badge svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.gl-verify-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 40px;
+  font-weight: 500;
+  color: #123b2b;
+  margin: 0 0 14px 0;
+  line-height: 1.18;
+}
+
+.gl-verify-desc {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b6354;
+  margin: 0 0 28px 0;
+  max-width: 440px;
+}
+
+.gl-verify-plant-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px -10px rgba(18, 59, 43, 0.22);
+  max-width: 440px;
+}
+
+.gl-verify-plant-img {
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+  display: block;
+}
+
+.gl-verify-plant-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 50%, rgba(8, 25, 17, 0.5) 100%);
+  pointer-events: none;
+}
+
+.gl-verify-plant-badge {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(11, 31, 22, 0.85);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.gl-verify-plant-badge svg {
+  width: 13px;
+  height: 13px;
+  stroke: #77e6b0;
+}
+
+
+.gl-verify-box-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.gl-verify-main-box {
+  width: 100%;
+  background-color: #ffffff;
+  border-radius: 22px;
+  padding: 44px 38px;
+  border: 1.5px solid #d8e5dd;
+  box-shadow:
+    0 24px 50px -12px rgba(18, 59, 43, 0.12),
+    0 4px 16px rgba(0, 0, 0, 0.03);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+
+.gl-verify-main-box::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #16533c 0%, #40916c 50%, #16533c 100%);
+}
+
+
+.gl-verify-icon-circle {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  margin: 0 auto 20px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.gl-verify-icon-success {
+  background: linear-gradient(135deg, #d1f4e0 0%, #b8edd0 100%);
+  color: #0d5c38;
+  box-shadow:
+    0 0 0 6px #edf9f2,
+    0 10px 22px rgba(13, 92, 56, 0.18);
+}
+
+.gl-verify-icon-warning {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  color: #b45309;
+  box-shadow:
+    0 0 0 6px #fffbeb,
+    0 10px 22px rgba(180, 83, 9, 0.15);
+}
+
+.gl-verify-icon-circle svg {
+  width: 32px;
+  height: 32px;
+}
+
+.gl-verify-box-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  color: #123b2b;
+  margin: 0 0 10px 0;
+}
+
+.gl-verify-box-text {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #4b6354;
+  margin: 0 auto 20px auto;
+  max-width: 380px;
+}
+
+
+.gl-verified-email-box {
+  background: linear-gradient(145deg, #f2faf5 0%, #e8f7ee 100%);
+  border: 1.5px solid #bfead2;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 20px 0 24px 0;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(18, 59, 43, 0.04);
+}
+
+.gl-verified-email-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.gl-verified-badge-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0f593b;
+}
+
+.gl-verified-badge-label svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.gl-verified-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #16533c;
+  background-color: #d1f4e0;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.gl-verified-email-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gl-verified-mail-icon {
+  width: 20px;
+  height: 20px;
+  stroke: #16533c;
+  flex-shrink: 0;
+}
+
+.gl-verified-email-address {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0c2e1f;
+  word-break: break-all;
+}
+
+.gl-verified-email-note {
+  font-size: 12px;
+  color: #557262;
+  margin: 8px 0 0 0;
+}
+
+
+.gl-verify-notice-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background-color: #fdfbee;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 18px 0 24px 0;
+  text-align: left;
+}
+
+.gl-verify-notice-icon {
+  width: 18px;
+  height: 18px;
+  stroke: #b45309;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.gl-verify-notice-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #78350f;
+  margin: 0;
+}
+
+.gl-verify-notice-text strong {
+  color: #451a03;
+}
+
+
+.gl-verify-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gl-verify-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  background-color: #16533c;
+  color: #ffffff;
+  border-radius: 11px;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(22, 83, 60, 0.22);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gl-verify-primary-btn:hover {
+  background-color: #0e3b2a;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(22, 83, 60, 0.28);
+}
+
+.gl-verify-primary-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.gl-verify-primary-btn:hover svg {
+  transform: translateX(3px);
+}
+
+.gl-verify-secondary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #456150;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 8px 0;
+  transition: color 0.15s ease;
+}
+
+.gl-verify-secondary-link:hover {
+  color: #123b2b;
+  text-decoration: underline;
+}
+
+.gl-verify-secondary-link svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+}
+
+
+.gl-verify-spinner {
+  width: 44px;
+  height: 44px;
+  border: 3.5px solid #d4ded7;
+  border-top-color: #16533c;
+  border-radius: 50%;
+  animation: glVerifySpin 0.75s linear infinite;
+  margin: 0 auto 20px auto;
+}
+
+@keyframes glVerifySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+@media (max-width: 860px) {
+  .gl-verify-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .gl-verify-nav-links {
+    display: none;
+  }
+  .gl-verify-main-box {
+    padding: 34px 22px;
+  }
+}

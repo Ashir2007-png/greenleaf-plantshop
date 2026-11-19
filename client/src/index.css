@@ -1,0 +1,111 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: light;
+  color: #123b2b;
+  background-color: #f7f9f6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #f7f9f6;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: inherit;
+}
+
+.input-invalid {
+  border-color: #e03131 !important;
+  background-color: #fff8f8 !important;
+}
+
+.gl-field-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #b91c1c;
+  font-weight: 500;
+  margin-top: 6px;
+  line-height: 1.35;
+}
+
+.gl-field-inline-error svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: #b91c1c;
+}
+
+.gl-social-section {
+  margin-top: 22px;
+}
+
+.gl-social-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #123b2b;
+  margin-bottom: 10px;
+}
+
+.gl-social-links {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.gl-social-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #d4ded7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #123b2b;
+  background-color: #ffffff;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gl-social-btn svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.gl-social-btn:hover {
+  background-color: #e9f2ec;
+  border-color: #123b2b;
+  color: #0f5132;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(18, 59, 43, 0.12);
+}
+
+.gl-social-btn:hover svg {
+  transform: scale(1.08);
+}

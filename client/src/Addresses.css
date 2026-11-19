@@ -1,0 +1,919 @@
+.gl-addresses-page {
+  min-height: 100vh;
+  background-color: #f7faf8;
+  color: #123b2b;
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-addresses-hero {
+  background: linear-gradient(180deg, #edf6f0 0%, #f7faf8 100%);
+  border-bottom: 1px solid #e2ece5;
+  padding: 44px 24px 36px;
+}
+
+.gl-addresses-hero-inner {
+  max-width: 1140px;
+  margin: 0 auto;
+}
+
+.gl-addresses-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #587565;
+  margin-bottom: 14px;
+}
+
+.gl-addresses-breadcrumb a {
+  color: #587565;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.gl-addresses-breadcrumb a:hover {
+  color: #16533c;
+}
+
+.gl-addresses-breadcrumb-sep {
+  color: #9cb5a6;
+}
+
+.gl-addresses-hero-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.gl-addresses-hero-text {
+  max-width: 660px;
+}
+
+.gl-addresses-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background-color: #dcf2e4;
+  color: #16533c;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  border: 1px solid #c4e7d1;
+}
+
+.gl-addresses-badge svg {
+  width: 14px;
+  height: 14px;
+  stroke: #16533c;
+}
+
+.gl-addresses-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 34px;
+  font-weight: 700;
+  color: #103828;
+  margin: 0 0 10px 0;
+  line-height: 1.18;
+}
+
+.gl-addresses-desc {
+  font-size: 15px;
+  color: #4f6b5b;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.gl-addresses-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gl-btn-primary-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: linear-gradient(135deg, #184c37 0%, #0d3021 100%);
+  color: #ffffff;
+  border: 1px solid #144431;
+  border-radius: 12px;
+  padding: 13px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  font-family: inherit;
+  box-shadow: 0 4px 16px rgba(18, 59, 43, 0.2);
+  text-decoration: none;
+}
+
+.gl-btn-primary-add:hover:not(:disabled) {
+  background: linear-gradient(135deg, #133f2d 0%, #082117 100%);
+  transform: translateY(-1.5px);
+  box-shadow: 0 8px 22px rgba(18, 59, 43, 0.28);
+}
+
+.gl-btn-primary-add:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gl-btn-primary-add svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.6;
+}
+
+.gl-btn-secondary-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: #ffffff;
+  color: #2b4b3b;
+  border: 1px solid #cad9ce;
+  border-radius: 12px;
+  padding: 13px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  text-decoration: none;
+}
+
+.gl-btn-secondary-back:hover {
+  background-color: #f1f6f3;
+  color: #103828;
+  border-color: #afc5b6;
+}
+
+.gl-btn-secondary-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.gl-addresses-trust-row {
+  max-width: 1140px;
+  margin: -22px auto 36px;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  position: relative;
+  z-index: 2;
+}
+
+.gl-trust-card {
+  background-color: #ffffff;
+  border: 1px solid #e1ebe4;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 4px 18px rgba(18, 59, 43, 0.05);
+}
+
+.gl-trust-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: #edf7f1;
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gl-trust-icon-box svg {
+  width: 20px;
+  height: 20px;
+  stroke: #16533c;
+}
+
+.gl-trust-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-trust-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #123b2b;
+}
+
+.gl-trust-sub {
+  font-size: 12px;
+  color: #637e70;
+  margin-top: 2px;
+}
+
+.gl-addresses-body {
+  max-width: 1140px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 24px 64px;
+  flex: 1;
+}
+
+.gl-addresses-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 22px;
+}
+
+.gl-address-item-card {
+  background-color: #ffffff;
+  border: 1px solid #e0eae3;
+  border-radius: 18px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  transition: all 0.22s ease;
+  box-shadow: 0 3px 12px rgba(18, 59, 43, 0.04);
+}
+
+.gl-address-item-card:hover {
+  border-color: #b3d6c0;
+  box-shadow: 0 8px 26px rgba(18, 59, 43, 0.09);
+  transform: translateY(-2px);
+}
+
+.gl-address-item-card.is-default {
+  border-color: #185a3d;
+  background: linear-gradient(180deg, #f7fbf8 0%, #ffffff 100%);
+  box-shadow: 0 8px 28px rgba(22, 83, 60, 0.1);
+}
+
+.gl-address-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.gl-address-recipient-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gl-address-recipient-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #e4f5ea 0%, #cdeed8 100%);
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(18, 59, 43, 0.06);
+}
+
+.gl-address-recipient-name {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #103828;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.gl-address-default-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #16533c;
+  color: #ffffff;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.gl-address-default-badge svg {
+  width: 12px;
+  height: 12px;
+  stroke: #ffffff;
+}
+
+.gl-address-details-body {
+  margin-bottom: 22px;
+}
+
+.gl-address-phone-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #375344;
+  margin-bottom: 12px;
+}
+
+.gl-address-phone-line svg {
+  width: 15px;
+  height: 15px;
+  stroke: #16533c;
+  flex-shrink: 0;
+}
+
+.gl-address-location-box {
+  background-color: #f6f9f7;
+  border: 1px solid #e6eeea;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #2b4537;
+}
+
+.gl-address-street-main {
+  font-weight: 600;
+  color: #123b2b;
+  margin-bottom: 2px;
+}
+
+.gl-address-secondary {
+  color: #4b6656;
+  margin-bottom: 4px;
+}
+
+.gl-address-city-region {
+  color: #375344;
+  font-weight: 500;
+}
+
+.gl-address-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid #edf2ef;
+}
+
+.gl-address-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gl-btn-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #ffffff;
+  color: #335041;
+  border: 1px solid #d0ded6;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  font-family: inherit;
+}
+
+.gl-btn-card-action:hover:not(:disabled) {
+  background-color: #f1f7f3;
+  color: #103828;
+  border-color: #adc5b5;
+}
+
+.gl-btn-card-action svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+}
+
+.gl-btn-card-danger {
+  color: #a33535;
+  border-color: #f0d5d5;
+}
+
+.gl-btn-card-danger:hover:not(:disabled) {
+  background-color: #fdf2f2;
+  color: #8c1e1e;
+  border-color: #e5b3b3;
+}
+
+.gl-btn-make-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  color: #16533c;
+  border: 1px dashed #16533c;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  font-family: inherit;
+}
+
+.gl-btn-make-default:hover:not(:disabled) {
+  background-color: #16533c;
+  color: #ffffff;
+  border-style: solid;
+}
+
+.gl-btn-make-default svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.gl-address-default-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #16533c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gl-address-default-indicator svg {
+  width: 14px;
+  height: 14px;
+  stroke: #16533c;
+}
+
+.gl-add-address-card-tile {
+  background: linear-gradient(180deg, #fbfdfc 0%, #f4f8f5 100%);
+  border: 2px dashed #cde0d4;
+  border-radius: 18px;
+  padding: 36px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  min-height: 250px;
+  font-family: inherit;
+}
+
+.gl-add-address-card-tile:hover {
+  background: linear-gradient(180deg, #f4faf6 0%, #ebf5ee 100%);
+  border-color: #16533c;
+  box-shadow: 0 8px 24px rgba(18, 59, 43, 0.08);
+  transform: translateY(-2px);
+}
+
+.gl-add-tile-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e1f5e8 0%, #c9ecd4 100%);
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 12px rgba(18, 59, 43, 0.1);
+  transition: transform 0.2s ease;
+}
+
+.gl-add-address-card-tile:hover .gl-add-tile-icon-box {
+  transform: scale(1.08);
+}
+
+.gl-add-tile-icon-box svg {
+  width: 24px;
+  height: 24px;
+  stroke: #16533c;
+  stroke-width: 2.5;
+}
+
+.gl-add-tile-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  color: #123b2b;
+  margin: 0 0 6px 0;
+}
+
+.gl-add-tile-desc {
+  font-size: 13px;
+  color: #557262;
+  max-width: 230px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.gl-form-wrapper-card {
+  max-width: 760px;
+  margin: 0 auto;
+  background-color: #ffffff;
+  border: 1px solid #dfe9e2;
+  border-radius: 24px;
+  padding: 40px;
+  box-shadow: 0 16px 44px -8px rgba(18, 59, 43, 0.09);
+}
+
+.gl-form-header-area {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #e7efe9;
+  margin-bottom: 28px;
+}
+
+.gl-form-header-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #e2f6e9 0%, #cbeece 100%);
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(18, 59, 43, 0.08);
+}
+
+.gl-form-header-icon svg {
+  width: 24px;
+  height: 24px;
+  stroke: #16533c;
+}
+
+.gl-form-header-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 26px;
+  font-weight: 700;
+  color: #103828;
+  margin: 0;
+}
+
+.gl-form-header-sub {
+  font-size: 14px;
+  color: #587363;
+  margin: 3px 0 0 0;
+}
+
+.gl-address-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 20px;
+}
+
+.gl-field-full-width {
+  grid-column: span 2;
+}
+
+.gl-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+.gl-field-label-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #163e2d;
+}
+
+.gl-field-label-optional {
+  font-size: 11.5px;
+  color: #799484;
+}
+
+.gl-address-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.gl-address-input-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  stroke: #668875;
+  pointer-events: none;
+  transition: stroke 0.2s ease;
+}
+
+.gl-address-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px 0 42px;
+  background-color: #fbfcfa;
+  border: 1px solid #cbdad0;
+  border-radius: 11px;
+  font-size: 14px;
+  color: #123b2b;
+  font-family: inherit;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.gl-address-input:focus {
+  outline: none;
+  background-color: #ffffff;
+  border-color: #16533c;
+  box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.12);
+}
+
+.gl-address-input:disabled {
+  background-color: #f1f4f2;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.gl-address-input-no-icon {
+  padding-left: 14px;
+}
+
+.gl-form-buttons-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid #ebf2ed;
+}
+
+.gl-form-save-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #184c37 0%, #0d3021 100%);
+  color: #ffffff;
+  border: 1px solid #144431;
+  border-radius: 12px;
+  padding: 14px 28px;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  box-shadow: 0 4px 16px rgba(18, 59, 43, 0.2);
+}
+
+.gl-form-save-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #133f2d 0%, #082117 100%);
+  transform: translateY(-1.5px);
+  box-shadow: 0 8px 22px rgba(18, 59, 43, 0.26);
+}
+
+.gl-form-save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gl-form-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  color: #425b4d;
+  border: 1px solid #cad9cf;
+  border-radius: 12px;
+  padding: 14px 26px;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.gl-form-cancel-btn:hover:not(:disabled) {
+  background-color: #f1f6f3;
+  color: #123b2b;
+  border-color: #b0c6b7;
+}
+
+.gl-logged-out-sanctuary {
+  max-width: 620px;
+  margin: 32px auto;
+  background-color: #ffffff;
+  border: 1px solid #dce8e0;
+  border-radius: 24px;
+  padding: 48px 36px;
+  text-align: center;
+  box-shadow: 0 16px 44px -8px rgba(18, 59, 43, 0.1);
+}
+
+.gl-logged-out-icon-box {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #dcf4e5 0%, #c4ebd0 100%);
+  color: #16533c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px auto;
+  box-shadow: 0 6px 18px rgba(18, 59, 43, 0.12);
+}
+
+.gl-logged-out-icon-box svg {
+  width: 32px;
+  height: 32px;
+  stroke: #16533c;
+}
+
+.gl-logged-out-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  color: #103828;
+  margin: 0 0 10px 0;
+}
+
+.gl-logged-out-desc {
+  font-size: 14.5px;
+  color: #4a6656;
+  line-height: 1.6;
+  max-width: 440px;
+  margin: 0 auto 28px auto;
+}
+
+.gl-logged-out-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.gl-banner-feedback {
+  max-width: 1140px;
+  margin: 0 auto 24px;
+  padding: 13px 20px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.gl-banner-feedback.success {
+  background-color: #eaf7ee;
+  border: 1px solid #b7e5c5;
+  color: #145934;
+}
+
+.gl-banner-feedback.error {
+  background-color: #fdf2f2;
+  border: 1px solid #f2c7c7;
+  color: #9c2424;
+}
+
+.gl-banner-feedback svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.gl-pincode-status-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-top: 6px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+.gl-pincode-status-msg.loading {
+  color: #205c3d;
+}
+
+.gl-pincode-status-msg.valid {
+  color: #126336;
+  font-weight: 600;
+}
+
+.gl-pincode-status-msg.invalid {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.gl-pincode-status-msg.incomplete {
+  color: #557262;
+}
+
+.gl-pincode-status-msg svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.gl-pincode-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(22, 83, 60, 0.2);
+  border-top-color: #16533c;
+  border-radius: 50%;
+  animation: gl-spin 0.6s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@keyframes gl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gl-field-autofill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #e3f5ea;
+  color: #145934;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.gl-field-autofill-badge svg {
+  width: 10px;
+  height: 10px;
+  stroke: #145934;
+}
+
+.gl-address-input.input-valid {
+  border-color: #2b8a5b;
+  background-color: #f7fcf9;
+}
+
+.gl-address-input.input-invalid {
+  border-color: #e03131;
+  background-color: #fff6f6;
+}
+
+@media (max-width: 860px) {
+  .gl-addresses-trust-row {
+    grid-template-columns: 1fr;
+    margin-top: 16px;
+  }
+
+  .gl-addresses-hero-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gl-addresses-hero-actions {
+    width: 100%;
+  }
+
+  .gl-btn-primary-add,
+  .gl-btn-secondary-back {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .gl-form-wrapper-card {
+    padding: 28px 20px;
+  }
+
+  .gl-address-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gl-field-full-width {
+    grid-column: span 1;
+  }
+
+  .gl-form-buttons-bar {
+    flex-direction: column;
+  }
+
+  .gl-form-save-btn,
+  .gl-form-cancel-btn {
+    width: 100%;
+  }
+}

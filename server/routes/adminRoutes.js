@@ -1,0 +1,113 @@
+import express from "express";
+import User from "../models/User.js";
+import { protect, adminOnly } from "../middleware/authMiddleware.js";
+import { changeBlockStatus, deleteUser } from "../controllers/adminController.js";
+import {
+  getAdminCategories,
+  createCategory,
+  updateCategory,
+  softDeleteCategory,
+  restoreCategory,
+} from "../controllers/categoryController.js";
+import {
+  getAdminProducts,
+  createProduct,
+  updateProduct,
+  softDeleteProduct,
+  restoreProduct,
+  togglePublishProduct,
+  uploadProductImage,
+} from "../controllers/productController.js";
+
+const router = express.Router();
+
+router.use(protect);
+router.use(adminOnly);
+
+router.get("/users", async (req, res) => {
+  try {
+    const page = Number(req.query.page || 1);
+    const limit = 5;
+
+    if (!Number.isSafeInteger(page) || page < 1) {
+      return res.status(400).json({
+        message: "Page must be a positive whole number",
+      });
+    }
+
+    let search = "";
+
+    if (typeof req.query.search === "string") {
+      search = req.query.search.trim().slice(0, 100);
+    }
+
+    let filter = {
+      role: { $ne: "admin" },
+    };
+
+    if (search) {
+      const safeSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      filter.$or = [
+        { name: { $regex: safeSearch, $options: "i" } },
+        { email: { $regex: safeSearch, $options: "i" } },
+      ];
+    }
+    const status = req.query.status ?? "all";
+
+    if (!["all", "active", "blocked"].includes(status)) {
+      return res.status(400).json({
+        message: "Status must be all, active, or blocked",
+      });
+    }
+
+    if (status === "active") {
+      filter.isBlocked = { $ne: true };
+    }
+
+    if (status === "blocked") {
+      filter.isBlocked = true;
+    }
+
+    const totalUsers = await User.countDocuments(filter);
+    const skip = (page - 1) * limit;
+
+    const users = await User.find(filter)
+      .select("name email role isBlocked createdAt")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    return res.json({
+      users,
+      currentPage: page,
+      totalPages: Math.ceil(totalUsers / limit),
+      totalUsers,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Could not load users",
+    });
+  }
+});
+
+router.patch("/users/:userId/block", changeBlockStatus);
+router.put("/users/:userId/block", changeBlockStatus);
+router.put("/users/:userId/unblock", changeBlockStatus);
+router.delete("/users/:userId", deleteUser);
+
+router.get("/categories", getAdminCategories);
+router.post("/categories", createCategory);
+router.put("/categories/:id", updateCategory);
+router.delete("/categories/:id", softDeleteCategory);
+router.patch("/categories/:id/restore", restoreCategory);
+
+router.get("/products", getAdminProducts);
+router.post("/products", createProduct);
+router.put("/products/:id", updateProduct);
+router.delete("/products/:id", softDeleteProduct);
+router.patch("/products/:id/restore", restoreProduct);
+router.patch("/products/:id/publish", togglePublishProduct);
+router.post("/products/upload-image", uploadProductImage);
+
+export default router;
