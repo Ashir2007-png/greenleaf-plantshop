@@ -56,14 +56,16 @@ export default function AdminProducts({ token }) {
     }
   }
 
-  async function fetchProducts() {
+  async function fetchProducts(overrideSearch, overridePage) {
     setLoading(true);
     setError("");
     try {
+      const activeSearch = overrideSearch !== undefined ? overrideSearch : search;
+      const activePage = overridePage !== undefined ? overridePage : page;
       const queryParams = new URLSearchParams({
-        page: String(page),
+        page: String(activePage),
         limit: "8",
-        q: search.trim(),
+        q: activeSearch.trim(),
         category: categoryFilter,
         status: statusFilter,
       });
@@ -104,6 +106,7 @@ export default function AdminProducts({ token }) {
   function handleClearSearch() {
     setSearch("");
     setPage(1);
+    fetchProducts("", 1);
   }
 
   function openCreateModal() {

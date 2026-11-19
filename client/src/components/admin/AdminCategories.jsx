@@ -23,14 +23,16 @@ export default function AdminCategories({ token }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  async function fetchCategories() {
+  async function fetchCategories(overrideSearch, overridePage) {
     setLoading(true);
     setError("");
     try {
+      const activeSearch = overrideSearch !== undefined ? overrideSearch : search;
+      const activePage = overridePage !== undefined ? overridePage : page;
       const queryParams = new URLSearchParams({
-        page: String(page),
+        page: String(activePage),
         limit: "8",
-        q: search.trim(),
+        q: activeSearch.trim(),
         status: statusFilter,
       });
 
@@ -66,6 +68,7 @@ export default function AdminCategories({ token }) {
   function handleClearSearch() {
     setSearch("");
     setPage(1);
+    fetchCategories("", 1);
   }
 
   function openCreateModal() {

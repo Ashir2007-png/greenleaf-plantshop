@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Wishlist from "../models/Wishlist.js";
 import Product from "../models/Product.js";
+import Category from "../models/Category.js";
 import { isObjectId, isProductVisible, visibleProducts } from "../utils/catalog.js";
 import { addCartProduct } from "./cartController.js";
 
