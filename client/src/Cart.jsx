@@ -356,6 +356,28 @@ export default function Cart() {
                           Only {prod?.stock} available. Adjust quantity.
                         </span>
                       ) : null}
+
+                      {exceedsStock && prod?.stock > 0 && (
+                        <button
+                          type="button"
+                          className="gl-cart-adjust-btn"
+                          style={{
+                            display: "inline-block",
+                            marginTop: "6px",
+                            fontSize: "0.75rem",
+                            color: "#065f46",
+                            background: "#d1fae5",
+                            border: "1px solid #6ee7b7",
+                            borderRadius: "4px",
+                            padding: "3px 8px",
+                            cursor: "pointer",
+                            fontWeight: 600,
+                          }}
+                          onClick={() => handleUpdateQuantity(itemId, prod.stock)}
+                        >
+                          Set to available stock ({prod.stock})
+                        </button>
+                      )}
                     </div>
 
                     <div className="gl-cart-item-actions">
@@ -364,7 +386,12 @@ export default function Cart() {
                           type="button"
                           disabled={actionLoading || item.quantity <= 1}
                           onClick={() =>
-                            handleUpdateQuantity(itemId, item.quantity - 1)
+                            handleUpdateQuantity(
+                              itemId,
+                              exceedsStock && prod?.stock > 0
+                                ? Math.min(item.quantity - 1, prod.stock)
+                                : item.quantity - 1
+                            )
                           }
                           className="gl-qty-btn"
                         >

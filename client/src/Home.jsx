@@ -24,167 +24,10 @@ import prodOlive from "./assets/products/olive-tree.jpg";
 import prodPothos from "./assets/products/pothos-golden.jpg";
 import prodPearls from "./assets/products/string-of-pearls.jpg";
 
-const initialCategories = [
-  {
-    id: "6afc33c5a24983b2fed0eb8c",
-    _id: "6afc33c5a24983b2fed0eb8c",
-    tag: "Popular",
-    title: "Indoor Plants",
-    desc: "Lush Monstera, Ficus, and air-purifying foliage for home spaces.",
-    img: catIndoor,
-    fallback: catIndoor,
-    href: "/shop?category=6afc33c5a24983b2fed0eb8c",
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb8d",
-    _id: "6afc33c5a24983b2fed0eb8d",
-    tag: "Hardy",
-    title: "Outdoor Plants",
-    desc: "Olive trees, flowering patio plants, and balcony greens.",
-    img: catOutdoor,
-    fallback: catOutdoor,
-    href: "/shop?category=6afc33c5a24983b2fed0eb8d",
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb8e",
-    _id: "6afc33c5a24983b2fed0eb8e",
-    tag: "Easy Care",
-    title: "Succulents & Cacti",
-    desc: "Drought-tolerant specimens that thrive with minimal attention.",
-    img: catSucculents,
-    fallback: catSucculents,
-    href: "/shop?category=6afc33c5a24983b2fed0eb8e",
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb8f",
-    _id: "6afc33c5a24983b2fed0eb8f",
-    tag: "Essentials",
-    title: "Pots & Care Essentials",
-    desc: "Ceramic planters, organic potting mix, and botanical food.",
-    img: catEssentials,
-    fallback: catEssentials,
-    href: "/shop?category=6afc33c5a24983b2fed0eb8f",
-  },
-];
-
-const initialProducts = [
-  {
-    id: "6afc33c5a24983b2fed0eb90",
-    name: "Monstera Deliciosa",
-    latin: "Monstera deliciosa",
-    tag: "Best Seller",
-    traits: ["Medium Light", "Air Purifying"],
-    rating: 4.9,
-    reviews: 124,
-    price: 1499,
-    originalPrice: 1899,
-    categories: ["all", "best-sellers", "air-purifying"],
-    img: prodMonstera,
-    fallback: prodMonstera,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb91",
-    name: "Fiddle Leaf Fig",
-    latin: "Ficus lyrata",
-    tag: "Favorite",
-    traits: ["Bright Light", "Floor Plant"],
-    rating: 4.8,
-    reviews: 97,
-    price: 2199,
-    originalPrice: 2499,
-    categories: ["all", "best-sellers"],
-    img: prodFiddle,
-    fallback: prodFiddle,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb92",
-    name: "Snake Plant",
-    latin: "Dracaena trifasciata",
-    tag: "Easy Care",
-    traits: ["Low Light", "Air Purifying"],
-    rating: 5.0,
-    reviews: 211,
-    price: 799,
-    originalPrice: 999,
-    categories: ["all", "best-sellers", "low-light", "air-purifying"],
-    img: prodSnake,
-    fallback: prodSnake,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb94",
-    name: "Calathea Orbifolia",
-    latin: "Goeppertia orbifolia",
-    tag: "Pet Friendly",
-    traits: ["Medium Light", "Pet Safe"],
-    rating: 4.7,
-    reviews: 83,
-    price: 1399,
-    originalPrice: 1599,
-    categories: ["all", "pet-friendly"],
-    img: prodCalathea,
-    fallback: prodCalathea,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb93",
-    name: "ZZ Plant",
-    latin: "Zamioculcas zamiifolia",
-    tag: "Drought Hardy",
-    traits: ["Any Light", "Low Water"],
-    rating: 4.9,
-    reviews: 190,
-    price: 1099,
-    originalPrice: 1299,
-    categories: ["all", "low-light"],
-    img: prodZz,
-    fallback: prodZz,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb95",
-    name: "Olive Tree",
-    latin: "Olea europaea",
-    tag: "Outdoor",
-    traits: ["Full Sun", "Mediterranean"],
-    rating: 4.8,
-    reviews: 67,
-    price: 2999,
-    originalPrice: 3499,
-    categories: ["all", "best-sellers"],
-    img: prodOlive,
-    fallback: prodOlive,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb96",
-    name: "Pothos Golden",
-    latin: "Epipremnum aureum",
-    tag: "Trailing Vine",
-    traits: ["Fast Growing", "Low Light"],
-    rating: 4.9,
-    reviews: 154,
-    price: 699,
-    originalPrice: 899,
-    categories: ["all", "low-light", "air-purifying"],
-    img: prodPothos,
-    fallback: prodPothos,
-  },
-  {
-    id: "6afc33c5a24983b2fed0eb97",
-    name: "String of Pearls",
-    latin: "Curio rowleyanus",
-    tag: "Succulent",
-    traits: ["Bright Light", "Hanging Basket"],
-    rating: 4.6,
-    reviews: 58,
-    price: 599,
-    originalPrice: 749,
-    categories: ["all", "pet-friendly"],
-    img: prodPearls,
-    fallback: prodPearls,
-  },
-];
-
 export default function Home() {
-  const [categories, setCategories] = useState(initialCategories);
-  const [products, setProducts] = useState(initialProducts);
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
   const [search] = useState("");
   const [, setCartCount] = useState(0);
@@ -234,6 +77,7 @@ export default function Home() {
     let isMounted = true;
 
     async function loadPublicCatalog() {
+      setLoadingCatalog(true);
       try {
         const catRes = await fetch(CATEGORIES_API);
         if (catRes.ok) {
@@ -260,8 +104,12 @@ export default function Home() {
               }
             }
           }
+        } else if (isMounted) {
+          setCategories([]);
         }
-      } catch {}
+      } catch {
+        if (isMounted) setCategories([]);
+      }
 
       try {
         const prodRes = await fetch(`${PRODUCTS_API}?limit=24&sort=newest`);
@@ -352,9 +200,17 @@ export default function Home() {
                 setProducts([]);
               }
             }
+          } else if (isMounted) {
+            setProducts([]);
           }
+        } else if (isMounted) {
+          setProducts([]);
         }
-      } catch {}
+      } catch {
+        if (isMounted) setProducts([]);
+      } finally {
+        if (isMounted) setLoadingCatalog(false);
+      }
     }
 
     loadPublicCatalog();
@@ -740,27 +596,37 @@ export default function Home() {
           </a>
         </div>
 
-        <div className="gl-category-grid">
-          {categories.map((cat) => (
-            <a key={cat.id} href={cat.href || "/shop"} className="gl-category-card">
-              <div className="gl-category-img-box">
-                <img
-                  src={cat.img}
-                  alt={cat.title}
-                  className="gl-category-img"
-                  onError={(e) => {
-                    e.currentTarget.src = cat.fallback;
-                  }}
-                />
-                <span className="gl-category-tag">{cat.tag}</span>
-              </div>
-              <div className="gl-category-body">
-                <h3 className="gl-category-title">{cat.title}</h3>
-                <p className="gl-category-desc">{cat.desc}</p>
-              </div>
-            </a>
-          ))}
-        </div>
+        {loadingCatalog ? (
+          <div style={{ textAlign: "center", padding: "48px 0", color: "#64748b" }}>
+            <p>Loading curated collections...</p>
+          </div>
+        ) : categories.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "48px 0", color: "#64748b" }}>
+            <p>No botanical collections are currently available.</p>
+          </div>
+        ) : (
+          <div className="gl-category-grid">
+            {categories.map((cat) => (
+              <a key={cat.id} href={cat.href || "/shop"} className="gl-category-card">
+                <div className="gl-category-img-box">
+                  <img
+                    src={cat.img}
+                    alt={cat.title}
+                    className="gl-category-img"
+                    onError={(e) => {
+                      e.currentTarget.src = cat.fallback;
+                    }}
+                  />
+                  <span className="gl-category-tag">{cat.tag}</span>
+                </div>
+                <div className="gl-category-body">
+                  <h3 className="gl-category-title">{cat.title}</h3>
+                  <p className="gl-category-desc">{cat.desc}</p>
+                </div>
+              </a>
+            ))}
+          </div>
+        )}
       </section>
 
       <section id="popular-plants" className="gl-section-container">
@@ -793,13 +659,17 @@ export default function Home() {
           </div>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {loadingCatalog ? (
+          <div style={{ textAlign: "center", padding: "64px 0", color: "#64748b" }}>
+            <p>Loading living foliage...</p>
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="gl-shop-empty" style={{ padding: "48px 24px", textAlign: "center" }}>
             <h3 className="gl-shop-empty-title" style={{ fontSize: "1.25rem", marginBottom: "8px" }}>
-              No Plants Found
+              No Plants Available
             </h3>
             <p className="gl-shop-empty-desc" style={{ color: "#64748b" }}>
-              There are no available botanical specimens matching this collection or search right now.
+              There are no available botanical specimens matching this collection right now.
             </p>
             <a
               href="/shop"

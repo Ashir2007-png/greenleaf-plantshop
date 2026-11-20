@@ -194,6 +194,14 @@ export async function updateCartItemQuantity(req, res) {
       }
 
       const product = await purchasableProduct(productId);
+      const currentQty = cart.items[index].quantity;
+      if (amount > product.stock) {
+        if (amount < currentQty && product.stock > 0) {
+          cart.items[index].quantity = product.stock;
+          return;
+        }
+        validateQuantity(product, amount);
+      }
       validateQuantity(product, amount);
       cart.items[index].quantity = amount;
     });
