@@ -71,7 +71,7 @@ export async function forgotPassword(req, res) {
         `Open this link to reset your password:\n${resetLink}\n\nThis link expires in 15 minutes.`,
         emailHtml
       );
-    } catch (error) {
+    } catch {
       await PasswordReset.deleteOne({
         userId: user._id,
         tokenHash: tokenHash,
@@ -83,7 +83,7 @@ export async function forgotPassword(req, res) {
     }
 
     return res.json({ message: responseMessage });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not process password reset request",
     });

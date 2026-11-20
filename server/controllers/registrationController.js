@@ -118,7 +118,7 @@ export async function requestRegistrationOtp(req, res) {
         `Your GreenLeaf OTP is ${otp}. It expires in 5 minutes. Do not share this code.`,
         emailHtml
       );
-    } catch (error) {
+    } catch {
       await PendingRegistration.deleteOne({
         _id: registration._id,
       });

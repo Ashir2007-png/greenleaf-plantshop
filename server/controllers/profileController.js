@@ -28,7 +28,7 @@ export async function updateProfile(req, res) {
         profileImage: req.user.profileImage,
       },
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not update profile",
     });

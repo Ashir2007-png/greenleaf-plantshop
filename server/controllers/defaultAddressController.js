@@ -56,7 +56,7 @@ export async function setDefaultAddress(req, res) {
       message: "Default address updated successfully",
       address: selectedAddress,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not update default address",
     });

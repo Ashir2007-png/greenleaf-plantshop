@@ -97,7 +97,7 @@ export async function requestEmailChange(req, res) {
         `Open this link to verify your new email:\n${verifyLink}\n\nThis link expires in 15 minutes.`,
         emailHtml
       );
-    } catch (error) {
+    } catch {
       await EmailChange.deleteOne({
         userId: user._id,
         tokenHash: tokenHash,
@@ -111,7 +111,7 @@ export async function requestEmailChange(req, res) {
     return res.json({
       message: "Verification link sent to your new email",
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not start email change",
     });

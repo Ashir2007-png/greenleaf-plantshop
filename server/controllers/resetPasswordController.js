@@ -69,7 +69,7 @@ export async function resetPassword(req, res) {
     return res.json({
       message: "Password changed successfully. Please log in",
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not reset password",
     });

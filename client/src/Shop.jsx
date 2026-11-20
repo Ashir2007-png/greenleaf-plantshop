@@ -3,6 +3,7 @@ import "./Shop.css";
 import Header from "./components/Header.jsx";
 
 import { API_BASE } from "./config/api.js";
+import { cachedFetch } from "./utils/cachedFetch.js";
 
 export default function Shop() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -56,7 +57,7 @@ export default function Shop() {
   useEffect(() => {
     async function loadCategories() {
       try {
-        const res = await fetch(`${API_BASE}/categories`);
+        const res = await cachedFetch(`${API_BASE}/categories`, {}, 30000);
         if (res.ok) {
           const data = await res.json();
           setCategories(data.categories || []);
@@ -70,9 +71,11 @@ export default function Shop() {
     if (!token) return;
     async function loadWishlist() {
       try {
-        const res = await fetch(`${API_BASE}/wishlist`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await cachedFetch(
+          `${API_BASE}/wishlist`,
+          { headers: { Authorization: `Bearer ${token}` } },
+          8000
+        );
         if (res.ok) {
           const data = await res.json();
           const ids = new Set((data.items || []).map((p) => p._id));
@@ -99,7 +102,7 @@ export default function Shop() {
       params.set("page", String(page));
       params.set("limit", "12");
 
-      const res = await fetch(`${API_BASE}/products?${params.toString()}`);
+      const res = await cachedFetch(`${API_BASE}/products?${params.toString()}`, {}, 15000);
       if (res.ok) {
         const data = await res.json();
         setProducts(data.products || []);

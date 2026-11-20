@@ -51,3 +51,88 @@ test("4. API Health: Live server status endpoint", async () => {
     console.log("   (Notice: Start server to test live HTTP endpoint)");
   }
 });
+
+test("5. Performance: Product, Category, and Address query indexes configured", async () => {
+  const Product = (await import("../models/Product.js")).default;
+  const Category = (await import("../models/Category.js")).default;
+  const Address = (await import("../models/Address.js")).default;
+
+  const productIndexes = Product.schema.indexes();
+  assert.ok(productIndexes.length >= 4, "Product schema should have performance indexes defined");
+
+  const categoryIndexes = Category.schema.indexes();
+  assert.ok(categoryIndexes.length >= 2, "Category schema should have compound performance indexes defined");
+
+  const addressIndexes = Address.schema.indexes();
+  assert.ok(addressIndexes.length >= 2, "Address schema should have user lookup index defined");
+});
+
+test("6. Performance: Compression and Cache-Control middleware functioning", async () => {
+  const express = (await import("express")).default;
+  const compression = (await import("compression")).default;
+  const http = (await import("node:http")).default;
+
+  const app = express();
+  app.use(compression({ threshold: 50 }));
+  app.get("/perf-test", (req, res) => {
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.json({ payload: "GreenLeaf Botanical Performance Boost Test String ".repeat(20) });
+  });
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, resolve));
+  const port = server.address().port;
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/perf-test`, {
+      headers: { "Accept-Encoding": "gzip" },
+    });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get("content-encoding"), "gzip");
+    assert.strictEqual(res.headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=60");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("7. Performance: Server in-memory caching and cache invalidation", async () => {
+  const mongoose = (await import("mongoose")).default;
+  const dotenv = (await import("dotenv")).default;
+  dotenv.config();
+  if (mongoose.connection.readyState === 0) {
+    await mongoose.connect(process.env.MONGO_URI);
+  }
+
+  const { getPublicCategories, invalidateCategoryCache } = await import("../controllers/categoryController.js");
+
+  invalidateCategoryCache();
+
+  const createMockRes = () => {
+    const headers = {};
+    return {
+      headers,
+      set(k, v) { headers[k] = v; return this; },
+      status(s) { this.statusCode = s; return this; },
+      json(data) { this.data = data; return this; },
+    };
+  };
+
+  const res1 = createMockRes();
+  await getPublicCategories({}, res1);
+  assert.strictEqual(res1.headers["X-Cache"], "MISS", "First categories request should be a MISS");
+
+  const res2 = createMockRes();
+  await getPublicCategories({}, res2);
+  assert.strictEqual(res2.headers["X-Cache"], "HIT", "Second categories request should be a HIT from cache");
+
+  invalidateCategoryCache();
+
+  const res3 = createMockRes();
+  await getPublicCategories({}, res3);
+  assert.strictEqual(res3.headers["X-Cache"], "MISS", "Request after invalidation should be a fresh MISS");
+
+  await mongoose.disconnect();
+});
+
+
+

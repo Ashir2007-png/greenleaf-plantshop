@@ -83,7 +83,7 @@ export async function resendRegistrationOtp(req, res) {
         `Your new GreenLeaf OTP is ${otp}. It expires in 5 minutes.`,
         emailHtml
       );
-    } catch (error) {
+    } catch {
       await PendingRegistration.updateOne(
         { _id: registrationId, otpHash: otpHash },
         {
@@ -107,7 +107,7 @@ export async function resendRegistrationOtp(req, res) {
       expiresAt: expiresAt,
       resendAt: new Date(now.getTime() + 60 * 1000),
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not resend OTP",
     });

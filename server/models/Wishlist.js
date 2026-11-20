@@ -20,6 +20,8 @@ const wishlistSchema = new mongoose.Schema(
   }
 );
 
+wishlistSchema.index({ products: 1 });
+
 const Wishlist = mongoose.model("Wishlist", wishlistSchema);
 
 export default Wishlist;

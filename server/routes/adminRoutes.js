@@ -84,7 +84,7 @@ router.get("/users", async (req, res) => {
       totalPages: Math.ceil(totalUsers / limit),
       totalUsers,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not load users",
     });

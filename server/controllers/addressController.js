@@ -10,7 +10,7 @@ export async function getAddresses(req, res) {
     });
 
     return res.json({ addresses: addresses });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not load addresses",
     });
@@ -113,7 +113,7 @@ export async function addAddress(req, res) {
       message: "Address added successfully",
       address: address,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not add address",
     });

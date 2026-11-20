@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import path from "path";
+import compression from "compression";
 
 import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
@@ -18,9 +19,17 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5001;
 
+app.use(compression({ threshold: 1024 }));
 app.use(cors({ origin: process.env.SHOP_ORIGIN || "http://localhost:5173" }));
 app.use(express.json({ limit: "10mb" }));
-app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
+app.use(
+  "/uploads",
+  express.static(path.resolve(process.cwd(), "uploads"), {
+    maxAge: "30d",
+    etag: true,
+    lastModified: true,
+  })
+);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
@@ -43,6 +52,8 @@ async function startServer() {
     await mongoose.connect(process.env.MONGO_URI);
     console.log("MongoDB connected successfully");
     await seedCatalogIfNeeded();
+    await mongoose.model("Product").updateMany({ isBlocked: { $exists: false } }, { $set: { isBlocked: false } });
+    await mongoose.model("Category").updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } });
 
     server = app.listen(PORT, () => {
       console.log(`Server running at http://localhost:${PORT}`);

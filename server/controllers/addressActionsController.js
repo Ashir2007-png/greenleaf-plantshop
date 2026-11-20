@@ -102,7 +102,7 @@ export async function editAddress(req, res) {
       message: "Address updated successfully",
       address: address,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not update address",
     });
@@ -148,7 +148,7 @@ export async function deleteAddress(req, res) {
     return res.json({
       message: "Address deleted successfully",
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not delete address",
     });

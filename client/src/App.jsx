@@ -1,21 +1,54 @@
-import Login from "./Login.jsx";
-import ForgotPassword from "./ForgotPassword.jsx";
-import ResetPassword from "./ResetPassword.jsx";
-import VerifyEmail from "./VerifyEmail.jsx";
-import ChangeEmail from "./ChangeEmail.jsx";
-import Profile from "./Profile.jsx";
-import EditProfile from "./EditProfile.jsx";
-import ChangePassword from "./ChangePassword.jsx";
-import SavedAddresses from "./SavedAddresses.jsx";
-import Register from "./Register.jsx";
-import AdminUsers from "./AdminUsers.jsx";
-import AdminDashboard from "./AdminDashboard.jsx";
-import Home from "./Home.jsx";
-import Shop from "./Shop.jsx";
-import ProductDetails from "./ProductDetails.jsx";
-import Cart from "./Cart.jsx";
-import Wishlist from "./Wishlist.jsx";
+import { lazy, Suspense } from "react";
 import ProtectedRoute from "./ProtectedRoute.jsx";
+
+const Login = lazy(() => import("./Login.jsx"));
+const ForgotPassword = lazy(() => import("./ForgotPassword.jsx"));
+const ResetPassword = lazy(() => import("./ResetPassword.jsx"));
+const VerifyEmail = lazy(() => import("./VerifyEmail.jsx"));
+const ChangeEmail = lazy(() => import("./ChangeEmail.jsx"));
+const Profile = lazy(() => import("./Profile.jsx"));
+const EditProfile = lazy(() => import("./EditProfile.jsx"));
+const ChangePassword = lazy(() => import("./ChangePassword.jsx"));
+const SavedAddresses = lazy(() => import("./SavedAddresses.jsx"));
+const Register = lazy(() => import("./Register.jsx"));
+const AdminUsers = lazy(() => import("./AdminUsers.jsx"));
+const AdminDashboard = lazy(() => import("./AdminDashboard.jsx"));
+const Home = lazy(() => import("./Home.jsx"));
+const Shop = lazy(() => import("./Shop.jsx"));
+const ProductDetails = lazy(() => import("./ProductDetails.jsx"));
+const Cart = lazy(() => import("./Cart.jsx"));
+const Wishlist = lazy(() => import("./Wishlist.jsx"));
+
+function PageLoader() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: "60vh",
+        color: "#2d6a4f",
+        fontFamily: "'Plus Jakarta Sans', sans-serif",
+        fontSize: "1rem",
+        fontWeight: 500,
+      }}
+    >
+      <div
+        style={{
+          width: "28px",
+          height: "28px",
+          border: "3px solid #d8f3dc",
+          borderTopColor: "#2d6a4f",
+          borderRadius: "50%",
+          animation: "gl-spin 0.8s linear infinite",
+          marginRight: "12px",
+        }}
+      />
+      Loading...
+      <style>{`@keyframes gl-spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
 
 function getAuthToken() {
   return (
@@ -40,7 +73,7 @@ function getAuthRedirectPath() {
   return "/";
 }
 
-export default function App() {
+function renderContent() {
   const path = window.location.pathname;
 
   const authRedirect = getAuthRedirectPath();
@@ -158,3 +191,8 @@ export default function App() {
 
   return <Login />;
 }
+
+export default function App() {
+  return <Suspense fallback={<PageLoader />}>{renderContent()}</Suspense>;
+}
+

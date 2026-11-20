@@ -31,6 +31,7 @@ const categorySchema = new mongoose.Schema(
 );
 
 categorySchema.index({ name: "text", description: "text" });
+categorySchema.index({ isDeleted: 1, name: 1 });
 
 const Category = mongoose.model("Category", categorySchema);
 

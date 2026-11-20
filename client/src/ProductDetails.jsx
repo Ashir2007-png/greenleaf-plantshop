@@ -4,6 +4,7 @@ import "./Shop.css";
 import Header from "./components/Header.jsx";
 
 import { PRODUCTS_API, CART_API, WISHLIST_API } from "./config/api.js";
+import { cachedFetch } from "./utils/cachedFetch.js";
 
 export default function ProductDetails({ productId: propProductId }) {
   let productId = propProductId;
@@ -64,7 +65,7 @@ export default function ProductDetails({ productId: propProductId }) {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${PRODUCTS_API}/${productId}`);
+        const res = await cachedFetch(`${PRODUCTS_API}/${productId}`, {}, 20000);
         if (!res.ok) {
           setError("This specimen is no longer available in our collection.");
           setProduct(null);
@@ -102,9 +103,11 @@ export default function ProductDetails({ productId: propProductId }) {
     if (!token || !productId) return;
     async function checkWishlist() {
       try {
-        const res = await fetch(WISHLIST_API, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await cachedFetch(
+          WISHLIST_API,
+          { headers: { Authorization: `Bearer ${token}` } },
+          8000
+        );
         if (res.ok) {
           const data = await res.json();
           const found = (data.items || []).some((p) => p._id === productId);

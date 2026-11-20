@@ -72,7 +72,7 @@ export async function loginUser(req, res) {
         profileImage: user.profileImage || "",
       },
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not log in",
     });

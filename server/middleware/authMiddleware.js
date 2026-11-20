@@ -15,7 +15,7 @@ export async function protect(req, res, next) {
 
   try {
     decoded = jwt.verify(token, process.env.JWT_SECRET);
-  } catch (error) {
+  } catch {
     return res.status(401).json({
       message: "Session expired or invalid. Please log in again",
     });
@@ -38,7 +38,7 @@ export async function protect(req, res, next) {
 
     req.user = user;
     next();
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not check your account",
     });

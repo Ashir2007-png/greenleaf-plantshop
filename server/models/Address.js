@@ -75,6 +75,7 @@ addressSchema.index(
     partialFilterExpression: { isDefault: true },
   }
 );
+addressSchema.index({ userId: 1, createdAt: -1 });
 
 const Address = mongoose.model("Address", addressSchema);
 

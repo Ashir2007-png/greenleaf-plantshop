@@ -9,8 +9,8 @@ import {
   CATEGORIES_API,
   PRODUCTS_API,
 } from "./config/api.js";
+import { cachedFetch } from "./utils/cachedFetch.js";
 import heroInterior from "./assets/hero-interior.jpg";
-import heroFallback from "./assets/admin-sanctuary.jpg";
 import catIndoor from "./assets/categories/indoor-plants.jpg";
 import catOutdoor from "./assets/categories/outdoor-plants.jpg";
 import catSucculents from "./assets/categories/succulents-cacti.jpg";
@@ -30,7 +30,6 @@ export default function Home() {
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
   const [search] = useState("");
-  const [, setCartCount] = useState(0);
   const [wishlist, setWishlist] = useState(new Set());
   const [toastMessage, setToastMessage] = useState("");
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
@@ -79,8 +78,12 @@ export default function Home() {
     async function loadPublicCatalog() {
       setLoadingCatalog(true);
       try {
-        const catRes = await fetch(CATEGORIES_API);
-        if (catRes.ok) {
+        const [catRes, prodRes] = await Promise.all([
+          cachedFetch(CATEGORIES_API, {}, 30000).catch(() => null),
+          cachedFetch(`${PRODUCTS_API}?limit=24&sort=newest`, {}, 15000).catch(() => null),
+        ]);
+
+        if (catRes && catRes.ok) {
           const catData = await catRes.json();
           if (Array.isArray(catData.categories)) {
             const activeCats = catData.categories.filter((c) => !c.isDeleted);
@@ -107,13 +110,8 @@ export default function Home() {
         } else if (isMounted) {
           setCategories([]);
         }
-      } catch {
-        if (isMounted) setCategories([]);
-      }
 
-      try {
-        const prodRes = await fetch(`${PRODUCTS_API}?limit=24&sort=newest`);
-        if (prodRes.ok) {
+        if (prodRes && prodRes.ok) {
           const prodData = await prodRes.json();
           if (Array.isArray(prodData.products)) {
             const activeProds = prodData.products.filter(
@@ -207,7 +205,10 @@ export default function Home() {
           setProducts([]);
         }
       } catch {
-        if (isMounted) setProducts([]);
+        if (isMounted) {
+          setCategories([]);
+          setProducts([]);
+        }
       } finally {
         if (isMounted) setLoadingCatalog(false);
       }
@@ -279,10 +280,20 @@ export default function Home() {
     if (!token) return;
     async function loadUserData() {
       try {
-        const response = await fetch(`${AUTH_API}/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (response.ok) {
+        const [response, wRes] = await Promise.all([
+          cachedFetch(
+            `${AUTH_API}/me`,
+            { headers: { Authorization: `Bearer ${token}` } },
+            15000
+          ).catch(() => null),
+          cachedFetch(
+            WISHLIST_API,
+            { headers: { Authorization: `Bearer ${token}` } },
+            8000
+          ).catch(() => null),
+        ]);
+
+        if (response && response.ok) {
           const data = await response.json();
           if (data.user) {
             setCurrentUser(data.user);
@@ -291,27 +302,11 @@ export default function Home() {
             }
           }
         }
-      } catch {}
 
-      try {
-        const wRes = await fetch(WISHLIST_API, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (wRes.ok) {
+        if (wRes && wRes.ok) {
           const wData = await wRes.json();
           const set = new Set((wData.items || []).map((i) => String(i._id || i.id)));
           setWishlist(set);
-        }
-      } catch {}
-
-      try {
-        const cRes = await fetch(CART_API, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (cRes.ok) {
-          const cData = await cRes.json();
-          const count = (cData.cart?.items || []).reduce((acc, item) => acc + item.quantity, 0);
-          setCartCount(count);
         }
       } catch {}
     }
@@ -385,18 +380,8 @@ export default function Home() {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const count = (data.cart?.items || data.items || []).reduce(
-          (acc, item) => acc + item.quantity,
-          0
-        );
-        if (count > 0) {
-          setCartCount(count);
-        } else {
-          setCartCount((c) => c + 1);
-        }
         setToastMessage(data.message || `Added ${product.name} to cart!`);
 
-        // Remove from wishlist state if product was in wishlist
         setWishlist((prev) => {
           if (prev.has(productId)) {
             const next = new Set(prev);
@@ -441,7 +426,7 @@ export default function Home() {
         <div
           className="gl-hero-card"
           style={{
-            backgroundImage: `url("${heroInterior}"), url("${heroFallback}")`,
+            backgroundImage: `url("${heroInterior}")`,
           }}
         >
           <div className="gl-hero-overlay" />
@@ -613,6 +598,8 @@ export default function Home() {
                     src={cat.img}
                     alt={cat.title}
                     className="gl-category-img"
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.src = cat.fallback;
                     }}
@@ -698,6 +685,8 @@ export default function Home() {
                       src={p.img}
                       alt={p.name}
                       className="gl-product-img"
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = p.fallback;
                       }}

@@ -55,7 +55,7 @@ export async function changeBlockStatus(req, res) {
         isBlocked: user.isBlocked,
       },
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not update user status",
     });
@@ -99,7 +99,7 @@ export async function deleteUser(req, res) {
       message: "User deleted successfully",
       deletedUserId: userId,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       message: "Could not delete user",
     });

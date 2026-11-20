@@ -1,6 +1,16 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import { catalogSearch, escapeRegex, isObjectId, queryText } from "../utils/catalog.js";
+import { invalidateCatalogCache } from "./productController.js";
+
+let publicCategoriesCache = null;
+let publicCategoriesCacheTime = 0;
+
+export function invalidateCategoryCache() {
+  publicCategoriesCache = null;
+  publicCategoriesCacheTime = 0;
+  invalidateCatalogCache();
+}
 
 export async function getAdminCategories(req, res) {
   try {
@@ -58,7 +68,7 @@ export async function getAdminCategories(req, res) {
       totalPages,
       limit,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not fetch categories" });
   }
 }
@@ -95,6 +105,7 @@ export async function createCategory(req, res) {
       isDeleted: false,
     });
 
+    invalidateCategoryCache();
     return res.status(201).json({
       message: "Category created successfully",
       category: newCategory,
@@ -155,11 +166,12 @@ export async function updateCategory(req, res) {
       return res.status(404).json({ message: "Category not found" });
     }
 
+    invalidateCategoryCache();
     return res.json({
       message: "Category updated successfully",
       category: updated,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not update category" });
   }
 }
@@ -179,11 +191,12 @@ export async function softDeleteCategory(req, res) {
       return res.status(404).json({ message: "Category not found" });
     }
 
+    invalidateCategoryCache();
     return res.json({
       message: "Category soft-deleted successfully",
       category,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not delete category" });
   }
 }
@@ -203,23 +216,37 @@ export async function restoreCategory(req, res) {
       return res.status(404).json({ message: "Category not found" });
     }
 
+    invalidateCategoryCache();
     return res.json({
       message: "Category restored successfully",
       category,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not restore category" });
   }
 }
 
 export async function getPublicCategories(req, res) {
   try {
+    const now = Date.now();
+    if (publicCategoriesCache && now - publicCategoriesCacheTime < 60_000) {
+      res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+      res.set("X-Cache", "HIT");
+      return res.json(publicCategoriesCache);
+    }
+
     const categories = await Category.find({ isDeleted: false })
       .sort({ name: 1 })
       .lean();
 
-    return res.json({ categories });
-  } catch (error) {
+    const payload = { categories };
+    publicCategoriesCache = payload;
+    publicCategoriesCacheTime = now;
+
+    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    res.set("X-Cache", "MISS");
+    return res.json(payload);
+  } catch {
     return res.status(500).json({ message: "Could not load categories" });
   }
 }

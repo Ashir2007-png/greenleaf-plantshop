@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import Wishlist from "../models/Wishlist.js";
 import Product from "../models/Product.js";
-import Category from "../models/Category.js";
+import "../models/Category.js";
 import { isObjectId, isProductVisible, visibleProducts } from "../utils/catalog.js";
 import { addCartProduct } from "./cartController.js";
 
@@ -108,5 +108,43 @@ export async function moveToCart(req, res) {
     return res.status(error.status || 500).json({
       message: error.status ? error.message : "Could not move item to cart",
     });
+  }
+}
+
+export async function clearWishlist(req, res) {
+  try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators cannot modify wishlists" });
+    }
+    const user = req.user._id;
+    await Wishlist.updateOne({ user }, { $set: { products: [] } });
+    return res.json({ message: "Wishlist cleared", items: [], count: 0 });
+  } catch {
+    return res.status(500).json({ message: "Could not clear wishlist" });
+  }
+}
+
+export async function moveAllToCart(req, res) {
+  try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators cannot perform cart actions" });
+    }
+    const user = req.user._id;
+    const wishlistData = await readWishlist(user);
+    const inStock = wishlistData.items.filter((p) => p.stock > 0);
+    if (!inStock.length) {
+      return res.status(400).json({ message: "No in-stock specimens found to move" });
+    }
+    for (const item of inStock) {
+      try {
+        await addCartProduct(user, item._id);
+      } catch {}
+    }
+    return res.json({
+      message: `Moved ${inStock.length} specimen${inStock.length > 1 ? "s" : ""} to cart`,
+      ...await readWishlist(user),
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not move all items to cart" });
   }
 }

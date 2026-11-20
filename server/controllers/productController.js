@@ -11,6 +11,50 @@ import {
   visibleProducts,
 } from "../utils/catalog.js";
 
+let cachedCategoriesData = null;
+let cachedCategoriesTime = 0;
+const publicProductsCache = new Map();
+const publicProductDetailsCache = new Map();
+const CATALOG_CACHE_TTL = 30_000;
+
+export function invalidateCatalogCache() {
+  cachedCategoriesData = null;
+  cachedCategoriesTime = 0;
+  publicProductsCache.clear();
+  publicProductDetailsCache.clear();
+}
+
+async function getCachedCategoryData(visibleFilter) {
+  const now = Date.now();
+  if (cachedCategoriesData && now - cachedCategoriesTime < 30_000) {
+    return cachedCategoriesData;
+  }
+
+  const activeCategories = await Category.find({ isDeleted: { $ne: true } })
+    .select("_id name description image")
+    .sort({ name: 1 })
+    .lean();
+
+  const categoryIds = activeCategories.map((entry) => entry._id);
+  const activeVisibleFilter = { ...visibleFilter, category: { $in: categoryIds } };
+
+  const counts = await Product.aggregate([
+    { $match: activeVisibleFilter },
+    { $group: { _id: "$category", count: { $sum: 1 } } },
+  ]);
+
+  const countMap = new Map(counts.map((entry) => [String(entry._id), entry.count]));
+  const categoryMap = new Map(activeCategories.map((entry) => [String(entry._id), entry]));
+  const availableCategories = activeCategories.map((entry) => ({
+    ...entry,
+    count: countMap.get(String(entry._id)) || 0,
+  }));
+
+  cachedCategoriesData = { activeCategories, categoryIds, categoryMap, availableCategories };
+  cachedCategoriesTime = now;
+  return cachedCategoriesData;
+}
+
 export async function getAdminProducts(req, res) {
   try {
     const requestedPage = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -62,7 +106,7 @@ export async function getAdminProducts(req, res) {
       totalPages,
       limit,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not fetch products" });
   }
 }
@@ -173,6 +217,7 @@ export async function createProduct(req, res) {
     if (message) return res.status(400).json({ message });
     await product.save();
     await product.populate("category", "name");
+    invalidateCatalogCache();
     return res.status(201).json({ message: "Product created successfully", product });
   } catch {
     return res.status(500).json({ message: "Could not create product" });
@@ -190,6 +235,7 @@ export async function updateProduct(req, res) {
     if (message) return res.status(400).json({ message });
     await product.save();
     await product.populate("category", "name");
+    invalidateCatalogCache();
     return res.json({ message: "Product updated successfully", product });
   } catch (error) {
     if (error.name === "VersionError") {
@@ -214,11 +260,12 @@ export async function softDeleteProduct(req, res) {
       return res.status(404).json({ message: "Product not found" });
     }
 
+    invalidateCatalogCache();
     return res.json({
       message: "Product soft-deleted successfully",
       product,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not delete product" });
   }
 }
@@ -238,11 +285,12 @@ export async function restoreProduct(req, res) {
       return res.status(404).json({ message: "Product not found" });
     }
 
+    invalidateCatalogCache();
     return res.json({
       message: "Product restored successfully",
       product,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not restore product" });
   }
 }
@@ -266,6 +314,7 @@ export async function togglePublishProduct(req, res) {
     product.isPublished = !product.isPublished;
     await product.save();
 
+    invalidateCatalogCache();
     return res.json({
       message: product.isPublished ? "Product published" : "Product unpublished",
       product,
@@ -313,7 +362,7 @@ export async function uploadProductImage(req, res) {
     }
 
     return res.json({ url: image });
-  } catch (error) {
+  } catch {
     return res.status(500).json({ message: "Could not upload image" });
   }
 }
@@ -338,11 +387,19 @@ export async function getPublicProducts(req, res) {
       return res.status(400).json({ message: "Enter a valid price range" });
     }
 
-    const activeCategories = await Category.find({ isDeleted: { $ne: true } })
-      .select("_id name description image").sort({ name: 1 }).lean();
-    const categoryIds = activeCategories.map((entry) => entry._id);
-    const visibleFilter = { ...visibleProducts, category: { $in: categoryIds } };
-    const filter = { ...visibleFilter };
+    const cacheKey = `${requestedPage}:${limit}:${search}:${category}:${Number.isFinite(minPrice) ? minPrice : ""}:${Number.isFinite(maxPrice) ? maxPrice : ""}:${sort}`;
+    const now = Date.now();
+    const cached = publicProductsCache.get(cacheKey);
+    if (cached && now - cached.time < CATALOG_CACHE_TTL) {
+      res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+      res.set("X-Cache", "HIT");
+      return res.json(cached.data);
+    }
+
+    const { categoryIds, categoryMap, availableCategories } =
+      await getCachedCategoryData(visibleProducts);
+
+    const filter = { ...visibleProducts, category: { $in: categoryIds } };
 
     if (category) {
       filter.category = { $in: categoryIds.filter((id) => String(id) === category.toLowerCase()) };
@@ -377,27 +434,40 @@ export async function getPublicProducts(req, res) {
     if (Number.isFinite(maxPrice)) priceRange.$lte = maxPrice;
     if (Object.keys(priceRange).length) pipeline.push({ $match: { effectivePrice: priceRange } });
 
-    const [[{ total = 0 } = {}], counts] = await Promise.all([
-      Product.aggregate([...pipeline, { $count: "total" }]),
-      Product.aggregate([{ $match: visibleFilter }, { $group: { _id: "$category", count: { $sum: 1 } } }]),
-    ]);
+    const facetStages = {
+      total: [{ $count: "count" }],
+      products: [
+        { $sort: sortOptions },
+        { $skip: (requestedPage - 1) * limit },
+        { $limit: limit },
+        { $set: { images: { $slice: [{ $ifNull: ["$images", []] }, 2] } } },
+      ],
+    };
+
+    let aggQuery = Product.aggregate([...pipeline, { $facet: facetStages }]);
+    if (["name-asc", "name_asc", "name-desc", "name_desc"].includes(sort)) {
+      aggQuery = aggQuery.collation({ locale: "en", strength: 2 });
+    }
+
+    const [aggResult] = await aggQuery;
+    const total = aggResult?.total?.[0]?.count || 0;
+    const results = aggResult?.products || [];
 
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requestedPage, totalPages);
-    const results = await Product.aggregate([
-      ...pipeline,
-      { $sort: sortOptions },
-      { $skip: (page - 1) * limit },
-      { $limit: limit },
-      { $set: { images: { $slice: [{ $ifNull: ["$images", []] }, 2] } } },
-    ]).collation({ locale: "en", strength: 2 });
 
-    const categoryMap = new Map(activeCategories.map((entry) => [String(entry._id), entry]));
-    const countMap = new Map(counts.map((entry) => [String(entry._id), entry.count]));
     const products = results.map((product) => ({ ...product, category: categoryMap.get(String(product.category)) }));
-    const availableCategories = activeCategories.map((entry) => ({ ...entry, count: countMap.get(String(entry._id)) || 0 }));
 
-    return res.json({ products, total, page, totalPages, limit, availableCategories });
+    const responsePayload = { products, total, page, totalPages, limit, availableCategories };
+    publicProductsCache.set(cacheKey, { time: now, data: responsePayload });
+    if (publicProductsCache.size > 100) {
+      const oldest = publicProductsCache.keys().next().value;
+      publicProductsCache.delete(oldest);
+    }
+
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.set("X-Cache", "MISS");
+    return res.json(responsePayload);
   } catch {
     return res.status(500).json({ message: "Could not fetch products" });
   }
@@ -406,9 +476,21 @@ export async function getPublicProducts(req, res) {
 export async function getPublicProductDetails(req, res) {
   try {
     const { id } = req.params;
-    const product = isObjectId(id)
-      ? await Product.findOne({ _id: id, ...visibleProducts }).populate("category", "name isDeleted").lean()
-      : null;
+    if (!isObjectId(id)) {
+      return res.status(400).json({ message: "Invalid product ID" });
+    }
+
+    const now = Date.now();
+    const cached = publicProductDetailsCache.get(id);
+    if (cached && now - cached.time < 60_000) {
+      res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+      res.set("X-Cache", "HIT");
+      return res.json(cached.data);
+    }
+
+    const product = await Product.findOne({ _id: id, ...visibleProducts })
+      .populate("category", "name isDeleted")
+      .lean();
 
     if (!isProductVisible(product)) {
       return res.status(404).json({ message: "Product is currently unavailable or does not exist" });
@@ -424,7 +506,16 @@ export async function getPublicProductDetails(req, res) {
       .limit(4)
       .lean();
 
-    return res.json({ product, relatedProducts });
+    const responsePayload = { product, relatedProducts };
+    publicProductDetailsCache.set(id, { time: now, data: responsePayload });
+    if (publicProductDetailsCache.size > 200) {
+      const oldest = publicProductDetailsCache.keys().next().value;
+      publicProductDetailsCache.delete(oldest);
+    }
+
+    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    res.set("X-Cache", "MISS");
+    return res.json(responsePayload);
   } catch {
     return res.status(500).json({ message: "Could not load product details" });
   }

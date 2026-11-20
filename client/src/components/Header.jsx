@@ -33,29 +33,33 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
     async function loadUserData() {
       try {
-        const userRes = await fetch(`${AUTH_API}/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (userRes.ok) {
+        const [userRes, cartRes, wishRes] = await Promise.all([
+          cachedFetch(
+            `${AUTH_API}/me`,
+            { headers: { Authorization: `Bearer ${token}` } },
+            15000
+          ).catch(() => null),
+          cachedFetch(
+            CART_API,
+            { headers: { Authorization: `Bearer ${token}` } },
+            4000
+          ).catch(() => null),
+          cachedFetch(
+            WISHLIST_API,
+            { headers: { Authorization: `Bearer ${token}` } },
+            8000
+          ).catch(() => null),
+        ]);
+
+        if (userRes && userRes.ok) {
           const userData = await userRes.json();
           if (userData.user) {
             setCurrentUser(userData.user);
             localStorage.setItem("greenleafUser", JSON.stringify(userData.user));
           }
         }
-      } catch {}
 
-      try {
-        const [cartRes, wishRes] = await Promise.all([
-          fetch(CART_API, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch(WISHLIST_API, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ]);
-
-        if (cartRes.ok) {
+        if (cartRes && cartRes.ok) {
           const cartData = await cartRes.json();
           const count =
             cartData.itemsCount ||
@@ -63,7 +67,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             0;
           setCartCount(count);
         }
-        if (wishRes.ok) {
+        if (wishRes && wishRes.ok) {
           const wishData = await wishRes.json();
           setWishlistCount(wishData.items?.length || 0);
         }
@@ -84,6 +88,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   }
 
   function handleLogout() {
+    invalidateClientCache();
     localStorage.removeItem("greenleafToken");
     sessionStorage.removeItem("greenleafToken");
     localStorage.removeItem("token");

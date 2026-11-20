@@ -1,6 +1,6 @@
 import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
-import Category from "../models/Category.js";
+import "../models/Category.js";
 import Wishlist from "../models/Wishlist.js";
 import {
   MAX_QUANTITY_PER_ITEM,
