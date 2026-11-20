@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import "./Header.css";
 import GreenLeafLogo from "../GreenLeafLogo";
 import { AUTH_API, CART_API, WISHLIST_API } from "../config/api.js";
+import { cachedFetch, invalidateClientCache } from "../utils/cachedFetch.js";
 
 export default function Header({ initialSearch = "", activeNav = "" }) {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
