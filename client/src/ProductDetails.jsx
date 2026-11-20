@@ -3,7 +3,7 @@ import "./ProductDetails.css";
 import "./Shop.css";
 import Header from "./components/Header.jsx";
 
-import { API_BASE } from "./config/api.js";
+import { PRODUCTS_API, CART_API, WISHLIST_API } from "./config/api.js";
 
 export default function ProductDetails({ productId: propProductId }) {
   let productId = propProductId;
@@ -18,6 +18,7 @@ export default function ProductDetails({ productId: propProductId }) {
   const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [redirectCountdown, setRedirectCountdown] = useState(3);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -63,7 +64,7 @@ export default function ProductDetails({ productId: propProductId }) {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${API_BASE}/products/${productId}`);
+        const res = await fetch(`${PRODUCTS_API}/${productId}`);
         if (!res.ok) {
           setError("This specimen is no longer available in our collection.");
           setProduct(null);
@@ -85,10 +86,23 @@ export default function ProductDetails({ productId: propProductId }) {
   }, [productId]);
 
   useEffect(() => {
+    if (!loading && (error || !product)) {
+      if (redirectCountdown <= 0) {
+        window.location.replace("/shop");
+        return;
+      }
+      const timer = setTimeout(() => {
+        setRedirectCountdown((prev) => prev - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, error, product, redirectCountdown]);
+
+  useEffect(() => {
     if (!token || !productId) return;
     async function checkWishlist() {
       try {
-        const res = await fetch(`${API_BASE}/wishlist`, {
+        const res = await fetch(WISHLIST_API, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (res.ok) {
@@ -119,7 +133,7 @@ export default function ProductDetails({ productId: propProductId }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/wishlist/toggle`, {
+      const res = await fetch(`${WISHLIST_API}/toggle`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -136,6 +150,9 @@ export default function ProductDetails({ productId: propProductId }) {
             ? "Saved to your Wishlist!"
             : "Removed from Wishlist"
         );
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showToast(data.message || "Could not update wishlist");
       }
     } catch {
       showToast("Could not update wishlist");
@@ -154,7 +171,7 @@ export default function ProductDetails({ productId: propProductId }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/cart/add`, {
+      const res = await fetch(`${CART_API}/add`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -200,12 +217,19 @@ export default function ProductDetails({ productId: propProductId }) {
             <p className="gl-shop-empty-desc">
               {error || "The plant you are looking for is currently not available."}
             </p>
+            <p style={{ color: "#64748b", fontSize: "0.95rem", margin: "12px 0 20px" }}>
+              Redirecting you to the plant catalog in {redirectCountdown} second{redirectCountdown === 1 ? "" : "s"}...
+            </p>
             <a
               href="/shop"
+              onClick={(e) => {
+                e.preventDefault();
+                window.location.replace("/shop");
+              }}
               className="gl-product-add-cart-btn"
               style={{ display: "inline-flex", textDecoration: "none" }}
             >
-              Return to Plant Catalog
+              Return to Plant Catalog Now
             </a>
           </div>
         </div>

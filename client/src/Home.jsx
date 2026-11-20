@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import "./Home.css";
 import Header from "./components/Header.jsx";
 import GreenLeafLogo from "./GreenLeafLogo";
-import { AUTH_API, CART_API, WISHLIST_API } from "./config/api.js";
+import {
+  AUTH_API,
+  CART_API,
+  WISHLIST_API,
+  CATEGORIES_API,
+  PRODUCTS_API,
+} from "./config/api.js";
 import heroInterior from "./assets/hero-interior.jpg";
 import heroFallback from "./assets/admin-sanctuary.jpg";
 import catIndoor from "./assets/categories/indoor-plants.jpg";
@@ -18,9 +24,10 @@ import prodOlive from "./assets/products/olive-tree.jpg";
 import prodPothos from "./assets/products/pothos-golden.jpg";
 import prodPearls from "./assets/products/string-of-pearls.jpg";
 
-const categories = [
+const initialCategories = [
   {
     id: "6afc33c5a24983b2fed0eb8c",
+    _id: "6afc33c5a24983b2fed0eb8c",
     tag: "Popular",
     title: "Indoor Plants",
     desc: "Lush Monstera, Ficus, and air-purifying foliage for home spaces.",
@@ -30,6 +37,7 @@ const categories = [
   },
   {
     id: "6afc33c5a24983b2fed0eb8d",
+    _id: "6afc33c5a24983b2fed0eb8d",
     tag: "Hardy",
     title: "Outdoor Plants",
     desc: "Olive trees, flowering patio plants, and balcony greens.",
@@ -39,6 +47,7 @@ const categories = [
   },
   {
     id: "6afc33c5a24983b2fed0eb8e",
+    _id: "6afc33c5a24983b2fed0eb8e",
     tag: "Easy Care",
     title: "Succulents & Cacti",
     desc: "Drought-tolerant specimens that thrive with minimal attention.",
@@ -48,6 +57,7 @@ const categories = [
   },
   {
     id: "6afc33c5a24983b2fed0eb8f",
+    _id: "6afc33c5a24983b2fed0eb8f",
     tag: "Essentials",
     title: "Pots & Care Essentials",
     desc: "Ceramic planters, organic potting mix, and botanical food.",
@@ -57,7 +67,7 @@ const categories = [
   },
 ];
 
-const allProducts = [
+const initialProducts = [
   {
     id: "6afc33c5a24983b2fed0eb90",
     name: "Monstera Deliciosa",
@@ -173,6 +183,8 @@ const allProducts = [
 ];
 
 export default function Home() {
+  const [categories, setCategories] = useState(initialCategories);
+  const [products, setProducts] = useState(initialProducts);
   const [activeTab, setActiveTab] = useState("all");
   const [search] = useState("");
   const [, setCartCount] = useState(0);
@@ -180,6 +192,7 @@ export default function Home() {
   const [toastMessage, setToastMessage] = useState("");
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
   const [welcomeName, setWelcomeName] = useState("");
+  const [addingId, setAddingId] = useState(null);
 
   const token =
     typeof window !== "undefined"
@@ -216,6 +229,140 @@ export default function Home() {
     }
     return false;
   });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadPublicCatalog() {
+      try {
+        const catRes = await fetch(CATEGORIES_API);
+        if (catRes.ok) {
+          const catData = await catRes.json();
+          if (Array.isArray(catData.categories)) {
+            const activeCats = catData.categories.filter((c) => !c.isDeleted);
+            if (isMounted) {
+              if (activeCats.length > 0) {
+                const fallbackImgs = [catIndoor, catOutdoor, catSucculents, catEssentials];
+                const fallbackTags = ["Popular", "Hardy", "Easy Care", "Essentials"];
+                const mappedCats = activeCats.map((cat, idx) => ({
+                  id: String(cat._id),
+                  _id: String(cat._id),
+                  tag: cat.tag || fallbackTags[idx % fallbackTags.length],
+                  title: cat.name,
+                  desc: cat.description || "Lush botanical specimens for home and sanctuary.",
+                  img: cat.image || fallbackImgs[idx % fallbackImgs.length],
+                  fallback: fallbackImgs[idx % fallbackImgs.length],
+                  href: `/shop?category=${cat._id}`,
+                }));
+                setCategories(mappedCats);
+              } else {
+                setCategories([]);
+              }
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const prodRes = await fetch(`${PRODUCTS_API}?limit=24&sort=newest`);
+        if (prodRes.ok) {
+          const prodData = await prodRes.json();
+          if (Array.isArray(prodData.products)) {
+            const activeProds = prodData.products.filter(
+              (p) =>
+                p &&
+                p.category &&
+                !p.category.isDeleted &&
+                p.isPublished &&
+                !p.isDeleted &&
+                !p.isBlocked &&
+                p.stock > 0
+            );
+            if (isMounted) {
+              if (activeProds.length > 0) {
+                const fallbackImgs = [
+                  prodMonstera,
+                  prodFiddle,
+                  prodSnake,
+                  prodCalathea,
+                  prodZz,
+                  prodOlive,
+                  prodPothos,
+                  prodPearls,
+                ];
+                const mappedProds = activeProds.map((p, idx) => {
+                  const fallback = fallbackImgs[idx % fallbackImgs.length];
+                  const img =
+                    Array.isArray(p.images) && p.images.length > 0 && p.images[0]
+                      ? p.images[0]
+                      : fallback;
+                  const hasDiscount =
+                    typeof p.discountPrice === "number" &&
+                    p.discountPrice > 0 &&
+                    p.discountPrice < p.price;
+                  const traits =
+                    Array.isArray(p.highlights) && p.highlights.length > 0
+                      ? p.highlights.slice(0, 2)
+                      : ["Living Foliage", "Air Purifying"];
+
+                  const catTags = ["all"];
+                  if (idx < 4) catTags.push("best-sellers");
+                  const allHighlights = Array.isArray(p.highlights) ? p.highlights.join(" ") : "";
+                  const textContent = `${p.name} ${p.description || ""} ${allHighlights} ${p.category?.name || ""}`.toLowerCase();
+                  if (textContent.includes("pet") || textContent.includes("safe")) {
+                    catTags.push("pet-friendly");
+                  }
+                  if (textContent.includes("low") || textContent.includes("light") || textContent.includes("shade")) {
+                    catTags.push("low-light");
+                  }
+                  if (textContent.includes("air") || textContent.includes("purif") || textContent.includes("clean")) {
+                    catTags.push("air-purifying");
+                  }
+
+                  return {
+                    id: String(p._id),
+                    _id: String(p._id),
+                    name: p.name,
+                    latin:
+                      p.latin ||
+                      (p.category?.name ? `${p.category.name} botanical` : "") ||
+                      (p.description ? p.description.split(".")[0].slice(0, 36) : "") ||
+                      "Botanical specimen",
+                    tag:
+                      p.tag ||
+                      (hasDiscount
+                        ? "Special Price"
+                        : p.stock < 5
+                        ? "Limited Stock"
+                        : "Best Seller"),
+                    traits,
+                    rating: p.rating || 4.9,
+                    reviews: p.reviews || (80 + ((idx * 19) % 120)),
+                    price: hasDiscount ? p.discountPrice : p.price,
+                    originalPrice: hasDiscount ? p.price : null,
+                    categories: catTags,
+                    img,
+                    fallback,
+                    stock: p.stock,
+                    category: p.category,
+                  };
+                });
+                setProducts(mappedProds);
+              } else {
+                setProducts([]);
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+
+    loadPublicCatalog();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     const justLoggedIn =
@@ -296,7 +443,7 @@ export default function Home() {
         });
         if (wRes.ok) {
           const wData = await wRes.json();
-          const set = new Set((wData.items || []).map((i) => i._id));
+          const set = new Set((wData.items || []).map((i) => String(i._id || i.id)));
           setWishlist(set);
         }
       } catch {}
@@ -317,52 +464,116 @@ export default function Home() {
 
   async function toggleWishlist(e, id) {
     if (e && e.stopPropagation) e.stopPropagation();
-    if (token) {
-      try {
-        await fetch(`${WISHLIST_API}/toggle/${id}`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {}
+    if (!token) {
+      window.location.href = "/login";
+      return;
     }
-    setWishlist((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
+
+    const productId = String(id);
+    try {
+      const res = await fetch(`${WISHLIST_API}/toggle`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ productId }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setWishlist((prev) => {
+          const next = new Set(prev);
+          if (data.isWishlisted) {
+            next.add(productId);
+          } else {
+            next.delete(productId);
+          }
+          return next;
+        });
+        setToastMessage(
+          data.message ||
+            (data.isWishlisted ? "Saved to your Wishlist!" : "Removed from Wishlist")
+        );
       } else {
-        next.add(id);
+        setToastMessage(data.message || "Could not update wishlist");
       }
-      return next;
-    });
+    } catch {
+      setToastMessage("Error updating wishlist");
+    } finally {
+      setTimeout(() => {
+        setToastMessage("");
+      }, 2400);
+    }
   }
 
   async function handleAddToCart(e, product) {
     if (e && e.stopPropagation) e.stopPropagation();
-    if (token) {
-      try {
-        await fetch(`${CART_API}/add`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ productId: product.id, quantity: 1 }),
-        });
-      } catch {}
+    if (!token) {
+      window.location.href = "/login";
+      return;
     }
-    setCartCount((c) => c + 1);
-    setToastMessage(`Added ${product.name} to cart!`);
-    setTimeout(() => {
-      setToastMessage("");
-    }, 2400);
+
+    const productId = String(product._id || product.id);
+    if (addingId === productId) return;
+    setAddingId(productId);
+    try {
+      const res = await fetch(`${CART_API}/add`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ productId, quantity: 1 }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const count = (data.cart?.items || data.items || []).reduce(
+          (acc, item) => acc + item.quantity,
+          0
+        );
+        if (count > 0) {
+          setCartCount(count);
+        } else {
+          setCartCount((c) => c + 1);
+        }
+        setToastMessage(data.message || `Added ${product.name} to cart!`);
+
+        // Remove from wishlist state if product was in wishlist
+        setWishlist((prev) => {
+          if (prev.has(productId)) {
+            const next = new Set(prev);
+            next.delete(productId);
+            return next;
+          }
+          return prev;
+        });
+      } else {
+        setToastMessage(data.message || "Failed to add to cart");
+      }
+    } catch {
+      setToastMessage("Error adding item to cart");
+    } finally {
+      setAddingId(null);
+      setTimeout(() => {
+        setToastMessage("");
+      }, 2400);
+    }
   }
 
-  const filteredProducts = allProducts.filter((p) => {
-    const matchesTab = activeTab === "all" || p.categories.includes(activeTab);
+  const filteredProducts = products.filter((p) => {
+    const pCats = Array.isArray(p.categories) ? p.categories : ["all"];
+    const traits = Array.isArray(p.traits) ? p.traits : [];
+    const matchesTab =
+      activeTab === "all" ||
+      pCats.includes(activeTab) ||
+      traits.some((t) => t.toLowerCase().includes(activeTab.replace("-", " "))) ||
+      (p.category?.name && p.category.name.toLowerCase().includes(activeTab.replace("-", " ")));
     const matchesSearch =
       !search ||
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.latin.toLowerCase().includes(search.toLowerCase());
+      p.name?.toLowerCase().includes(search.toLowerCase()) ||
+      p.latin?.toLowerCase().includes(search.toLowerCase());
     return matchesTab && matchesSearch;
   });
 
@@ -582,110 +793,130 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="gl-products-grid">
-          {filteredProducts.map((p) => {
-            const isLiked = wishlist.has(p.id);
-            return (
-              <div
-                key={p.id}
-                className="gl-product-card"
-                onClick={() => {
-                  window.location.href = `/product/${p.id}`;
-                }}
-                style={{ cursor: "pointer" }}
-              >
-                <div className="gl-product-img-box">
-                  <img
-                    src={p.img}
-                    alt={p.name}
-                    className="gl-product-img"
-                    onError={(e) => {
-                      e.currentTarget.src = p.fallback;
-                    }}
-                  />
-                  <span className="gl-product-tag">{p.tag}</span>
-                  {!isAdmin && (
-                    <button
-                      type="button"
-                      onClick={(e) => toggleWishlist(e, p.id)}
-                      className={`gl-wishlist-btn ${isLiked ? "active" : ""}`}
-                      aria-label={`Save ${p.name} to wishlist`}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill={isLiked ? "currentColor" : "none"}
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-
-                <div className="gl-product-body">
-                  <div className="gl-product-traits">
-                    {p.traits.map((t, idx) => (
-                      <span key={idx} className="gl-trait-pill">{t}</span>
-                    ))}
-                  </div>
-
-                  <h3 className="gl-product-name">{p.name}</h3>
-                  <p className="gl-product-latin">{p.latin}</p>
-
-                  <div className="gl-rating-row">
-                    <div className="gl-stars">
-                      {[...Array(5)].map((_, i) => (
-                        <svg key={i} viewBox="0 0 24 24" aria-hidden="true">
-                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                        </svg>
-                      ))}
-                    </div>
-                    <span className="gl-rating-val">{p.rating}</span>
-                    <span className="gl-rating-count">({p.reviews})</span>
-                  </div>
-
-                  <div className="gl-product-footer">
-                    <div className="gl-price-box">
-                      <span className="gl-price-current">₹{p.price.toLocaleString()}</span>
-                      {p.originalPrice && (
-                        <span className="gl-price-original">
-                          ₹{p.originalPrice.toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-
+        {filteredProducts.length === 0 ? (
+          <div className="gl-shop-empty" style={{ padding: "48px 24px", textAlign: "center" }}>
+            <h3 className="gl-shop-empty-title" style={{ fontSize: "1.25rem", marginBottom: "8px" }}>
+              No Plants Found
+            </h3>
+            <p className="gl-shop-empty-desc" style={{ color: "#64748b" }}>
+              There are no available botanical specimens matching this collection or search right now.
+            </p>
+            <a
+              href="/shop"
+              className="gl-product-add-cart-btn"
+              style={{ display: "inline-flex", textDecoration: "none", marginTop: "16px" }}
+            >
+              Explore Full Catalog
+            </a>
+          </div>
+        ) : (
+          <div className="gl-products-grid">
+            {filteredProducts.map((p) => {
+              const productId = String(p.id || p._id);
+              const isLiked = wishlist.has(productId);
+              return (
+                <div
+                  key={productId}
+                  className="gl-product-card"
+                  onClick={() => {
+                    window.location.href = `/product/${productId}`;
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
+                  <div className="gl-product-img-box">
+                    <img
+                      src={p.img}
+                      alt={p.name}
+                      className="gl-product-img"
+                      onError={(e) => {
+                        e.currentTarget.src = p.fallback;
+                      }}
+                    />
+                    <span className="gl-product-tag">{p.tag}</span>
                     {!isAdmin && (
                       <button
                         type="button"
-                        onClick={(e) => handleAddToCart(e, p)}
-                        className="gl-add-btn"
+                        onClick={(e) => toggleWishlist(e, productId)}
+                        className={`gl-wishlist-btn ${isLiked ? "active" : ""}`}
+                        aria-label={`Save ${p.name} to wishlist`}
                       >
                         <svg
                           viewBox="0 0 24 24"
-                          fill="none"
+                          fill={isLiked ? "currentColor" : "none"}
                           stroke="currentColor"
-                          strokeWidth="2.4"
+                          strokeWidth="2.2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          style={{ width: "13px", height: "13px" }}
                           aria-hidden="true"
                         >
-                          <line x1="12" y1="5" x2="12" y2="19" />
-                          <line x1="5" y1="12" x2="19" y2="12" />
+                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                         </svg>
-                        <span>Add</span>
                       </button>
                     )}
                   </div>
+
+                  <div className="gl-product-body">
+                    <div className="gl-product-traits">
+                      {(p.traits || []).map((t, idx) => (
+                        <span key={idx} className="gl-trait-pill">{t}</span>
+                      ))}
+                    </div>
+
+                    <h3 className="gl-product-name">{p.name}</h3>
+                    <p className="gl-product-latin">{p.latin}</p>
+
+                    <div className="gl-rating-row">
+                      <div className="gl-stars">
+                        {[...Array(5)].map((_, i) => (
+                          <svg key={i} viewBox="0 0 24 24" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                          </svg>
+                        ))}
+                      </div>
+                      <span className="gl-rating-val">{p.rating}</span>
+                      <span className="gl-rating-count">({p.reviews})</span>
+                    </div>
+
+                    <div className="gl-product-footer">
+                      <div className="gl-price-box">
+                        <span className="gl-price-current">₹{p.price?.toLocaleString()}</span>
+                        {p.originalPrice && (
+                          <span className="gl-price-original">
+                            ₹{p.originalPrice?.toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isAdmin && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleAddToCart(e, p)}
+                          disabled={addingId === productId}
+                          className="gl-add-btn"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            style={{ width: "13px", height: "13px" }}
+                            aria-hidden="true"
+                          >
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                          </svg>
+                          <span>Add</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section id="why-cultivate" className="gl-why-section">
