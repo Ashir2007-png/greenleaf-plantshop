@@ -1,0 +1,431 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import test from "node:test";
+import express from "express";
+import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import Address from "../models/Address.js";
+import Cart from "../models/Cart.js";
+import Category from "../models/Category.js";
+import Order from "../models/Order.js";
+import Product from "../models/Product.js";
+import User from "../models/User.js";
+
+import adminRoutes from "../routes/adminRoutes.js";
+import cartRoutes from "../routes/cartRoutes.js";
+import orderRoutes from "../routes/orderRoutes.js";
+import wishlistRoutes from "../routes/wishlistRoutes.js";
+
+const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
+
+test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle", { skip: !mongoUri }, async (t) => {
+  assert.match(mongoUri, /^mongodb:\/\/(127\.0\.0\.1|localhost):\d+(?:\/|$)/);
+  const dbName = `greenleaf_orders_test_${randomUUID().replaceAll("-", "")}`;
+  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  process.env.JWT_SECRET = "isolated-order-test-secret";
+  process.env.RAZORPAY_KEY_ID = "rzp_test_integration";
+  process.env.RAZORPAY_KEY_SECRET = "isolated-payment-test-secret";
+  process.env.RAZORPAY_WEBHOOK_SECRET = "isolated-webhook-test-secret";
+  await Promise.all([Order.init(), User.init(), Product.init(), Category.init(), Cart.init(), Address.init()]);
+
+  const app = express();
+  app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer; } }));
+  app.use("/orders", orderRoutes);
+  app.use("/admin", adminRoutes);
+  const server = await new Promise((resolve, reject) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    listener.once("error", reject);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const [customer, otherCustomer, admin] = await User.create([
+    { name: "Test customer", email: "customer@example.test", googleId: "customer" },
+    { name: "Other customer", email: "other@example.test", googleId: "other" },
+    { name: "Test admin", email: "admin@example.test", googleId: "admin", role: "admin" },
+  ]);
+  const [address, otherAddress] = await Address.create([customer, otherCustomer].map((user) => ({
+    userId: user._id, fullName: user.name, phone: "9000000000", addressLine1: "Test Street",
+    city: "Kochi", state: "Kerala", postalCode: "682001", country: "India",
+  })));
+  const category = await Category.create({ name: "Test plants" });
+  const product = await Product.create({ name: "Test succulent", category: category._id, description: "Fixture", price: 600, stock: 2, images: ["fixture.jpg"] });
+  const stock = async () => (await Product.findById(product._id)).stock;
+  const cart = (user, quantity) => Cart.findOneAndUpdate({ user: user._id }, { items: [{ product: product._id, quantity }] }, { upsert: true });
+  const request = async (path, { user = customer, method = "GET", body, headers } = {}) => {
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const response = await fetch(`${origin}${path}`, {
+      method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const contentType = response.headers.get("content-type") ?? "";
+    const value = contentType.includes("json") ? await response.json() : Buffer.from(await response.arrayBuffer());
+    return { status: response.status, value };
+  };
+  const checkout = (fields, user) => request("/orders", { method: "POST", body: fields, user });
+  const first = { addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID() };
+  await cart(customer, 2);
+  await cart(otherCustomer, 2);
+  assert.equal((await checkout({ ...first, addressId: otherAddress.id })).status, 404);
+  assert.equal((await checkout({ ...first, expectedTotal: 1 })).status, 409);
+  const competing = { ...first, checkoutKey: randomUUID(), addressId: otherAddress.id };
+  const concurrent = await Promise.all([
+    checkout(first), checkout(first),
+    checkout(competing, otherCustomer), checkout(competing, otherCustomer),
+  ]);
+  assert.deepEqual(concurrent.map(({ status }) => status).sort(), [200, 201, 409, 409]);
+  const purchased = concurrent.find(({ status }) => status === 201).value.order;
+  assert.equal(purchased.status, "Confirmed");
+  assert.equal(await stock(), 0);
+  assert.equal(await Order.countDocuments(), 1);
+  assert.equal((await Cart.findOne({ user: purchased.user })).items.length, 0);
+
+  const owner = purchased.address.fullName === customer.name ? customer : otherCustomer;
+  const nonOwner = owner === customer ? otherCustomer : customer;
+  const ownerAddress = owner === customer ? address : otherAddress;
+  const path = `/orders/${purchased._id}`;
+  assert.equal((await request(path, { user: nonOwner })).status, 403);
+  assert.equal((await request("/admin/orders", { user: owner })).status, 403);
+  const invoice = await request(`${path}/invoice`, { user: owner });
+  assert.equal(invoice.status, 200);
+  assert.match(invoice.value.toString(), /^%PDF-/);
+  const filtered = await request(`/admin/orders?status=Confirmed&search=${purchased.number}&sort=total_desc`, { user: admin });
+  assert.equal(filtered.value.orders.length, 1);
+  const cancellation = () => request(`${path}/cancel`, { user: owner, method: "POST", body: { reason: "Test cancellation" } });
+  assert.deepEqual((await Promise.all([cancellation(), cancellation()])).map(({ status }) => status), [200, 200]);
+  assert.equal(await stock(), 2);
+
+  await cart(owner, 1);
+  const second = await checkout({ ...first, addressId: ownerAddress.id, checkoutKey: randomUUID() }, owner);
+  assert.equal(second.status, 201);
+  const adminPath = `/admin/orders/${second.value.order._id}`;
+  const statusChange = (status) => request(`${adminPath}/status`, { method: "PATCH", body: { status }, user: admin });
+  assert.equal((await statusChange("Delivered")).status, 409);
+  for (const status of ["Shipped", "Out for Delivery", "Delivered"]) assert.equal((await statusChange(status)).value.order.status, status);
+  const customerReturn = `/orders/${second.value.order._id}/return`;
+  assert.equal((await request(customerReturn, { method: "POST", body: { reason: " " }, user: owner })).status, 400);
+  assert.equal((await request(customerReturn, { method: "POST", body: { reason: "Test return" }, user: owner })).status, 200);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const approved = await request(`${adminPath}/return`, { method: "PATCH", body: { decision: "approved" }, user: admin });
+    assert.equal(approved.value.order.status, "Returned");
+    assert.equal(approved.value.order.payment.refundStatus, "manual");
+  }
+  assert.equal(await stock(), 2);
+
+  let issuedGatewayOrders = 0;
+  let refunds = 0;
+  let captured;
+  let refundStatus = "pending";
+  const networkFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (!String(url).startsWith("https://api.razorpay.com/v1/")) return networkFetch(url, options);
+    const path = new URL(url).pathname;
+    if (path === "/v1/orders") {
+      issuedGatewayOrders++;
+      return Response.json({ id: `order_test${issuedGatewayOrders}`, amount: 72900, currency: "INR" });
+    }
+    if (/^\/v1\/orders\/order_test\d+\/payments$/.test(path)) return Response.json({ items: captured ? [captured] : [] });
+    if (path === "/v1/payments/pay_test123") return Response.json(captured);
+    if (path === "/v1/payments/pay_test123/refund") {
+      refunds++;
+      assert.match(options.headers["X-Refund-Idempotency"], /^refund-/);
+      return Response.json({ id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: refundStatus });
+    }
+    if (path === "/v1/refunds/rfnd_test123") return Response.json({ id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: refundStatus });
+    throw new Error(`Unexpected gateway path ${path}`);
+  });
+  await cart(owner, 1);
+  const onlineCheckout = { ...first, addressId: ownerAddress.id, paymentMethod: "razorpay", checkoutKey: randomUUID() };
+  const onlineRequests = await Promise.all([checkout(onlineCheckout, owner), checkout(onlineCheckout, owner)]);
+  assert.deepEqual(onlineRequests.map(({ status }) => status).sort(), [200, 201]);
+  const third = onlineRequests.find(({ status }) => status === 201);
+  assert.equal(third.value.order.status, "Pending");
+  const onlinePath = `/orders/${third.value.order._id}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await request(`${onlinePath}/retry-payment`, { method: "POST", user: owner });
+    assert.equal(session.value.razorpay.orderId, "order_test1");
+  }
+  assert.equal(issuedGatewayOrders, 1);
+  captured = { id: "pay_test123", order_id: "order_test1", amount: 72900, currency: "INR", status: "authorized" };
+  assert.equal((await request(`${onlinePath}/retry-payment`, { method: "POST", user: owner })).value.processing, true);
+  captured.status = "captured";
+  const signed = (value, secret) => createHmac("sha256", secret).update(value).digest("hex");
+  const verify = (signature) => request(`${onlinePath}/verify-payment`, { method: "POST", user: owner, body: {
+    razorpay_order_id: captured.order_id, razorpay_payment_id: captured.id, razorpay_signature: signature,
+  } });
+  assert.equal((await verify("invalid")).status, 400);
+  assert.equal((await verify(signed(`${captured.order_id}|${captured.id}`, process.env.RAZORPAY_KEY_SECRET))).value.order.status, "Confirmed");
+  assert.equal((await verify("invalid")).status, 400);
+  assert.equal((await Order.findById(third.value.order._id)).payment.status, "paid");
+  const webhook = { event: "payment.captured", payload: { payment: { entity: captured } } };
+  assert.equal((await request("/orders/razorpay-webhook", { method: "POST", body: webhook, headers: {
+    "X-Razorpay-Signature": signed(JSON.stringify(webhook), process.env.RAZORPAY_WEBHOOK_SECRET),
+  } })).status, 200);
+  const refunded = await request(`${onlinePath}/cancel`, { method: "POST", user: owner });
+  assert.equal(refunded.value.order.payment.refundStatus, "processing");
+  const refundWebhook = { event: "refund.processed", payload: { refund: { entity: {
+    id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: "processed",
+  } } } };
+  const sendWebhook = (body) => request("/orders/razorpay-webhook", { method: "POST", body, headers: {
+    "X-Razorpay-Signature": signed(JSON.stringify(body), process.env.RAZORPAY_WEBHOOK_SECRET),
+  } });
+  assert.equal((await sendWebhook(refundWebhook)).status, 200);
+  const afterRefund = await Order.findById(third.value.order._id);
+  assert.equal(afterRefund.payment.refundStatus, "processed");
+  assert.equal(afterRefund.payment.status, "refunded");
+  await sendWebhook(refundWebhook);
+  assert.equal((await Order.findById(afterRefund._id)).history.length, afterRefund.history.length);
+  assert.equal(refunds, 1);
+  assert.equal(await stock(), 2);
+
+  const syncCod = await request(`/admin/orders/${purchased._id}/refund-sync`, { method: "POST", user: admin });
+  assert.equal(syncCod.status, 400);
+  const syncOnline = await request(`/admin/orders/${third.value.order._id}/refund-sync`, { method: "POST", user: admin });
+  assert.equal(syncOnline.status, 200);
+  assert.equal(syncOnline.value.order.payment.refundStatus, "processed");
+  assert.equal(syncOnline.value.order.payment.status, "refunded");
+
+  captured = null;
+  await cart(owner, 1);
+  const late = await checkout({ ...onlineCheckout, checkoutKey: randomUUID() }, owner);
+  assert.equal(late.status, 201);
+  await request(`/orders/${late.value.order._id}/cancel`, { method: "POST", user: owner });
+  const latePayment = { id: "pay_late123", order_id: "order_test2", amount: 72900, currency: "INR", status: "captured" };
+  const lateWebhook = { event: "payment.captured", payload: { payment: { entity: latePayment } } };
+  // A delayed capture must remain visible as a refund obligation after cancellation.
+  await sendWebhook(lateWebhook);
+  const lateOrder = await Order.findById(late.value.order._id);
+  assert.equal(lateOrder.status, "Cancelled");
+  assert.equal(lateOrder.payment.gatewayPaymentId, latePayment.id);
+  assert.equal(lateOrder.payment.refundStatus, "failed");
+  assert.equal(await stock(), 2);
+
+  await cart(owner, 1);
+  const conflicting = await checkout({ ...onlineCheckout, checkoutKey: randomUUID() }, owner);
+  assert.equal(conflicting.status, 201);
+  await Product.updateOne({ _id: product._id }, { $set: { stock: 0 }, $inc: { __v: 1 } });
+  await sendWebhook({ event: "payment.captured", payload: { payment: { entity: {
+    id: "pay_conflict123", order_id: "order_test3", amount: 72900, currency: "INR", status: "captured",
+  } } } });
+  const conflictedOrder = await Order.findById(conflicting.value.order._id);
+  assert.equal(conflictedOrder.status, "Cancelled");
+  assert.equal(conflictedOrder.payment.refundStatus, "failed");
+  assert.equal(await stock(), 0);
+});
+
+test("cart guards, inventory updates, order filtering counts, status notes and failure tracking", { skip: !mongoUri }, async (t) => {
+  assert.match(mongoUri, /^mongodb:\/\/(127\.0\.0\.1|localhost):\d+(?:\/|$)/);
+  const dbName = `greenleaf_orders_test_${randomUUID().replaceAll("-", "")}`;
+  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+  process.env.JWT_SECRET = "isolated-order-test-secret";
+  process.env.RAZORPAY_KEY_ID = "rzp_test_integration";
+  process.env.RAZORPAY_KEY_SECRET = "isolated-payment-test-secret";
+  process.env.RAZORPAY_WEBHOOK_SECRET = "isolated-webhook-test-secret";
+  await Promise.all([Order.init(), User.init(), Product.init(), Category.init(), Cart.init(), Address.init()]);
+
+  const app = express();
+  app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer; } }));
+  app.use("/cart", cartRoutes);
+  app.use("/orders", orderRoutes);
+  app.use("/admin", adminRoutes);
+  app.use("/wishlist", wishlistRoutes);
+  const server = await new Promise((resolve, reject) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    listener.once("error", reject);
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const [customer, admin] = await User.create([
+    { name: "Edge Customer", email: "edge-cust@example.test", googleId: "edge-cust" },
+    { name: "Edge Admin", email: "edge-admin@example.test", googleId: "edge-admin", role: "admin" },
+  ]);
+  const address = await Address.create({
+    userId: customer._id, fullName: customer.name, phone: "9876543210", addressLine1: "42 Botanical Way",
+    city: "Kochi", state: "Kerala", postalCode: "682001", country: "India", isDefault: true,
+  });
+  const category = await Category.create({ name: "Indoor Specimen" });
+  const product = await Product.create({
+    name: "Calathea Specimen", category: category._id, description: "Fixture plant",
+    price: 1200, discountPrice: 900, stock: 12, images: ["/catalog/products/calathea-orbifolia.jpg"],
+  });
+
+  const request = async (path, { user = customer, method = "GET", body } = {}) => {
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const response = await fetch(`${origin}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const contentType = response.headers.get("content-type") ?? "";
+    const value = contentType.includes("json") ? await response.json() : Buffer.from(await response.arrayBuffer());
+    return { status: response.status, value };
+  };
+
+  // 1. Admin role isolation on cart & customer order mutation endpoints
+  assert.equal((await request("/cart", { user: admin })).status, 403);
+  assert.equal((await request("/cart/add", { user: admin, method: "POST", body: { productId: product.id, quantity: 1 } })).status, 403);
+  assert.equal((await request(`/cart/item/${product.id}`, { user: admin, method: "PATCH", body: { quantity: 1 } })).status, 403);
+  assert.equal((await request(`/cart/item/${product.id}`, { user: admin, method: "DELETE" })).status, 403);
+  assert.equal((await request("/cart/clear", { user: admin, method: "DELETE" })).status, 403);
+  assert.equal((await request("/cart/validate-checkout", { user: admin, method: "POST" })).status, 403);
+  assert.equal((await request("/orders/checkout-preview", { user: admin, method: "POST" })).status, 403);
+
+  // 2. Cart validation, stock adjustment & downward clamping
+  assert.equal((await request("/cart/validate-checkout", { method: "POST" })).status, 400);
+  assert.equal((await request("/orders", { method: "POST", body: { addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID() } })).status, 400);
+
+  assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 11 } })).status, 400);
+  assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 6 } })).status, 200);
+
+  // Admin lowers stock below cart quantity via quick-stock API (with invalid input rejections too)
+  assert.equal((await request(`/admin/products/${product.id}/stock`, { user: admin, method: "PATCH", body: { stock: -1 } })).status, 400);
+  assert.equal((await request(`/admin/products/${product.id}/stock`, { user: admin, method: "PATCH", body: { stock: 2.5 } })).status, 400);
+  assert.equal((await request(`/admin/products/${product.id}/stock`, { user: admin, method: "PATCH", body: { stock: 3 } })).status, 200);
+
+  const invalidCheckout = await request("/cart/validate-checkout", { method: "POST" });
+  assert.equal(invalidCheckout.status, 400);
+  assert.equal(invalidCheckout.value.isValid, false);
+
+  // Stepping down while still above stock clamps to available stock (3)
+  const clamped = await request(`/cart/item/${product.id}`, { method: "PATCH", body: { quantity: 5 } });
+  assert.equal(clamped.status, 200);
+  assert.equal(clamped.value.items[0].quantity, 3);
+  assert.equal((await request("/cart/validate-checkout", { method: "POST" })).status, 200);
+
+  // Restore enough stock & place two orders (one Confirmed COD, one Shipped with admin note)
+  assert.equal((await request(`/admin/products/${product.id}/stock`, { user: admin, method: "PATCH", body: { stock: 10 } })).status, 200);
+  const preview = await request("/orders/checkout-preview", { method: "POST" });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.value.subtotal, 2700);
+  assert.equal(preview.value.shipping, 0);
+  assert.equal(preview.value.tax, 135);
+  assert.equal(preview.value.total, 2835);
+
+  const cod1 = await request("/orders", {
+    method: "POST",
+    body: { addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID(), expectedTotal: 283500 },
+  });
+  assert.equal(cod1.status, 201);
+  assert.equal(cod1.value.order.status, "Confirmed");
+  assert.equal((await Product.findById(product._id)).stock, 7);
+
+  // Place second COD order (subtotal 900 -> includes Rs 99 shipping + 5% GST 45 = 1044)
+  assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 1 } })).status, 200);
+  const cod2 = await request("/orders", {
+    method: "POST",
+    body: { addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID(), expectedTotal: 104400 },
+  });
+  assert.equal(cod2.status, 201);
+  assert.equal((await Product.findById(product._id)).stock, 6);
+
+  // Admin cannot hit customer-only cancel/return/payment-failed routes
+  assert.equal((await request(`/orders/${cod1.value.order._id}/cancel`, { user: admin, method: "POST" })).status, 403);
+  assert.equal((await request(`/orders/${cod1.value.order._id}/return`, { user: admin, method: "POST", body: { reason: "Admin check" } })).status, 403);
+  assert.equal((await request(`/orders/${cod1.value.order._id}/payment-failed`, { user: admin, method: "POST" })).status, 403);
+
+  // Customer cannot record payment failure on a COD order
+  assert.equal((await request(`/orders/${cod1.value.order._id}/payment-failed`, { method: "POST", body: { reason: "nope" } })).status, 400);
+
+  // Admin status note is preserved in order history
+  const shipped = await request(`/admin/orders/${cod2.value.order._id}/status`, {
+    user: admin,
+    method: "PATCH",
+    body: { status: "Shipped", reason: "Dispatched via BlueDart AWB123" },
+  });
+  assert.equal(shipped.status, 200);
+  assert.equal(shipped.value.order.status, "Shipped");
+  assert.ok(shipped.value.order.history.some((h) => h.details.includes("Dispatched via BlueDart AWB123")));
+
+  // Customer cannot cancel an already Shipped order
+  assert.equal((await request(`/orders/${cod2.value.order._id}/cancel`, { method: "POST", body: { reason: "Too late" } })).status, 409);
+
+  // Filtered getMyOrders keeps allOrdersCount accurate and clamps out-of-range page
+  const filteredOrders = await request("/orders?status=Confirmed&page=5");
+  assert.equal(filteredOrders.status, 200);
+  assert.equal(filteredOrders.value.total, 1);
+  assert.equal(filteredOrders.value.allOrdersCount, 2);
+  assert.equal(filteredOrders.value.page, 1);
+  assert.equal(filteredOrders.value.orders.length, 1);
+
+  // Mock Razorpay order creation to verify non-string payment-failed fallback
+  const networkFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (!String(url).startsWith("https://api.razorpay.com/v1/")) return networkFetch(url, options);
+    const path = new URL(url).pathname;
+    if (path === "/v1/orders") return Response.json({ id: "order_edge1", amount: 104400, currency: "INR" });
+    throw new Error(`Unexpected path ${path}`);
+  });
+  assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 1 } })).status, 200);
+  const rzpOrder = await request("/orders", {
+    method: "POST",
+    body: { addressId: address.id, paymentMethod: "razorpay", checkoutKey: randomUUID(), expectedTotal: 104400 },
+  });
+  assert.equal(rzpOrder.status, 201);
+  const failedRes = await request(`/orders/${rzpOrder.value.order._id}/payment-failed`, {
+    method: "POST",
+    body: { description: 123, reason: "gateway_timeout" },
+  });
+  assert.equal(failedRes.status, 200);
+  assert.equal(failedRes.value.order.payment.status, "failed");
+  assert.equal(failedRes.value.order.payment.lastFailureReason, "gateway_timeout");
+
+  // Invalid ObjectIds return 400 cleanly
+  assert.equal((await request("/orders/not-an-id")).status, 400);
+  assert.equal((await request("/admin/orders/not-an-id", { user: admin })).status, 400);
+
+  // Admin orders idempotent cancellation message
+  await request(`/admin/orders/${cod1.value.order._id}/status`, { user: admin, method: "PATCH", body: { status: "Cancelled", reason: "Out of season" } });
+  const repeatAdminCancel = await request(`/admin/orders/${cod1.value.order._id}/status`, { user: admin, method: "PATCH", body: { status: "Cancelled" } });
+  assert.equal(repeatAdminCancel.status, 200);
+  assert.equal(repeatAdminCancel.value.message, "Order is already Cancelled");
+
+  // Retry payment 502 error includes message field for frontend apiFetch
+  const failingRzp = await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 1 } });
+  assert.equal(failingRzp.status, 200);
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (!String(url).startsWith("https://api.razorpay.com/v1/")) return networkFetch(url, options);
+    const path = new URL(url).pathname;
+    if (path === "/v1/orders") return Response.json({ error: { description: "Gateway maintenance" } }, { status: 502 });
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const failedCreate = await request("/orders", {
+    method: "POST",
+    body: { addressId: address.id, paymentMethod: "razorpay", checkoutKey: randomUUID() },
+  });
+  assert.equal(failedCreate.status, 502);
+  assert.equal(failedCreate.value.message, "Gateway maintenance");
+  const failedRetry = await request(`/orders/${failedCreate.value.order._id}/retry-payment`, { method: "POST" });
+  assert.equal(failedRetry.status, 502);
+  assert.equal(failedRetry.value.message, "Gateway maintenance");
+
+  // Filtered admin products & categories preserve allProductsCount / allCategoriesCount
+  const zeroProd = await Product.create({
+    name: "Sold Out Orchid", category: category._id, description: "Sold out fixture",
+    price: 500, stock: 0, images: ["/catalog/products/calathea-orbifolia.jpg"],
+  });
+  const adminProdsFiltered = await request("/admin/products?status=out_of_stock", { user: admin });
+  assert.equal(adminProdsFiltered.status, 200);
+  assert.equal(adminProdsFiltered.value.total, 1);
+  assert.equal(adminProdsFiltered.value.allProductsCount, 2);
+
+  // Wishlist allows saving & viewing sold-out active products (e.g. Cart Save for Later), while blocking move-to-cart
+  const wishZero = await request("/wishlist", { method: "POST", body: { productId: zeroProd.id } });
+  assert.equal(wishZero.status, 200);
+  assert.equal(wishZero.value.count, 1);
+  assert.equal(wishZero.value.items[0]._id, zeroProd.id);
+  const moveZero = await request(`/wishlist/move-to-cart/${zeroProd.id}`, { method: "POST" });
+  assert.equal(moveZero.status, 400);
+  const moveAllZero = await request("/wishlist/move-all-to-cart", { method: "POST" });
+  assert.equal(moveAllZero.status, 400);
+  await Product.updateOne({ _id: zeroProd._id }, { $set: { isDeleted: true } });
+  const wishAfterDelete = await request("/wishlist");
+  assert.equal(wishAfterDelete.value.count, 0);
+});

@@ -1,0 +1,175 @@
+import { ORDERS_API } from "../config/api.js";
+import { openRazorpayCheckout } from "./razorpayCheckout.js";
+
+export const ORDER_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "Shipped",
+  "Out for Delivery",
+  "Delivered",
+  "Cancelled",
+  "Returned",
+];
+
+export const TRACKING_STEPS = [
+  "Pending",
+  "Confirmed",
+  "Shipped",
+  "Out for Delivery",
+  "Delivered",
+];
+
+export const ADMIN_NEXT_TRANSITIONS = {
+  Confirmed: ["Shipped", "Cancelled"],
+  Shipped: ["Out for Delivery"],
+  "Out for Delivery": ["Delivered"],
+  Pending: ["Cancelled"],
+};
+
+export function getAuthToken() {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("greenleafToken") ||
+    sessionStorage.getItem("greenleafToken") ||
+    localStorage.getItem("token") ||
+    sessionStorage.getItem("token")
+  );
+}
+
+export function formatINR(amount) {
+  const value = Number(amount || 0);
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export function formatOrderDate(value, withTime = false) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    ...(withTime ? { timeStyle: "short" } : {}),
+  }).format(new Date(value));
+}
+
+export async function apiFetch(url, { method = "GET", body, signal } = {}) {
+  const token = getAuthToken();
+  const res = await fetch(url, {
+    method,
+    signal,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || "Request failed. Please try again.");
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export async function downloadOrderInvoicePdf(orderId, orderNumber) {
+  const token = getAuthToken();
+  const res = await fetch(`${ORDERS_API}/${orderId}/invoice`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || "Could not download PDF invoice");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `GreenLeaf-Invoice-${orderNumber || orderId}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function launchRazorpayForOrder({
+  order,
+  razorpayData,
+  onVerified,
+  onFailed,
+}) {
+  await openRazorpayCheckout({
+    keyId: razorpayData.keyId,
+    orderId: razorpayData.orderId,
+    amount: razorpayData.amount,
+    currency: razorpayData.currency || "INR",
+    orderNumber: order.number,
+    customer: {
+      name: order.address?.fullName || order.customer?.name || "",
+      email: order.customer?.email || "",
+      phone: order.address?.phone || "",
+    },
+    onSuccess: async (rzpResponse) => {
+      try {
+        const verified = await apiFetch(`${ORDERS_API}/${order._id}/verify-payment`, {
+          method: "POST",
+          body: rzpResponse,
+        });
+        if (verified.order?.status === "Cancelled") {
+          onFailed?.("The order was cancelled. View the order for its refund status.");
+        } else {
+          onVerified?.(verified.order || order);
+        }
+      } catch (err) {
+        if (onFailed) onFailed(err.message || "Payment verification failed");
+      }
+    },
+    onFailure: async (errObj) => {
+      const reason = errObj?.description || errObj?.reason || "Payment failed at Razorpay";
+      try {
+        await apiFetch(`${ORDERS_API}/${order._id}/payment-failed`, {
+          method: "POST",
+          body: {
+            reason: errObj?.reason,
+            description: reason,
+          },
+        });
+      } catch {}
+      if (onFailed) onFailed(reason);
+    },
+    onDismiss: async () => {
+      try {
+        await apiFetch(`${ORDERS_API}/${order._id}/payment-failed`, {
+          method: "POST",
+          body: {
+            reason: "modal_dismissed",
+            description: "Payment window closed before completion",
+          },
+        });
+      } catch {}
+      if (onFailed) onFailed("Payment was cancelled before completion");
+    },
+  });
+}
+
+export function getStatusTone(status) {
+  switch (status) {
+    case "Confirmed":
+      return "confirmed";
+    case "Shipped":
+      return "shipped";
+    case "Out for Delivery":
+      return "out-for-delivery";
+    case "Delivered":
+      return "delivered";
+    case "Cancelled":
+      return "cancelled";
+    case "Returned":
+      return "returned";
+    default:
+      return "pending";
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../Modal.jsx";
 
 import { ADMIN_API, CATEGORIES_API as publicCategoriesApiUrl } from "../../config/api.js";
@@ -9,9 +9,11 @@ export default function AdminProducts({ token }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [total, setTotal] = useState(0);
+  const [allProductsCount, setAllProductsCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -41,10 +43,18 @@ export default function AdminProducts({ token }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const [stockTarget, setStockTarget] = useState(null);
+  const [stockValue, setStockValue] = useState("");
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockError, setStockError] = useState("");
+
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
+  const multiFileInputRef = useRef(null);
+  const [uploadProgress, setUploadProgress] = useState("");
+  const [urlImageInput, setUrlImageInput] = useState("");
 
-  async function fetchCategories() {
+  const fetchCategories = useCallback(async () => {
     try {
       const res = await fetch(publicCategoriesApiUrl);
       if (res.ok) {
@@ -54,16 +64,14 @@ export default function AdminProducts({ token }) {
     } catch {
       setCategories([]);
     }
-  }
+  }, []);
 
-  async function fetchProducts(overrideSearch, overridePage) {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const activeSearch = overrideSearch !== undefined ? overrideSearch : search;
-      const activePage = overridePage !== undefined ? overridePage : page;
       const queryParams = new URLSearchParams({
-        page: String(activePage),
+        page: String(page),
         limit: "8",
         q: activeSearch.trim(),
         category: categoryFilter,
@@ -74,39 +82,45 @@ export default function AdminProducts({ token }) {
         headers: { Authorization: `Bearer ${token}` },
       });
 
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error("Could not load products");
+        throw new Error(data.message || "Could not load products");
       }
 
-      const data = await response.json();
       setProducts(data.products || []);
       setTotal(data.total || 0);
+      setAllProductsCount(data.allProductsCount ?? data.total ?? 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
       setError(err.message || "Network error. Please try again.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [token, page, activeSearch, categoryFilter, statusFilter]);
 
   useEffect(() => {
     fetchCategories();
-  }, []);
+  }, [fetchCategories]);
 
   useEffect(() => {
     fetchProducts();
-  }, [page, categoryFilter, statusFilter]);
+  }, [fetchProducts]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    const trimmed = search.trim();
     setPage(1);
-    fetchProducts();
+    if (page === 1 && trimmed === activeSearch) {
+      fetchProducts();
+    } else {
+      setActiveSearch(trimmed);
+    }
   }
 
   function handleClearSearch() {
     setSearch("");
+    setActiveSearch("");
     setPage(1);
-    fetchProducts("", 1);
   }
 
   function openCreateModal() {
@@ -122,6 +136,8 @@ export default function AdminProducts({ token }) {
       isPublished: true,
     });
     setFormError("");
+    setUrlImageInput("");
+    setUploadProgress("");
     setProductModal({ mode: "create" });
   }
 
@@ -138,6 +154,8 @@ export default function AdminProducts({ token }) {
       isPublished: prod.isPublished !== false,
     });
     setFormError("");
+    setUrlImageInput("");
+    setUploadProgress("");
     setProductModal({ mode: "edit", id: prod._id });
   }
 
@@ -228,7 +246,7 @@ export default function AdminProducts({ token }) {
       }));
       setCropFile(null);
     } catch (err) {
-      alert("Failed to upload cropped image: " + err.message);
+      setFormError("Failed to upload cropped image: " + err.message);
     } finally {
       setUploadingImage(false);
     }
@@ -239,6 +257,109 @@ export default function AdminProducts({ token }) {
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+  }
+
+  async function handleDirectLocalUpload(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    if (formData.images.length + files.length > 12) {
+      setFormError("Maximum 12 product images allowed");
+      e.target.value = "";
+      return;
+    }
+
+    for (const f of files) {
+      if (!f.type.startsWith("image/")) {
+        setFormError("All selected files must be images (JPEG, PNG, WebP)");
+        e.target.value = "";
+        return;
+      }
+      if (f.size > 8 * 1024 * 1024) {
+        setFormError("Each image must be under 8 MB");
+        e.target.value = "";
+        return;
+      }
+    }
+
+    setUploadingImage(true);
+    setUploadProgress(`Processing ${files.length} file(s)...`);
+    setFormError("");
+
+    try {
+      const readPromises = files.map((file) => {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Failed to read image file"));
+          reader.readAsDataURL(file);
+        });
+      });
+
+      const base64List = await Promise.all(readPromises);
+      const uploadedUrls = [];
+
+      for (let i = 0; i < base64List.length; i++) {
+        setUploadProgress(`Uploading ${i + 1} of ${base64List.length} to Cloudinary...`);
+        const response = await fetch(`${adminProductsApiUrl}/upload-image`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ image: base64List[i] }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message || `Failed to upload image ${i + 1}`);
+        }
+
+        const url = data.url || (Array.isArray(data.urls) ? data.urls[0] : null);
+        if (url) {
+          uploadedUrls.push(url);
+        }
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        images: [...prev.images, ...uploadedUrls],
+      }));
+    } catch (err) {
+      setFormError(err.message || "Failed to upload images from device");
+    } finally {
+      setUploadingImage(false);
+      setUploadProgress("");
+      e.target.value = "";
+    }
+  }
+
+  function handleAddUrlImage() {
+    const trimmed = urlImageInput.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\/[^\s]+$/i.test(trimmed) && !/^\/catalog\/products\/[a-z0-9-]+\.jpg$/.test(trimmed)) {
+      setFormError("Please enter a valid image URL");
+      return;
+    }
+    if (formData.images.length >= 12) {
+      setFormError("Maximum 12 product images allowed");
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      images: [...prev.images, trimmed],
+    }));
+    setUrlImageInput("");
+    setFormError("");
+  }
+
+  function handleMakeCover(index) {
+    if (index === 0) return;
+    setFormData((prev) => {
+      const list = [...prev.images];
+      const [item] = list.splice(index, 1);
+      return { ...prev, images: [item, ...list] };
+    });
   }
 
   async function handleSaveProduct(e) {
@@ -255,20 +376,27 @@ export default function AdminProducts({ token }) {
       return;
     }
 
-    const priceNum = parseFloat(formData.price);
-    if (isNaN(priceNum) || priceNum < 0) {
+    const rawPrice = String(formData.price ?? "").trim();
+    const priceNum = Number(rawPrice);
+    if (rawPrice === "" || !Number.isFinite(priceNum) || priceNum < 0) {
       setFormError("Price must be a valid non-negative number");
       return;
     }
 
-    const discountNum = formData.discountPrice ? parseFloat(formData.discountPrice) : 0;
+    const rawDiscount = String(formData.discountPrice ?? "").trim();
+    const discountNum = rawDiscount === "" ? 0 : Number(rawDiscount);
+    if (!Number.isFinite(discountNum) || discountNum < 0) {
+      setFormError("Discount price must be a non-negative number");
+      return;
+    }
     if (discountNum > priceNum) {
       setFormError("Discount price cannot exceed the original price");
       return;
     }
 
-    const stockNum = parseInt(formData.stock, 10);
-    if (isNaN(stockNum) || stockNum < 0) {
+    const rawStock = String(formData.stock ?? "").trim();
+    const stockNum = Number(rawStock);
+    if (rawStock === "" || !Number.isSafeInteger(stockNum) || stockNum < 0) {
       setFormError("Stock quantity must be a non-negative whole number");
       return;
     }
@@ -321,13 +449,47 @@ export default function AdminProducts({ token }) {
         headers: { Authorization: `Bearer ${token}` },
       });
 
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error("Could not change publication status");
+        throw new Error(data.message || "Could not change publication status");
       }
 
       fetchProducts();
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Could not change publication status");
+    }
+  }
+
+  async function handleSaveQuickStock() {
+    if (!stockTarget || stockBusy) return;
+    const raw = String(stockValue ?? "").trim();
+    const parsed = Number(raw);
+    if (raw === "" || !Number.isSafeInteger(parsed) || parsed < 0) {
+      setStockError("Enter a valid non-negative whole number");
+      return;
+    }
+    setStockBusy(true);
+    setStockError("");
+    try {
+      const response = await fetch(`${adminProductsApiUrl}/${stockTarget._id}/stock`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ stock: parsed }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setStockError(data.message || "Could not update stock");
+        return;
+      }
+      setStockTarget(null);
+      fetchProducts();
+    } catch {
+      setStockError("Network error updating stock");
+    } finally {
+      setStockBusy(false);
     }
   }
 
@@ -396,7 +558,7 @@ export default function AdminProducts({ token }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          {search && (
+          {(search || activeSearch) && (
             <button
               type="button"
               className="gl-admin-clear-btn"
@@ -436,7 +598,7 @@ export default function AdminProducts({ token }) {
               setPage(1);
             }}
           >
-            All ({total})
+            All ({statusFilter === "all" && !activeSearch && !categoryFilter ? total : allProductsCount})
           </button>
           <button
             type="button"
@@ -468,6 +630,26 @@ export default function AdminProducts({ token }) {
           >
             Soft-Deleted
           </button>
+          <button
+            type="button"
+            className={`gl-admin-pill-btn ${statusFilter === "low_stock" ? "active" : ""}`}
+            onClick={() => {
+              setStatusFilter("low_stock");
+              setPage(1);
+            }}
+          >
+            Low Stock (≤5)
+          </button>
+          <button
+            type="button"
+            className={`gl-admin-pill-btn ${statusFilter === "out_of_stock" ? "active" : ""}`}
+            onClick={() => {
+              setStatusFilter("out_of_stock");
+              setPage(1);
+            }}
+          >
+            Out of Stock
+          </button>
         </div>
       </div>
 
@@ -482,6 +664,14 @@ export default function AdminProducts({ token }) {
           <div className="gl-auth-guard-spinner" />
           <p>Loading catalog inventory...</p>
         </div>
+      ) : error && products.length === 0 ? (
+        <div className="gl-admin-empty-card">
+          <h3>Could not load catalog inventory</h3>
+          <p>{error}</p>
+          <button type="button" onClick={fetchProducts} className="gl-admin-primary-btn">
+            Retry
+          </button>
+        </div>
       ) : products.length === 0 ? (
         <div className="gl-admin-empty-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -489,15 +679,16 @@ export default function AdminProducts({ token }) {
           </svg>
           <h3>No products found</h3>
           <p>
-            {search || categoryFilter || statusFilter !== "all"
+            {search || activeSearch || categoryFilter || statusFilter !== "all"
               ? "No plant specimens match the selected filters. Try clearing filters."
               : "Start by cultivating your first plant listing."}
           </p>
-          {search || categoryFilter ? (
+          {search || activeSearch || categoryFilter || statusFilter !== "all" ? (
             <button
               type="button"
               onClick={() => {
                 setSearch("");
+                setActiveSearch("");
                 setCategoryFilter("");
                 setStatusFilter("all");
                 setPage(1);
@@ -518,6 +709,7 @@ export default function AdminProducts({ token }) {
         </div>
       ) : (
         <div className="gl-admin-table-card">
+          <div className="gl-admin-table-wrap">
           <table className="gl-admin-table">
             <thead>
               <tr>
@@ -538,6 +730,10 @@ export default function AdminProducts({ token }) {
                         <img
                           src={prod.images?.[0] || "/catalog/products/monstera-deliciosa.jpg"}
                           alt={prod.name}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = "/catalog/products/monstera-deliciosa.jpg";
+                          }}
                         />
                       </div>
                       <div className="gl-admin-item-title-wrap">
@@ -615,6 +811,20 @@ export default function AdminProducts({ token }) {
 
                       <button
                         type="button"
+                        onClick={() => {
+                          setStockTarget(prod);
+                          setStockValue(String(prod.stock ?? 0));
+                          setStockError("");
+                        }}
+                        className="gl-admin-action-btn btn-publish"
+                        title="Adjust inventory stock"
+                        disabled={prod.isDeleted}
+                      >
+                        Stock
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => openEditModal(prod)}
                         className="gl-admin-action-btn btn-edit"
                         title="Edit product"
@@ -657,18 +867,19 @@ export default function AdminProducts({ token }) {
               ))}
             </tbody>
           </table>
+          </div>
 
           {totalPages > 1 && (
             <div className="gl-admin-pagination-footer">
               <span className="gl-admin-pagination-info">
-                Page {page} of {totalPages} ({total} total products)
+                Page {Math.min(page, totalPages)} of {totalPages} ({total} total products)
               </span>
               <div className="gl-admin-pagination-controls">
                 <button
                   type="button"
                   className="gl-admin-page-nav-btn"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={Math.min(page, totalPages) <= 1}
+                  onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
                 >
                   Previous
                 </button>
@@ -676,7 +887,7 @@ export default function AdminProducts({ token }) {
                   <button
                     key={num}
                     type="button"
-                    className={`gl-admin-page-num-btn ${page === num ? "active" : ""}`}
+                    className={`gl-admin-page-num-btn ${Math.min(page, totalPages) === num ? "active" : ""}`}
                     onClick={() => setPage(num)}
                   >
                     {num}
@@ -685,7 +896,7 @@ export default function AdminProducts({ token }) {
                 <button
                   type="button"
                   className="gl-admin-page-nav-btn"
-                  disabled={page >= totalPages}
+                  disabled={Math.min(page, totalPages) >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 >
                   Next
@@ -795,31 +1006,78 @@ export default function AdminProducts({ token }) {
             </div>
 
             <div className="gl-form-field">
-              <label className="gl-form-label">Product Images & Pre-Upload Crop *</label>
+              <label className="gl-form-label">Product Images (Cloudinary Stored) *</label>
+              <input
+                type="file"
+                ref={multiFileInputRef}
+                accept="image/png, image/jpeg, image/webp, image/jpg"
+                multiple
+                style={{ display: "none" }}
+                onChange={handleDirectLocalUpload}
+              />
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/png, image/jpeg, image/webp, image/jpg"
+                style={{ display: "none" }}
+                onChange={handleFileSelect}
+              />
               <div className="gl-admin-image-upload-zone">
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="gl-admin-upload-pick-btn"
+                    onClick={() => multiFileInputRef.current?.click()}
+                    disabled={formBusy || uploadingImage}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: "16px", height: "16px" }}>
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <polyline points="21 15 16 10 5 21" />
+                    </svg>
+                    <span>
+                      {uploadingImage ? (uploadProgress || "Uploading to Cloudinary...") : "Upload Images from Device"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="gl-admin-secondary-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={formBusy || uploadingImage}
+                    title="Open image cropper for exact 1:1 framing"
+                  >
+                    <span>Crop & Upload Single Photo</span>
+                  </button>
+                </div>
+                <span className="gl-admin-upload-hint">
+                  Select single or multiple photos from your device to upload directly to Cloudinary.
+                </span>
+              </div>
+
+              <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
                 <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept="image/png, image/jpeg, image/webp"
-                  style={{ display: "none" }}
-                  onChange={handleFileSelect}
+                  type="url"
+                  className="gl-form-input"
+                  placeholder="Or enter direct image URL (https://...)"
+                  value={urlImageInput}
+                  onChange={(e) => setUrlImageInput(e.target.value)}
+                  disabled={formBusy || uploadingImage}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddUrlImage();
+                    }
+                  }}
                 />
                 <button
                   type="button"
-                  className="gl-admin-upload-pick-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={formBusy || uploadingImage}
+                  onClick={handleAddUrlImage}
+                  className="gl-admin-secondary-btn"
+                  disabled={formBusy || uploadingImage || !urlImageInput.trim()}
+                  style={{ whiteSpace: "nowrap" }}
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                    <circle cx="8.5" cy="8.5" r="1.5" />
-                    <polyline points="21 15 16 10 5 21" />
-                  </svg>
-                  <span>Pick Image to Crop & Upload</span>
+                  Add URL
                 </button>
-                <span className="gl-admin-upload-hint">
-                  Supports multiple images. Each image can be cropped and adjusted before saving.
-                </span>
               </div>
 
               {formData.images.length > 0 && (
@@ -835,8 +1093,18 @@ export default function AdminProducts({ token }) {
                       >
                         ✕
                       </button>
-                      {index === 0 && (
+                      {index === 0 ? (
                         <span className="gl-admin-cover-tag">Cover</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="gl-admin-cover-tag"
+                          style={{ cursor: "pointer", border: "none", background: "#2563eb" }}
+                          onClick={() => handleMakeCover(index)}
+                          title="Set as main cover image"
+                        >
+                          Set Cover
+                        </button>
                       )}
                     </div>
                   ))}
@@ -993,6 +1261,55 @@ export default function AdminProducts({ token }) {
               Current stock: {deleteTarget.stock} | Price: ₹{deleteTarget.price}
             </p>
           </div>
+        </Modal>
+      )}
+
+      {stockTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => !stockBusy && setStockTarget(null)}
+          title={`Update Stock — ${stockTarget.name}`}
+          subtitle="Set the available inventory count for this botanical specimen."
+          type="safe"
+          confirmText={stockBusy ? "Saving..." : "Update Stock"}
+          cancelText="Cancel"
+          isLoading={stockBusy}
+          onConfirm={handleSaveQuickStock}
+        >
+          {stockError && (
+            <p style={{ color: "#dc2626", fontWeight: 600, fontSize: "13px", marginTop: 0 }}>
+              {stockError}
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveQuickStock();
+            }}
+          >
+            <label
+              htmlFor="quick-stock-input"
+              style={{ display: "block", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}
+            >
+              Available Stock Quantity
+            </label>
+            <input
+              id="quick-stock-input"
+              type="number"
+              min="0"
+              step="1"
+              value={stockValue}
+              onChange={(e) => setStockValue(e.target.value)}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: "10px 12px",
+                borderRadius: "9px",
+                border: "1px solid #cbd5e1",
+                fontSize: "14px",
+              }}
+            />
+          </form>
         </Modal>
       )}
     </div>

@@ -2,24 +2,24 @@ import mongoose from "mongoose";
 import Wishlist from "../models/Wishlist.js";
 import Product from "../models/Product.js";
 import "../models/Category.js";
-import { isObjectId, isProductVisible, visibleProducts } from "../utils/catalog.js";
+import { activeProducts, isObjectId, isProductActive } from "../utils/catalog.js";
 import { addCartProduct } from "./cartController.js";
 
 async function readWishlist(user) {
   const wishlist = await Wishlist.findOne({ user }).populate({
     path: "products",
-    match: visibleProducts,
-    select: "name price discountPrice stock images isPublished category",
+    match: activeProducts,
+    select: "name price discountPrice stock images isPublished isDeleted isBlocked category",
     populate: { path: "category", select: "name isDeleted" },
   });
-  const items = (wishlist?.products ?? []).filter(isProductVisible);
+  const items = (wishlist?.products ?? []).filter(isProductActive);
   return { items, count: items.length };
 }
 
 async function addWishlistProduct(user, productId, toggle = false) {
-  const product = await Product.findOne({ _id: productId, ...visibleProducts })
+  const product = await Product.findOne({ _id: productId, ...activeProducts })
     .populate("category", "isDeleted");
-  if (!isProductVisible(product)) return null;
+  if (!isProductActive(product)) return null;
 
   const id = product._id;
   const products = { $ifNull: ["$products", []] };

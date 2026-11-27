@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../Modal.jsx";
 
 import { ADMIN_API } from "../../config/api.js";
@@ -8,9 +8,11 @@ const adminApiUrl = `${ADMIN_API}/categories`;
 export default function AdminCategories({ token }) {
   const [categories, setCategories] = useState([]);
   const [total, setTotal] = useState(0);
+  const [allCategoriesCount, setAllCategoriesCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -22,15 +24,64 @@ export default function AdminCategories({ token }) {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef(null);
 
-  async function fetchCategories(overrideSearch, overridePage) {
+  async function handleFileSelect(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setFormError("Please select a valid image file (JPEG, PNG, WebP)");
+      return;
+    }
+
+    if (file.size > 8 * 1024 * 1024) {
+      setFormError("Image file size must be under 8 MB");
+      return;
+    }
+
+    setUploadingImage(true);
+    setFormError("");
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const response = await fetch(`${adminApiUrl}/upload-image`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ image: reader.result }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to upload image");
+        }
+
+        setFormData((prev) => ({ ...prev, image: data.url }));
+      } catch (err) {
+        setFormError(err.message || "Failed to upload image");
+      } finally {
+        setUploadingImage(false);
+      }
+    };
+    reader.onerror = () => {
+      setFormError("Could not read local image file");
+      setUploadingImage(false);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  const fetchCategories = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const activeSearch = overrideSearch !== undefined ? overrideSearch : search;
-      const activePage = overridePage !== undefined ? overridePage : page;
       const queryParams = new URLSearchParams({
-        page: String(activePage),
+        page: String(page),
         limit: "8",
         q: activeSearch.trim(),
         status: statusFilter,
@@ -40,40 +91,47 @@ export default function AdminCategories({ token }) {
         headers: { Authorization: `Bearer ${token}` },
       });
 
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error("Could not load categories");
+        throw new Error(data.message || "Could not load categories");
       }
 
-      const data = await response.json();
       setCategories(data.categories || []);
       setTotal(data.total || 0);
+      setAllCategoriesCount(data.allCategoriesCount ?? data.total ?? 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
       setError(err.message || "Network error. Please try again.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [token, page, activeSearch, statusFilter]);
 
   useEffect(() => {
     fetchCategories();
-  }, [page, statusFilter]);
+  }, [fetchCategories]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    const trimmed = search.trim();
     setPage(1);
-    fetchCategories();
+    if (page === 1 && trimmed === activeSearch) {
+      fetchCategories();
+    } else {
+      setActiveSearch(trimmed);
+    }
   }
 
   function handleClearSearch() {
     setSearch("");
+    setActiveSearch("");
     setPage(1);
-    fetchCategories("", 1);
   }
 
   function openCreateModal() {
     setFormData({ name: "", description: "", image: "" });
     setFormError("");
+    setUploadingImage(false);
     setCategoryModal({ mode: "create" });
   }
 
@@ -84,6 +142,7 @@ export default function AdminCategories({ token }) {
       image: cat.image || "",
     });
     setFormError("");
+    setUploadingImage(false);
     setCategoryModal({ mode: "edit", id: cat._id });
   }
 
@@ -192,7 +251,7 @@ export default function AdminCategories({ token }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          {search && (
+          {(search || activeSearch) && (
             <button
               type="button"
               className="gl-admin-clear-btn"
@@ -216,7 +275,7 @@ export default function AdminCategories({ token }) {
               setPage(1);
             }}
           >
-            All ({total})
+            All ({statusFilter === "all" && !activeSearch ? total : allCategoriesCount})
           </button>
           <button
             type="button"
@@ -252,6 +311,14 @@ export default function AdminCategories({ token }) {
           <div className="gl-auth-guard-spinner" />
           <p>Loading sanctuary categories...</p>
         </div>
+      ) : error && categories.length === 0 ? (
+        <div className="gl-admin-empty-card">
+          <h3>Could not load categories</h3>
+          <p>{error}</p>
+          <button type="button" onClick={fetchCategories} className="gl-admin-primary-btn">
+            Retry
+          </button>
+        </div>
       ) : categories.length === 0 ? (
         <div className="gl-admin-empty-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -262,17 +329,22 @@ export default function AdminCategories({ token }) {
           </svg>
           <h3>No categories found</h3>
           <p>
-            {search
-              ? "No categories matched your search criteria. Try a different query."
+            {search || activeSearch || statusFilter !== "all"
+              ? "No categories matched your search or status filter."
               : "Get started by adding your first plant category."}
           </p>
-          {search ? (
+          {search || activeSearch || statusFilter !== "all" ? (
             <button
               type="button"
-              onClick={handleClearSearch}
+              onClick={() => {
+                setSearch("");
+                setActiveSearch("");
+                setStatusFilter("all");
+                setPage(1);
+              }}
               className="gl-admin-secondary-btn"
             >
-              Clear Search
+              Reset Filters
             </button>
           ) : (
             <button
@@ -286,6 +358,7 @@ export default function AdminCategories({ token }) {
         </div>
       ) : (
         <div className="gl-admin-table-card">
+          <div className="gl-admin-table-wrap">
           <table className="gl-admin-table">
             <thead>
               <tr>
@@ -386,18 +459,19 @@ export default function AdminCategories({ token }) {
               ))}
             </tbody>
           </table>
+          </div>
 
           {totalPages > 1 && (
             <div className="gl-admin-pagination-footer">
               <span className="gl-admin-pagination-info">
-                Page {page} of {totalPages} ({total} total categories)
+                Page {Math.min(page, totalPages)} of {totalPages} ({total} total categories)
               </span>
               <div className="gl-admin-pagination-controls">
                 <button
                   type="button"
                   className="gl-admin-page-nav-btn"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={Math.min(page, totalPages) <= 1}
+                  onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
                 >
                   Previous
                 </button>
@@ -405,7 +479,7 @@ export default function AdminCategories({ token }) {
                   <button
                     key={num}
                     type="button"
-                    className={`gl-admin-page-num-btn ${page === num ? "active" : ""}`}
+                    className={`gl-admin-page-num-btn ${Math.min(page, totalPages) === num ? "active" : ""}`}
                     onClick={() => setPage(num)}
                   >
                     {num}
@@ -414,7 +488,7 @@ export default function AdminCategories({ token }) {
                 <button
                   type="button"
                   className="gl-admin-page-nav-btn"
-                  disabled={page >= totalPages}
+                  disabled={Math.min(page, totalPages) >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 >
                   Next
@@ -458,20 +532,63 @@ export default function AdminCategories({ token }) {
             </div>
 
             <div className="gl-form-field">
-              <label className="gl-form-label">Banner Image URL</label>
+              <label className="gl-form-label">Category Image</label>
               <input
-                type="url"
-                className="gl-form-input"
-                placeholder="/catalog/categories/indoor-plants.jpg or https://..."
-                value={formData.image}
-                onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                disabled={formBusy}
+                type="file"
+                ref={fileInputRef}
+                accept="image/png, image/jpeg, image/webp, image/jpg"
+                style={{ display: "none" }}
+                onChange={handleFileSelect}
               />
+              <div className="gl-admin-image-upload-zone">
+                <button
+                  type="button"
+                  className="gl-admin-upload-pick-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={formBusy || uploadingImage}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: "16px", height: "16px" }}>
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>{uploadingImage ? "Uploading to Cloudinary..." : "Upload Image from Device"}</span>
+                </button>
+                <span className="gl-admin-upload-hint">
+                  Select a local JPG, PNG, or WebP photo to store in Cloudinary.
+                </span>
+              </div>
+
               {formData.image && (
-                <div className="gl-admin-preview-img-wrap">
-                  <img src={formData.image} alt="Preview" onError={(e) => (e.target.style.display = "none")} />
+                <div style={{ position: "relative", marginTop: "10px" }}>
+                  <div className="gl-admin-preview-img-wrap" style={{ maxHeight: "150px" }}>
+                    <img src={formData.image} alt="Preview" onError={(e) => (e.target.style.display = "none")} />
+                  </div>
+                  <button
+                    type="button"
+                    className="gl-admin-thumb-del-btn"
+                    onClick={() => setFormData({ ...formData, image: "" })}
+                    title="Remove image"
+                    style={{ position: "absolute", top: "8px", right: "8px" }}
+                  >
+                    ✕
+                  </button>
                 </div>
               )}
+
+              <div style={{ marginTop: "10px" }}>
+                <label className="gl-form-label" style={{ fontSize: "12px", color: "#61786c" }}>
+                  Or Direct Image URL / Cloudinary Link
+                </label>
+                <input
+                  type="url"
+                  className="gl-form-input"
+                  placeholder="/catalog/categories/indoor-plants.jpg or https://res.cloudinary.com/..."
+                  value={formData.image}
+                  onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                  disabled={formBusy || uploadingImage}
+                />
+              </div>
             </div>
 
             <div className="gl-form-field">

@@ -5,8 +5,9 @@ import GreenLeafLogo from "./GreenLeafLogo";
 import Modal from "./components/Modal.jsx";
 import AdminCategories from "./components/admin/AdminCategories.jsx";
 import AdminProducts from "./components/admin/AdminProducts.jsx";
+import AdminOrders from "./components/admin/AdminOrders.jsx";
 
-import { ADMIN_API } from "./config/api.js";
+import { ADMIN_API, API_BASE } from "./config/api.js";
 
 const usersUrl = `${ADMIN_API}/users`;
 
@@ -495,6 +496,28 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </svg>
             <span>Products</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("orders")}
+            className={`gl-admin-sidebar-item ${
+              activeTab === "orders" ? "active" : ""
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <path d="M16 10a4 4 0 0 1-8 0" />
+            </svg>
+            <span>Orders</span>
+          </button>
         </nav>
 
         <div className="gl-admin-sidebar-section-title">Quick Links</div>
@@ -668,6 +691,29 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               <span>Products</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab("orders")}
+              className={`gl-admin-nav-link ${
+                activeTab === "orders" ? "active" : ""
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <path d="M16 10a4 4 0 0 1-8 0" />
+              </svg>
+              <span>Orders</span>
+            </button>
+
             <a href="/" className="gl-admin-nav-link">
               <svg
                 viewBox="0 0 24 24"
@@ -750,6 +796,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     ? "Category Management"
                     : activeTab === "products"
                     ? "Product Management"
+                    : activeTab === "orders"
+                    ? "Order Management"
                     : "Overview"}
                 </span>
               </div>
@@ -760,6 +808,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Category Management"
                   : activeTab === "products"
                   ? "Product Catalog"
+                  : activeTab === "orders"
+                  ? "Orders & Fulfillment"
                   : "Admin Overview"}
               </h1>
               <p className="gl-admin-page-subtitle">
@@ -769,6 +819,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Organize plant categories, botanical collections, and display structures."
                   : activeTab === "products"
                   ? "Curate plant catalog items, manage inventory, pricing, and visual galleries."
+                  : activeTab === "orders"
+                  ? "Process customer orders, update fulfillment stages, and review return requests."
                   : "Overview of customer accounts, security status, and operational metrics."}
               </p>
             </div>
@@ -1306,6 +1358,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
         {activeTab === "products" && (
           <AdminProducts token={token} />
+        )}
+
+        {activeTab === "orders" && (
+          <AdminOrders token={token} />
         )}
 
       </main>

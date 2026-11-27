@@ -3,6 +3,7 @@ import "./Wishlist.css";
 import Header from "./components/Header.jsx";
 import Modal from "./components/Modal.jsx";
 import { WISHLIST_API } from "./config/api.js";
+import { notifyCountsUpdated } from "./utils/cachedFetch.js";
 
 export default function Wishlist() {
   const [items, setItems] = useState([]);
@@ -61,6 +62,9 @@ export default function Wishlist() {
       const data = await res.json();
       if (res.ok) {
         setItems(data.items || []);
+        notifyCountsUpdated({
+          wishlistCount: typeof data.count === "number" ? data.count : (data.items || []).length,
+        });
         showToast("Specimen removed from Wishlist");
       } else {
         showToast(data.message || "Could not remove item");
@@ -83,6 +87,11 @@ export default function Wishlist() {
       const data = await res.json();
       if (res.ok) {
         setItems((prev) => prev.filter((p) => p._id !== productId));
+        notifyCountsUpdated({
+          wishlistCount: typeof data.count === "number" ? data.count : undefined,
+          refreshWishlist: typeof data.count !== "number",
+          refreshCart: true,
+        });
         showToast("Moved specimen to Botanical Cart!");
       } else {
         showToast(data.message || "Failed to move item to cart");
@@ -105,6 +114,10 @@ export default function Wishlist() {
       const data = await res.json();
       if (res.ok) {
         setItems(data.items || []);
+        notifyCountsUpdated({
+          wishlistCount: typeof data.count === "number" ? data.count : (data.items || []).length,
+          refreshCart: true,
+        });
         showToast(data.message || "Moved all available plants to cart!");
       } else {
         showToast(data.message || "Could not move all items to cart");
@@ -126,6 +139,7 @@ export default function Wishlist() {
       });
       if (res.ok) {
         setItems([]);
+        notifyCountsUpdated({ wishlistCount: 0 });
         setShowClearModal(false);
         showToast("Wishlist has been cleared");
       } else {

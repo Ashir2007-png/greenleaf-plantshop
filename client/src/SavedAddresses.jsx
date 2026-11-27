@@ -432,7 +432,9 @@ export default function SavedAddresses() {
           <div className="gl-addresses-breadcrumb">
             <a href="/">Home</a>
             <span className="gl-addresses-breadcrumb-sep">/</span>
-            <a href="/profile">Profile</a>
+            {new URLSearchParams(window.location.search).get("from") === "checkout"
+              ? <a href="/checkout">Back to checkout</a>
+              : <a href="/profile">Profile</a>}
             <span className="gl-addresses-breadcrumb-sep">/</span>
             <span>Saved Addresses</span>
           </div>

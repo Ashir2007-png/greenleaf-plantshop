@@ -1,0 +1,719 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Header from "./components/Header.jsx";
+import { ADDRESSES_API, ORDERS_API } from "./config/api.js";
+import { apiFetch, formatINR, launchRazorpayForOrder } from "./utils/orders.js";
+import "./Checkout.css";
+
+const EMPTY_ADDRESS = {
+  fullName: "",
+  phone: "",
+  addressLine1: "",
+  addressLine2: "",
+  city: "",
+  state: "",
+  postalCode: "",
+  country: "India",
+};
+
+export default function Checkout() {
+  const [preview, setPreview] = useState(null);
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const [addressForm, setAddressForm] = useState(null);
+  const [addressSaving, setAddressSaving] = useState(false);
+  const [addressError, setAddressError] = useState("");
+  const [pincodeHint, setPincodeHint] = useState({ status: "idle", text: "" });
+  const pincodeSeqRef = useRef(0);
+
+  const loadCheckout = useCallback(async ({ preserveError = false } = {}) => {
+    setLoading(true);
+    if (!preserveError) setError("");
+    try {
+      const data = await apiFetch(`${ORDERS_API}/checkout-preview`, { method: "POST" });
+      setPreview(data);
+      const list = Array.isArray(data.addresses) ? data.addresses : [];
+      setAddresses(list);
+      const defaultAddr = list.find((a) => a.isDefault) || list[0];
+      setSelectedAddressId((prev) =>
+        prev && list.some((a) => a._id === prev) ? prev : defaultAddr?._id || ""
+      );
+      if (!data.razorpayEnabled) {
+        setPaymentMethod((prev) => (prev === "razorpay" ? "cod" : prev));
+      }
+    } catch (err) {
+      setError(err.message || "Could not load checkout");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCheckout();
+  }, [loadCheckout]);
+
+  const cartIdentity = useMemo(() => {
+    if (!preview?.items?.length) return "";
+    return JSON.stringify({
+      items: preview.items.map((i) => [i.product?._id, i.quantity]),
+      total: preview.total,
+    });
+  }, [preview]);
+
+  function getOrCreateCheckoutKey(addrId, method) {
+    const keyStore = "greenleafCheckoutIdempotency";
+    const sig = JSON.stringify({ cartIdentity, addrId, method });
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(keyStore) || "null");
+      if (cached && cached.sig === sig && cached.key) {
+        return cached.key;
+      }
+      const key =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem(keyStore, JSON.stringify({ sig, key }));
+      return key;
+    } catch {
+      return `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+  }
+
+  function openAddAddress() {
+    setAddressError("");
+    setPincodeHint({ status: "idle", text: "" });
+    setAddressForm({ ...EMPTY_ADDRESS });
+  }
+
+  function openEditAddress(addr, e) {
+    e.stopPropagation();
+    setAddressError("");
+    setPincodeHint({ status: "valid", text: `Verified: ${addr.city}, ${addr.state}` });
+    setAddressForm({
+      _id: addr._id,
+      fullName: addr.fullName || "",
+      phone: addr.phone || "",
+      addressLine1: addr.addressLine1 || "",
+      addressLine2: addr.addressLine2 || "",
+      city: addr.city || "",
+      state: addr.state || "",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "India",
+    });
+  }
+
+  async function handlePincodeInput(rawValue) {
+    const clean = (rawValue || "").replace(/[^\d]/g, "").slice(0, 6);
+    const seq = ++pincodeSeqRef.current;
+    setAddressForm((prev) => (prev ? { ...prev, postalCode: clean } : null));
+    if (clean.length < 6) {
+      setPincodeHint({
+        status: clean.length ? "incomplete" : "idle",
+        text: clean.length ? "Enter 6-digit PIN code to auto-fill city & state" : "",
+      });
+      return;
+    }
+
+    setPincodeHint({ status: "loading", text: "Looking up PIN code..." });
+    try {
+      const res = await fetch(`https://api.postalpincode.in/pincode/${clean}`);
+      const data = await res.json();
+      if (seq !== pincodeSeqRef.current) return;
+      if (
+        Array.isArray(data) &&
+        data[0]?.Status === "Success" &&
+        data[0]?.PostOffice?.length > 0
+      ) {
+        const po = data[0].PostOffice[0];
+        const city = po.District || po.Name || "";
+        const state = po.State || "";
+        setAddressForm((prev) =>
+          prev && prev.postalCode === clean ? { ...prev, city, state, country: "India" } : prev
+        );
+        setPincodeHint({ status: "valid", text: `Verified: ${city}, ${state}` });
+      } else {
+        setPincodeHint({ status: "invalid", text: "PIN code not found; enter city & state manually" });
+      }
+    } catch {
+      if (seq !== pincodeSeqRef.current) return;
+      setPincodeHint({ status: "idle", text: "Could not look up PIN code; fill city & state manually" });
+    }
+  }
+
+  async function handleSaveAddress(e) {
+    e.preventDefault();
+    if (!addressForm || addressSaving) return;
+    setAddressError("");
+
+    const payload = {
+      fullName: addressForm.fullName.trim(),
+      phone: addressForm.phone.trim(),
+      addressLine1: addressForm.addressLine1.trim(),
+      addressLine2: (addressForm.addressLine2 || "").trim(),
+      city: addressForm.city.trim(),
+      state: addressForm.state.trim(),
+      postalCode: addressForm.postalCode.trim(),
+      country: addressForm.country.trim() || "India",
+    };
+
+    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.fullName)) {
+      setAddressError("Enter a valid recipient name (letters only, min 2 characters)");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(payload.phone)) {
+      setAddressError("Enter a valid 10-digit mobile number starting with 6–9");
+      return;
+    }
+    if (!payload.addressLine1 || payload.addressLine1.length > 120) {
+      setAddressError("Street address is required (max 120 characters)");
+      return;
+    }
+    if (payload.addressLine2.length > 120) {
+      setAddressError("Address line 2 cannot exceed 120 characters");
+      return;
+    }
+    if (!/^\d{5,6}$/.test(payload.postalCode)) {
+      setAddressError("Enter a valid 5 or 6 digit PIN code");
+      return;
+    }
+    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.city) || !/^[a-zA-Z\s.-]{2,100}$/.test(payload.state)) {
+      setAddressError("Enter valid city and state names (letters only)");
+      return;
+    }
+    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.country)) {
+      setAddressError("Enter a valid country name (letters only)");
+      return;
+    }
+
+    setAddressSaving(true);
+    try {
+      const isEdit = Boolean(addressForm._id);
+      const url = isEdit ? `${ADDRESSES_API}/${addressForm._id}` : ADDRESSES_API;
+      const data = await apiFetch(url, {
+        method: isEdit ? "PATCH" : "POST",
+        body: payload,
+      });
+
+      const savedAddr = data.address;
+      if (savedAddr?._id) {
+        setAddresses((prev) =>
+          isEdit
+            ? prev.map((a) => (a._id === savedAddr._id ? savedAddr : a))
+            : [savedAddr, ...prev]
+        );
+        setSelectedAddressId(savedAddr._id);
+      }
+      setAddressForm(null);
+    } catch (err) {
+      setAddressError(err.message || "Could not save address");
+    } finally {
+      setAddressSaving(false);
+    }
+  }
+
+  async function handlePlaceOrder(e) {
+    e.preventDefault();
+    if (submitting || !preview?.canCheckout || addressForm) return;
+
+    if (!selectedAddressId) {
+      setError("Please select or add a delivery address to continue.");
+      return;
+    }
+
+    setError("");
+    setSubmitting(true);
+
+    const checkoutKey = getOrCreateCheckoutKey(selectedAddressId, paymentMethod);
+
+    try {
+      const data = await apiFetch(ORDERS_API, {
+        method: "POST",
+        body: {
+          addressId: selectedAddressId,
+          paymentMethod,
+          checkoutKey,
+          expectedTotal: Math.round(preview.total * 100),
+        },
+      });
+
+      sessionStorage.removeItem("greenleafCheckoutIdempotency");
+      const order = data.order;
+
+      if (paymentMethod === "cod") {
+        window.location.assign(`/payment/success?orderId=${order._id}`);
+        return;
+      }
+
+      if (data.razorpay?.orderId && data.razorpay?.keyId) {
+        try {
+          await launchRazorpayForOrder({
+            order,
+            razorpayData: data.razorpay,
+            onVerified: (verifiedOrder) => {
+              window.location.assign(`/payment/success?orderId=${verifiedOrder._id}`);
+            },
+            onFailed: (reason) => {
+              setSubmitting(false);
+              window.location.assign(
+                `/payment/failed?orderId=${order._id}&reason=${encodeURIComponent(reason || "Payment not completed")}`
+              );
+            },
+          });
+        } catch (launchErr) {
+          setSubmitting(false);
+          window.location.assign(
+            `/payment/failed?orderId=${order._id}&reason=${encodeURIComponent(launchErr?.message || "Could not launch Razorpay checkout")}`
+          );
+        }
+        return;
+      }
+
+      window.location.assign(`/payment/failed?orderId=${order._id}&reason=${encodeURIComponent("Could not initialize Razorpay gateway")}`);
+    } catch (err) {
+      if (err?.data?.order?._id && err?.data?.canRetry) {
+        sessionStorage.removeItem("greenleafCheckoutIdempotency");
+        window.location.assign(
+          `/payment/failed?orderId=${err.data.order._id}&reason=${encodeURIComponent(err.message)}`
+        );
+        return;
+      }
+      setError(err.message || "Could not complete checkout");
+      sessionStorage.removeItem("greenleafCheckoutIdempotency");
+      await loadCheckout({ preserveError: true });
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="gl-checkout-page">
+      <Header activeNav="cart" />
+
+      <main className="gl-checkout-main">
+        <div className="gl-cart-breadcrumbs">
+          <a href="/" className="gl-cart-bc-link">Home</a>
+          <span className="gl-cart-bc-sep">/</span>
+          <a href="/cart" className="gl-cart-bc-link">Cart</a>
+          <span className="gl-cart-bc-sep">/</span>
+          <span className="gl-cart-bc-current">Checkout</span>
+        </div>
+
+        <div className="gl-checkout-header">
+          <h1 className="gl-checkout-title">Secure Botanical Checkout</h1>
+          <p className="gl-checkout-sub">
+            Confirm your delivery destination, review your plant order, and choose a payment method.
+          </p>
+        </div>
+
+        {error && (
+          <div className="gl-checkout-error-box" role="alert">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="gl-checkout-card">Loading your checkout details...</div>
+        ) : !preview ? (
+          <div className="gl-checkout-card">
+            <h2 style={{ marginTop: 0 }}>Could Not Load Checkout</h2>
+            <p style={{ color: "#5d7568" }}>
+              {error || "Unable to retrieve your cart and delivery options."}
+            </p>
+            <div style={{ display: "flex", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => loadCheckout()}
+                className="gl-cart-primary-btn"
+              >
+                Retry Checkout
+              </button>
+              <a href="/cart" className="gl-cart-secondary-btn">
+                Return to Cart
+              </a>
+            </div>
+          </div>
+        ) : !preview.items?.length ? (
+          <div className="gl-checkout-card">
+            <h2 style={{ marginTop: 0 }}>Your cart is empty</h2>
+            <p style={{ color: "#5d7568" }}>Add living plants or planters before checking out.</p>
+            <a href="/shop" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
+              Browse Shop
+            </a>
+          </div>
+        ) : !preview.canCheckout ? (
+          <div className="gl-checkout-card">
+            <h2 style={{ marginTop: 0 }}>Cart Needs Attention</h2>
+            <p style={{ color: "#b91c1c" }}>
+              {preview.outOfStockIssues?.[0]?.validationMessage ||
+                "Some items in your cart are out of stock or exceed available inventory."}
+            </p>
+            <a href="/cart" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
+              Return to Cart
+            </a>
+          </div>
+        ) : (
+          <form onSubmit={handlePlaceOrder} className="gl-checkout-grid">
+            <div>
+              <section className="gl-checkout-card">
+                <div className="gl-checkout-card-head">
+                  <h2 className="gl-checkout-card-title">
+                    <span className="gl-checkout-step-num">1</span>
+                    <span>Delivery Address</span>
+                  </h2>
+                  {!addressForm && (
+                    <button
+                      type="button"
+                      className="gl-checkout-add-addr-btn"
+                      onClick={openAddAddress}
+                      disabled={submitting}
+                    >
+                      + Add New Address
+                    </button>
+                  )}
+                </div>
+
+                {addresses.length === 0 && !addressForm && (
+                  <p style={{ color: "#5d7568", margin: "8px 0" }}>
+                    No saved addresses found. Add a delivery address to place your order.
+                  </p>
+                )}
+
+                {addresses.length > 0 && !addressForm && (
+                  <div className="gl-checkout-addr-list">
+                    {addresses.map((addr) => {
+                      const isSelected = selectedAddressId === addr._id;
+                      return (
+                        <div
+                          key={addr._id}
+                          role="button"
+                          tabIndex={0}
+                          className={`gl-checkout-addr-card ${isSelected ? "selected" : ""}`}
+                          onClick={() => !submitting && setSelectedAddressId(addr._id)}
+                          onKeyDown={(e) => {
+                            if ((e.key === "Enter" || e.key === " ") && !submitting) {
+                              e.preventDefault();
+                              setSelectedAddressId(addr._id);
+                            }
+                          }}
+                        >
+                          <div>
+                            <div className="gl-checkout-addr-top">
+                              <span className="gl-checkout-addr-name">{addr.fullName}</span>
+                              {addr.isDefault && (
+                                <span className="gl-checkout-addr-default">Default</span>
+                              )}
+                            </div>
+                            <div className="gl-checkout-addr-lines">
+                              <div>{addr.addressLine1}</div>
+                              {addr.addressLine2 && <div>{addr.addressLine2}</div>}
+                              <div>
+                                {addr.city}, {addr.state} - {addr.postalCode}
+                              </div>
+                              <div>{addr.country} · Phone: {addr.phone}</div>
+                            </div>
+                          </div>
+
+                          <div className="gl-checkout-addr-actions">
+                            <span style={{ fontSize: "12px", fontWeight: 700, color: isSelected ? "#16533c" : "#64748b" }}>
+                              {isSelected ? "✓ Delivering here" : "Click to select"}
+                            </span>
+                            <button
+                              type="button"
+                              className="gl-checkout-addr-edit-btn"
+                              onClick={(e) => openEditAddress(addr, e)}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              disabled={submitting}
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {addressForm && (
+                  <div
+                    className="gl-checkout-inline-form"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && e.target.tagName === "INPUT") {
+                        e.preventDefault();
+                        handleSaveAddress(e);
+                      }
+                    }}
+                  >
+                    <h3 style={{ margin: "0 0 12px", fontSize: "15.5px", color: "#123c26" }}>
+                      {addressForm._id ? "Edit Delivery Address" : "Add New Delivery Address"}
+                    </h3>
+
+                    {addressError && (
+                      <div className="gl-checkout-error-box" role="alert">
+                        {addressError}
+                      </div>
+                    )}
+
+                    <div className="gl-checkout-form-grid">
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-fullName">Recipient Full Name</label>
+                        <input
+                          id="chk-fullName"
+                          type="text"
+                          value={addressForm.fullName}
+                          onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
+                          placeholder="Full name"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-phone">10-Digit Mobile</label>
+                        <input
+                          id="chk-phone"
+                          type="tel"
+                          inputMode="numeric"
+                          value={addressForm.phone}
+                          onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value.replace(/[^\d]/g, "").slice(0, 10) })}
+                          placeholder="9876543210"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field gl-checkout-field-full">
+                        <label htmlFor="chk-line1">Address Line 1</label>
+                        <input
+                          id="chk-line1"
+                          type="text"
+                          value={addressForm.addressLine1}
+                          onChange={(e) => setAddressForm({ ...addressForm, addressLine1: e.target.value })}
+                          placeholder="House / Flat No., Building, Street"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field gl-checkout-field-full">
+                        <label htmlFor="chk-line2">Address Line 2 (Optional)</label>
+                        <input
+                          id="chk-line2"
+                          type="text"
+                          value={addressForm.addressLine2}
+                          onChange={(e) => setAddressForm({ ...addressForm, addressLine2: e.target.value })}
+                          placeholder="Landmark, Apartment"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-pin">PIN Code</label>
+                        <input
+                          id="chk-pin"
+                          type="text"
+                          inputMode="numeric"
+                          value={addressForm.postalCode}
+                          onChange={(e) => handlePincodeInput(e.target.value)}
+                          placeholder="6-digit PIN"
+                        />
+                        {pincodeHint.text && (
+                          <div className={`gl-checkout-pin-hint ${pincodeHint.status}`}>
+                            {pincodeHint.text}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-city">City</label>
+                        <input
+                          id="chk-city"
+                          type="text"
+                          value={addressForm.city}
+                          onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
+                          placeholder="City"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-state">State</label>
+                        <input
+                          id="chk-state"
+                          type="text"
+                          value={addressForm.state}
+                          onChange={(e) => setAddressForm({ ...addressForm, state: e.target.value })}
+                          placeholder="State"
+                        />
+                      </div>
+
+                      <div className="gl-checkout-field">
+                        <label htmlFor="chk-country">Country</label>
+                        <input
+                          id="chk-country"
+                          type="text"
+                          value={addressForm.country}
+                          onChange={(e) => setAddressForm({ ...addressForm, country: e.target.value })}
+                          placeholder="India"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="gl-checkout-form-actions">
+                      <button
+                        type="button"
+                        className="gl-cart-secondary-btn"
+                        onClick={() => setAddressForm(null)}
+                        disabled={addressSaving}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="gl-cart-primary-btn"
+                        onClick={handleSaveAddress}
+                        disabled={addressSaving}
+                      >
+                        {addressSaving ? "Saving..." : addressForm._id ? "Update Address" : "Save & Use Address"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="gl-checkout-card">
+                <div className="gl-checkout-card-head">
+                  <h2 className="gl-checkout-card-title">
+                    <span className="gl-checkout-step-num">2</span>
+                    <span>Review Items ({preview.itemCount})</span>
+                  </h2>
+                  <a href="/cart" className="gl-cart-continue-link">Edit Cart</a>
+                </div>
+
+                <div className="gl-checkout-items-list">
+                  {preview.items.map((item) => (
+                    <div key={item.product._id} className="gl-checkout-item-row">
+                      <img
+                        src={item.product.images?.[0] || "/catalog/products/monstera-deliciosa.jpg"}
+                        alt={item.product.name}
+                        className="gl-checkout-item-thumb"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = "/catalog/products/monstera-deliciosa.jpg";
+                        }}
+                      />
+                      <div className="gl-checkout-item-info">
+                        <div className="gl-checkout-item-name">{item.product.name}</div>
+                        <div className="gl-checkout-item-meta">
+                          Qty: {item.quantity} × {formatINR(item.product.effectivePrice)}
+                        </div>
+                      </div>
+                      <div className="gl-checkout-item-total">{formatINR(item.itemTotal)}</div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="gl-checkout-card">
+                <div className="gl-checkout-card-head">
+                  <h2 className="gl-checkout-card-title">
+                    <span className="gl-checkout-step-num">3</span>
+                    <span>Payment Method</span>
+                  </h2>
+                </div>
+
+                <div className="gl-checkout-pay-options">
+                  <label className={`gl-checkout-pay-option ${paymentMethod === "cod" ? "selected" : ""}`}>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="cod"
+                      checked={paymentMethod === "cod"}
+                      onChange={() => setPaymentMethod("cod")}
+                      disabled={submitting}
+                    />
+                    <div>
+                      <div className="gl-checkout-pay-title">Cash on Delivery (COD)</div>
+                      <div className="gl-checkout-pay-desc">
+                        Pay securely in cash or UPI upon delivery of your live plants. Order confirms immediately.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`gl-checkout-pay-option ${paymentMethod === "razorpay" ? "selected" : ""} ${
+                      !preview.razorpayEnabled ? "disabled" : ""
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="razorpay"
+                      checked={paymentMethod === "razorpay"}
+                      onChange={() => preview.razorpayEnabled && setPaymentMethod("razorpay")}
+                      disabled={submitting || !preview.razorpayEnabled}
+                    />
+                    <div>
+                      <div className="gl-checkout-pay-title">
+                        Pay Online with Razorpay (UPI, Cards, Netbanking)
+                      </div>
+                      <div className="gl-checkout-pay-desc">
+                        {preview.razorpayEnabled
+                          ? "Instant encrypted online payment with server-side signature verification."
+                          : "Online payments are currently unavailable. Choose cash on delivery."}
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </section>
+            </div>
+
+            <aside className="gl-checkout-summary">
+              <div className="gl-checkout-card">
+                <h2 className="gl-summary-title">Order Summary</h2>
+                <div className="gl-summary-rows">
+                  <div className="gl-summary-row">
+                    <span>Items Subtotal ({preview.itemCount})</span>
+                    <strong>{formatINR(preview.subtotal)}</strong>
+                  </div>
+
+                  <div className="gl-summary-row">
+                    <span>Express Plant Courier</span>
+                    <strong className={preview.shipping === 0 ? "free-ship" : ""}>
+                      {preview.shipping === 0 ? "FREE" : formatINR(preview.shipping)}
+                    </strong>
+                  </div>
+
+                  <div className="gl-summary-row">
+                    <span>GST (5% Botanical Tax)</span>
+                    <strong>{formatINR(preview.tax)}</strong>
+                  </div>
+
+                  <div className="gl-summary-total-row">
+                    <div className="gl-total-label-wrap">
+                      <span className="gl-total-label">Final Payable Amount</span>
+                      <span className="gl-total-sublabel">Includes shipping &amp; 5% GST</span>
+                    </div>
+                    <span className="gl-total-price">{formatINR(preview.total)}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="gl-checkout-place-btn"
+                  disabled={submitting || !selectedAddressId || Boolean(addressForm)}
+                >
+                  {submitting
+                    ? "Processing Order..."
+                    : paymentMethod === "cod"
+                    ? `Place Order (${formatINR(preview.total)})`
+                    : `Pay ${formatINR(preview.total)} with Razorpay`}
+                </button>
+
+                {addressForm && (
+                  <p style={{ fontSize: "12px", color: "#b45309", marginTop: "8px", marginBottom: 0 }}>
+                    Save or cancel the address form before placing your order.
+                  </p>
+                )}
+              </div>
+            </aside>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}

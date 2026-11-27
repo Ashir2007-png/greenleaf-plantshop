@@ -4,7 +4,7 @@ import "./Shop.css";
 import Header from "./components/Header.jsx";
 
 import { PRODUCTS_API, CART_API, WISHLIST_API } from "./config/api.js";
-import { cachedFetch } from "./utils/cachedFetch.js";
+import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
 
 export default function ProductDetails({ productId: propProductId }) {
   let productId = propProductId;
@@ -148,6 +148,9 @@ export default function ProductDetails({ productId: propProductId }) {
       if (res.ok) {
         const data = await res.json();
         setIsWishlisted(data.isWishlisted);
+        notifyCountsUpdated({
+          ...(typeof data.count === "number" ? { wishlistCount: data.count } : { refreshWishlist: true }),
+        });
         showToast(
           data.isWishlisted
             ? "Saved to your Wishlist!"
@@ -186,9 +189,14 @@ export default function ProductDetails({ productId: propProductId }) {
       const data = await res.json();
       if (res.ok) {
         showToast(`Added ${quantity} ${product.name} to Cart!`);
-        if (isWishlisted) {
+        const wasWishlisted = isWishlisted;
+        if (wasWishlisted) {
           setIsWishlisted(false);
         }
+        notifyCountsUpdated({
+          ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
+          ...(wasWishlisted ? { refreshWishlist: true } : {}),
+        });
       } else {
         showToast(data.message || "Failed to add to cart");
       }

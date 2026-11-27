@@ -78,6 +78,41 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
     loadUserData();
   }, [token]);
 
+  useEffect(() => {
+    function handleCountsUpdate(event) {
+      const detail = event?.detail || {};
+      if (typeof detail.cartCount === "number") {
+        setCartCount(detail.cartCount);
+      }
+      if (typeof detail.wishlistCount === "number") {
+        setWishlistCount(detail.wishlistCount);
+      }
+      if (token && detail.refreshWishlist) {
+        fetch(WISHLIST_API, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data && Array.isArray(data.items)) {
+              setWishlistCount(data.items.length);
+            }
+          })
+          .catch(() => {});
+      }
+      if (token && detail.refreshCart) {
+        fetch(CART_API, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data) {
+              setCartCount(data.itemsCount || 0);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
+    window.addEventListener("greenleaf-counts-updated", handleCountsUpdate);
+    return () => window.removeEventListener("greenleaf-counts-updated", handleCountsUpdate);
+  }, [token]);
+
   function handleSearchSubmit(e) {
     e.preventDefault();
     const query = searchTerm.trim();
@@ -178,6 +213,17 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             <a href="/#why-cultivate" className="gl-store-nav-link">
               Why Us
             </a>
+
+            {token && currentUser?.role !== "admin" && (
+              <a
+                href="/orders"
+                className={`gl-store-nav-link ${
+                  activeNav === "orders" ? "active" : ""
+                }`}
+              >
+                Orders
+              </a>
+            )}
 
             {currentUser?.role !== "admin" && (
               <a

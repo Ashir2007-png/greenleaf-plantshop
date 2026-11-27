@@ -6,6 +6,7 @@ import {
   MAX_QUANTITY_PER_ITEM,
   FREE_SHIPPING_THRESHOLD,
   STANDARD_SHIPPING_FEE,
+  calculateOrderBreakdown,
   effectivePrice,
   isObjectId,
   isProductVisible,
@@ -58,7 +59,7 @@ function calculateCartTotals(cart) {
 
   const subtotal = items.reduce((sum, item) =>
     item.validationMessage ? sum : sum + Math.round(item.itemTotal * 100), 0) / 100;
-  const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
+  const breakdown = calculateOrderBreakdown(subtotal);
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const outOfStockIssues = items.filter((item) => item.validationMessage);
 
@@ -66,11 +67,14 @@ function calculateCartTotals(cart) {
     items,
     itemCount,
     itemsCount: itemCount,
-    subtotal,
-    shipping,
-    shippingFee: shipping,
-    total: (Math.round(subtotal * 100) + shipping * 100) / 100,
+    subtotal: breakdown.subtotal,
+    shipping: breakdown.shipping,
+    shippingFee: breakdown.shipping,
+    tax: breakdown.tax,
+    taxRate: breakdown.taxRate,
+    total: breakdown.total,
     freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+    standardShippingFee: STANDARD_SHIPPING_FEE,
     maxQuantityPerItem: MAX_QUANTITY_PER_ITEM,
     canCheckout: items.length > 0 && !outOfStockIssues.length,
     outOfStockIssues,
@@ -92,6 +96,11 @@ function respondToCartError(res, error, message) {
 async function readCart(user) {
   const cart = await Cart.findOne({ user }).populate(cartProducts);
   return calculateCartTotals(cart ?? { items: [] });
+}
+
+export async function readCheckoutCart(user, session) {
+  const cart = await Cart.findOne({ user }).session(session).populate(cartProducts);
+  return { cart, totals: calculateCartTotals(cart ?? { items: [] }) };
 }
 
 async function changeCart(user, mutate, create = false) {
@@ -179,6 +188,9 @@ export async function addToCart(req, res) {
 
 export async function updateCartItemQuantity(req, res) {
   try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators do not have a shopping cart" });
+    }
     const { productId } = req.params;
     const amount = numericValue(req.body?.quantity);
     if (!isObjectId(productId) || !Number.isSafeInteger(amount) || amount < 0) {
@@ -197,7 +209,7 @@ export async function updateCartItemQuantity(req, res) {
       const currentQty = cart.items[index].quantity;
       if (amount > product.stock) {
         if (amount < currentQty && product.stock > 0) {
-          cart.items[index].quantity = product.stock;
+          cart.items[index].quantity = Math.min(product.stock, MAX_QUANTITY_PER_ITEM);
           return;
         }
         validateQuantity(product, amount);
@@ -214,6 +226,9 @@ export async function updateCartItemQuantity(req, res) {
 
 export async function removeFromCart(req, res) {
   try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators do not have a shopping cart" });
+    }
     const { productId } = req.params;
     if (!isObjectId(productId)) throw new CartError(400, "Invalid product ID");
 
@@ -230,6 +245,9 @@ export async function removeFromCart(req, res) {
 
 export async function clearCart(req, res) {
   try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators do not have a shopping cart" });
+    }
     await Cart.updateOne({ user: req.user._id }, { $set: { items: [] }, $inc: { __v: 1 } });
     return res.json({ message: "Cart cleared", ...calculateCartTotals({ items: [] }) });
   } catch {
@@ -239,6 +257,9 @@ export async function clearCart(req, res) {
 
 export async function validateCheckoutCart(req, res) {
   try {
+    if (req.user?.role === "admin") {
+      return res.status(403).json({ message: "Administrators cannot checkout customer carts" });
+    }
     const totals = await readCart(req.user._id);
     if (!totals.canCheckout) {
       const message = totals.items.length ? "Resolve unavailable items or quantity limits before checkout" : "Your cart is empty";

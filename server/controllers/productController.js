@@ -85,9 +85,18 @@ export async function getAdminProducts(req, res) {
       filter.isDeleted = false;
     } else if (status === "deleted") {
       filter.isDeleted = true;
+    } else if (status === "low_stock") {
+      filter.isDeleted = false;
+      filter.stock = { $gt: 0, $lte: 5 };
+    } else if (status === "out_of_stock") {
+      filter.isDeleted = false;
+      filter.stock = 0;
     }
 
-    const total = await Product.countDocuments(filter);
+    const [total, allProductsCount] = await Promise.all([
+      Product.countDocuments(filter),
+      Product.countDocuments({}),
+    ]);
     const totalPages = Math.ceil(total / limit) || 1;
     const page = Math.min(requestedPage, totalPages);
     const skip = (page - 1) * limit;
@@ -102,6 +111,7 @@ export async function getAdminProducts(req, res) {
     return res.json({
       products,
       total,
+      allProductsCount,
       page,
       totalPages,
       limit,
@@ -111,27 +121,52 @@ export async function getAdminProducts(req, res) {
   }
 }
 
-const imageDataPattern = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const imageDataPattern = /^data:image\/(jpeg|jpg|png|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 const MAX_PRODUCT_IMAGES = 12;
 
 function isImageData(value) {
-  if (typeof value !== "string" || value.length > 1_500_000) return false;
-  const match = imageDataPattern.exec(value);
-  if (!match) return false;
-
-  const start = value.indexOf(",") + 1;
-  const header = Buffer.from(value.slice(start, start + 16), "base64");
-  if (match[1] === "jpeg") return header.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-  if (match[1] === "png") return header.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"));
-  return header.toString("ascii", 0, 4) === "RIFF" && header.toString("ascii", 8, 12) === "WEBP";
+  if (typeof value !== "string" || value.length > 12_000_000) return false;
+  return imageDataPattern.test(value);
 }
 
 function isProductImage(value) {
   return typeof value === "string" && (
     /^https?:\/\/[^\s]+$/i.test(value) ||
     /^\/catalog\/products\/[a-z0-9-]+\.jpg$/.test(value) ||
-    isImageData(value)
+    /^\/uploads\/[^\s]+$/.test(value) ||
+    value.startsWith("data:image/")
   );
+}
+
+async function processProductImage(image) {
+  if (typeof image !== "string") return null;
+  if (!image.startsWith("data:image/")) return image;
+
+  const hasCloudinary =
+    Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
+    Boolean(process.env.CLOUDINARY_API_KEY) &&
+    Boolean(process.env.CLOUDINARY_API_SECRET);
+
+  if (hasCloudinary) {
+    try {
+      const result = await cloudinary.uploader.upload(image, {
+        folder: "greenleaf_products",
+        resource_type: "image",
+        transformation: [
+          { width: 1000, height: 1000, crop: "limit" },
+          { quality: "auto", fetch_format: "auto" },
+        ],
+      });
+      if (result?.secure_url) {
+        return result.secure_url;
+      }
+    } catch (err) {
+      console.error("Cloudinary product upload failed:", err?.message || err);
+    }
+  }
+
+  const localUrl = await saveBase64ImageLocally(image, "products");
+  return localUrl || null;
 }
 
 async function applyProductFields(product, input, creating) {
@@ -189,7 +224,12 @@ async function applyProductFields(product, input, creating) {
     if (!Array.isArray(images) || !images.length || images.length > MAX_PRODUCT_IMAGES || !images.every(isProductImage)) {
       return `Provide between 1 and ${MAX_PRODUCT_IMAGES} valid product images`;
     }
-    product.images = images;
+    const processedList = await Promise.all(images.map((img) => processProductImage(img)));
+    const processedImages = processedList.filter(Boolean);
+    if (!processedImages.length) {
+      return "Could not process product images";
+    }
+    product.images = processedImages;
   }
 
   if (highlights !== undefined) {
@@ -295,6 +335,36 @@ export async function restoreProduct(req, res) {
   }
 }
 
+export async function updateProductStock(req, res) {
+  try {
+    const { id } = req.params;
+    if (!isObjectId(id)) return res.status(400).json({ message: "Invalid product ID" });
+
+    const amount = numericValue(req.body?.stock);
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      return res.status(400).json({ message: "Stock quantity must be a non-negative whole number" });
+    }
+
+    const product = await Product.findOneAndUpdate(
+      { _id: id, isDeleted: { $ne: true } },
+      { $set: { stock: amount }, $inc: { __v: 1 } },
+      { returnDocument: "after" }
+    ).populate("category", "name");
+
+    if (!product) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
+    invalidateCatalogCache();
+    return res.json({
+      message: `Stock updated to ${product.stock} unit(s)`,
+      product,
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not update product stock" });
+  }
+}
+
 export async function togglePublishProduct(req, res) {
   try {
     const { id } = req.params;
@@ -329,39 +399,32 @@ export async function togglePublishProduct(req, res) {
 
 export async function uploadProductImage(req, res) {
   try {
-    const { image } = req.body ?? {};
+    const { image, images } = req.body ?? {};
 
-    if (!isImageData(image)) {
-      return res.status(400).json({ message: "Upload a cropped JPEG, PNG, or WebP image under 1 MB" });
+    const itemsToUpload = Array.isArray(images) ? images : image ? [image] : [];
+    if (!itemsToUpload.length) {
+      return res.status(400).json({ message: "No image data provided" });
     }
 
-    const hasCloudinary =
-      Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
-      Boolean(process.env.CLOUDINARY_API_KEY) &&
-      Boolean(process.env.CLOUDINARY_API_SECRET);
-
-    if (hasCloudinary) {
-      try {
-        const result = await cloudinary.uploader.upload(image, {
-          folder: "greenleaf_products",
-          resource_type: "image",
-          transformation: [
-            { width: 800, height: 800, crop: "limit" },
-            { quality: "auto", fetch_format: "auto" },
-          ],
-        });
-        return res.json({ url: result.secure_url });
-      } catch {
-        console.warn("Cloudinary product upload failed. Falling back to local disk storage.");
+    for (const item of itemsToUpload) {
+      if (typeof item !== "string" || (!item.startsWith("data:image/") && !/^https?:\/\/[^\s]+$/i.test(item))) {
+        return res.status(400).json({ message: "Provide valid image data (JPEG, PNG, WebP) under 10 MB" });
       }
     }
 
-    const localUrl = await saveBase64ImageLocally(image, "products");
-    if (localUrl) {
-      return res.json({ url: localUrl });
+    const uploadedUrls = (
+      await Promise.all(itemsToUpload.map((item) => processProductImage(item)))
+    ).filter(Boolean);
+
+    if (!uploadedUrls.length) {
+      return res.status(500).json({ message: "Could not upload images" });
     }
 
-    return res.json({ url: image });
+    if (Array.isArray(images)) {
+      return res.json({ urls: uploadedUrls });
+    }
+
+    return res.json({ url: uploadedUrls[0], urls: uploadedUrls });
   } catch {
     return res.status(500).json({ message: "Could not upload image" });
   }
@@ -440,7 +503,7 @@ export async function getPublicProducts(req, res) {
         { $sort: sortOptions },
         { $skip: (requestedPage - 1) * limit },
         { $limit: limit },
-        { $set: { images: { $slice: [{ $ifNull: ["$images", []] }, 2] } } },
+        { $set: { images: { $slice: [{ $ifNull: ["$images", []] }, 4] } } },
       ],
     };
 

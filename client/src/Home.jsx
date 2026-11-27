@@ -9,7 +9,7 @@ import {
   CATEGORIES_API,
   PRODUCTS_API,
 } from "./config/api.js";
-import { cachedFetch } from "./utils/cachedFetch.js";
+import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
 import heroInterior from "./assets/hero-interior.jpg";
 import catIndoor from "./assets/categories/indoor-plants.jpg";
 import catOutdoor from "./assets/categories/outdoor-plants.jpg";
@@ -342,6 +342,9 @@ export default function Home() {
           }
           return next;
         });
+        notifyCountsUpdated({
+          ...(typeof data.count === "number" ? { wishlistCount: data.count } : { refreshWishlist: true }),
+        });
         setToastMessage(
           data.message ||
             (data.isWishlisted ? "Saved to your Wishlist!" : "Removed from Wishlist")
@@ -382,6 +385,7 @@ export default function Home() {
       if (res.ok) {
         setToastMessage(data.message || `Added ${product.name} to cart!`);
 
+        const wasWishlisted = wishlist.has(productId);
         setWishlist((prev) => {
           if (prev.has(productId)) {
             const next = new Set(prev);
@@ -389,6 +393,10 @@ export default function Home() {
             return next;
           }
           return prev;
+        });
+        notifyCountsUpdated({
+          ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
+          ...(wasWishlisted ? { refreshWishlist: true } : {}),
         });
       } else {
         setToastMessage(data.message || "Failed to add to cart");

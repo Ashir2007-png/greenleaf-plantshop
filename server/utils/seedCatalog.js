@@ -32,7 +32,12 @@ const initialProducts = [
     price: 1899,
     discountPrice: 1499,
     stock: 24,
-    images: ["/catalog/products/monstera-deliciosa.jpg", "/catalog/products/monstera-deliciosa-detail.jpg"],
+    images: [
+      "/catalog/products/monstera-deliciosa.jpg",
+      "/catalog/products/monstera-deliciosa-detail.jpg",
+      "/catalog/products/monstera-deliciosa-room.jpg",
+      "/catalog/products/monstera-deliciosa-pot.jpg"
+    ],
     highlights: ["Air Purifying", "Medium Light", "Water Weekly", "Pet Caution"],
     isPublished: true,
   },
@@ -43,7 +48,12 @@ const initialProducts = [
     price: 2499,
     discountPrice: 2199,
     stock: 15,
-    images: ["/catalog/products/fiddle-leaf-fig.jpg", "/catalog/products/fiddle-leaf-fig-detail.jpg"],
+    images: [
+      "/catalog/products/fiddle-leaf-fig.jpg",
+      "/catalog/products/fiddle-leaf-fig-detail.jpg",
+      "/catalog/products/fiddle-leaf-fig-room.jpg",
+      "/catalog/products/fiddle-leaf-fig-pot.jpg"
+    ],
     highlights: ["Bright Indirect Light", "Statement Foliage", "Bi-Weekly Wipe"],
     isPublished: true,
   },
@@ -54,7 +64,12 @@ const initialProducts = [
     price: 999,
     discountPrice: 799,
     stock: 35,
-    images: ["/catalog/products/snake-plant.jpg", "/catalog/products/snake-plant-detail.jpg"],
+    images: [
+      "/catalog/products/snake-plant.jpg",
+      "/catalog/products/snake-plant-detail.jpg",
+      "/catalog/products/snake-plant-room.jpg",
+      "/catalog/products/snake-plant-pot.jpg"
+    ],
     highlights: ["Low Light Tolerant", "NASA Top Purifier", "Drought Resistant"],
     isPublished: true,
   },
@@ -65,7 +80,12 @@ const initialProducts = [
     price: 1299,
     discountPrice: 1099,
     stock: 20,
-    images: ["/catalog/products/zz-plant.jpg", "/catalog/products/zz-plant-detail.jpg"],
+    images: [
+      "/catalog/products/zz-plant.jpg",
+      "/catalog/products/zz-plant-detail.jpg",
+      "/catalog/products/zz-plant-room.jpg",
+      "/catalog/products/zz-plant-pot.jpg"
+    ],
     highlights: ["Low Light Champion", "Glossy Foliage", "Low Maintenance"],
     isPublished: true,
   },
@@ -76,7 +96,12 @@ const initialProducts = [
     price: 1599,
     discountPrice: 1399,
     stock: 12,
-    images: ["/catalog/products/calathea-orbifolia.jpg", "/catalog/products/calathea-orbifolia-detail.jpg"],
+    images: [
+      "/catalog/products/calathea-orbifolia.jpg",
+      "/catalog/products/calathea-orbifolia-detail.jpg",
+      "/catalog/products/calathea-orbifolia-room.jpg",
+      "/catalog/products/calathea-orbifolia-pot.jpg"
+    ],
     highlights: ["Pet Friendly", "Prayer Foliage", "High Humidity"],
     isPublished: true,
   },
@@ -87,7 +112,12 @@ const initialProducts = [
     price: 899,
     discountPrice: 699,
     stock: 30,
-    images: ["/catalog/products/pothos-totem.jpg", "/catalog/products/pothos-totem-detail.jpg"],
+    images: [
+      "/catalog/products/pothos-totem.jpg",
+      "/catalog/products/pothos-totem-detail.jpg",
+      "/catalog/products/pothos-golden.jpg",
+      "/catalog/products/pothos-totem-room.jpg"
+    ],
     highlights: ["Fast Growing", "Tolerant of Neglect", "Air Purifying"],
     isPublished: true,
   },
@@ -98,7 +128,12 @@ const initialProducts = [
     price: 3499,
     discountPrice: 2999,
     stock: 8,
-    images: ["/catalog/products/olive-tree.jpg"],
+    images: [
+      "/catalog/products/olive-tree.jpg",
+      "/catalog/products/olive-tree-detail.jpg",
+      "/catalog/products/olive-tree-room.jpg",
+      "/catalog/products/olive-tree-pot.jpg"
+    ],
     highlights: ["Full Sunlight", "Outdoor Patio", "Drought Tolerant"],
     isPublished: true,
   },
@@ -109,7 +144,12 @@ const initialProducts = [
     price: 1699,
     discountPrice: 1399,
     stock: 14,
-    images: ["/catalog/products/bougainvillea.jpg"],
+    images: [
+      "/catalog/products/bougainvillea.jpg",
+      "/catalog/products/bougainvillea-detail.jpg",
+      "/catalog/products/bougainvillea-room.jpg",
+      "/catalog/products/bougainvillea-pot.jpg"
+    ],
     highlights: ["Vibrant Blooms", "Full Sun Lover", "Climbing Trellis"],
     isPublished: true,
   },
@@ -120,7 +160,12 @@ const initialProducts = [
     price: 4499,
     discountPrice: 3899,
     stock: 7,
-    images: ["/catalog/products/japanese-maple.jpg"],
+    images: [
+      "/catalog/products/japanese-maple.jpg",
+      "/catalog/products/japanese-maple-detail.jpg",
+      "/catalog/products/japanese-maple-room.jpg",
+      "/catalog/products/japanese-maple-pot.jpg"
+    ],
     highlights: ["Architectural Bonsai Form", "Crimson Foliage", "Patio Focal Point"],
     isPublished: true,
   },
@@ -131,7 +176,12 @@ const initialProducts = [
     price: 749,
     discountPrice: 599,
     stock: 18,
-    images: ["/catalog/products/string-of-pearls.jpg"],
+    images: [
+      "/catalog/products/string-of-pearls.jpg",
+      "/catalog/products/string-of-pearls-detail.jpg",
+      "/catalog/products/string-of-pearls-room.jpg",
+      "/catalog/products/string-of-pearls-pot.jpg"
+    ],
     highlights: ["Cascading Vine", "Bright Direct Light", "Water Sparingly"],
     isPublished: true,
   },
@@ -142,7 +192,12 @@ const initialProducts = [
     price: 1199,
     discountPrice: 949,
     stock: 22,
-    images: ["/catalog/products/golden-barrel-cactus.jpg"],
+    images: [
+      "/catalog/products/golden-barrel-cactus.jpg",
+      "/catalog/products/golden-barrel-cactus-detail.jpg",
+      "/catalog/products/golden-barrel-cactus-room.jpg",
+      "/catalog/products/golden-barrel-cactus-pot.jpg"
+    ],
     highlights: ["Drought Legend", "Direct Sunlight", "Low Maintenance"],
     isPublished: true,
   },
@@ -153,7 +208,12 @@ const initialProducts = [
     price: 649,
     discountPrice: 499,
     stock: 40,
-    images: ["/catalog/products/aloe-vera.jpg"],
+    images: [
+      "/catalog/products/aloe-vera.jpg",
+      "/catalog/products/aloe-vera-detail.jpg",
+      "/catalog/products/aloe-vera-room.jpg",
+      "/catalog/products/aloe-vera-pot.jpg"
+    ],
     highlights: ["Medicinal Sap", "Bright Ambient Light", "Air Purifying"],
     isPublished: true,
   },
@@ -164,7 +224,12 @@ const initialProducts = [
     price: 849,
     discountPrice: 699,
     stock: 50,
-    images: ["/catalog/products/terracotta-planter.jpg", "/catalog/products/terracotta-planter-detail.jpg"],
+    images: [
+      "/catalog/products/terracotta-planter.jpg",
+      "/catalog/products/terracotta-planter-detail.jpg",
+      "/catalog/products/terracotta-planter-room.jpg",
+      "/catalog/products/terracotta-planter-pot.jpg"
+    ],
     highlights: ["Porous Natural Clay", "Root Aeration", "Saucer Included"],
     isPublished: true,
   },
@@ -175,7 +240,12 @@ const initialProducts = [
     price: 1299,
     discountPrice: 999,
     stock: 28,
-    images: ["/catalog/products/brass-plant-mister.jpg"],
+    images: [
+      "/catalog/products/brass-plant-mister.jpg",
+      "/catalog/products/brass-plant-mister-detail.jpg",
+      "/catalog/products/brass-plant-mister-room.jpg",
+      "/catalog/products/brass-plant-mister-pot.jpg"
+    ],
     highlights: ["Ultra-Fine Mist", "Solid Heavy Brass", "Ergonomic Pump"],
     isPublished: true,
   },

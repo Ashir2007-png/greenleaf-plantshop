@@ -8,6 +8,7 @@ import {
   updateCategory,
   softDeleteCategory,
   restoreCategory,
+  uploadCategoryImage,
 } from "../controllers/categoryController.js";
 import {
   getAdminProducts,
@@ -16,8 +17,16 @@ import {
   softDeleteProduct,
   restoreProduct,
   togglePublishProduct,
+  updateProductStock,
   uploadProductImage,
 } from "../controllers/productController.js";
+import {
+  getAdminOrders,
+  getAdminOrderDetails,
+  updateAdminOrderStatus,
+  reviewAdminReturnRequest,
+  syncAdminOrderRefund,
+} from "../controllers/adminOrderController.js";
 
 const router = express.Router();
 
@@ -98,6 +107,7 @@ router.delete("/users/:userId", deleteUser);
 
 router.get("/categories", getAdminCategories);
 router.post("/categories", createCategory);
+router.post("/categories/upload-image", uploadCategoryImage);
 router.put("/categories/:id", updateCategory);
 router.delete("/categories/:id", softDeleteCategory);
 router.patch("/categories/:id/restore", restoreCategory);
@@ -108,6 +118,17 @@ router.put("/products/:id", updateProduct);
 router.delete("/products/:id", softDeleteProduct);
 router.patch("/products/:id/restore", restoreProduct);
 router.patch("/products/:id/publish", togglePublishProduct);
+router.patch("/products/:id/stock", updateProductStock);
 router.post("/products/upload-image", uploadProductImage);
+
+router.use("/orders", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+router.get("/orders", getAdminOrders);
+router.get("/orders/:orderId", getAdminOrderDetails);
+router.patch("/orders/:orderId/status", updateAdminOrderStatus);
+router.patch("/orders/:orderId/return", reviewAdminReturnRequest);
+router.post("/orders/:orderId/refund-sync", syncAdminOrderRefund);
 
 export default router;

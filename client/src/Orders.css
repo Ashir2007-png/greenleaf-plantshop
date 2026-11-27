@@ -1,0 +1,709 @@
+.gl-orders-page {
+  min-height: 100vh;
+  background: #f7faf8;
+  color: #173827;
+}
+
+.gl-orders-main {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 24px 20px 76px;
+  box-sizing: border-box;
+}
+
+.gl-cart-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #5d7568;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.gl-cart-bc-link {
+  color: #2d6a4f;
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.gl-cart-bc-link:hover {
+  color: #123c26;
+  text-decoration: underline;
+}
+
+.gl-cart-bc-sep {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.gl-cart-bc-current {
+  color: #173827;
+  font-weight: 700;
+}
+
+.gl-orders-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.gl-order-detail-hero {
+  background: #ffffff;
+  border: 1px solid #dfece4;
+  border-radius: 18px;
+  padding: 22px 24px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 16px rgba(18, 56, 38, 0.04);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.gl-orders-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  color: #123c26;
+  letter-spacing: -0.3px;
+}
+
+.gl-orders-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: #5d7568;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gl-orders-action-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.gl-orders-toolbar {
+  background: #ffffff;
+  border: 1px solid #dfece4;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gl-orders-search-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gl-orders-search-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  border: 1px solid #cde0d5;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #173827;
+  background: #f9fcfa;
+}
+
+.gl-orders-search-input:focus {
+  outline: none;
+  border-color: #16533c;
+  background: #ffffff;
+}
+
+.gl-orders-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gl-orders-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #d5e5dc;
+  background: #ffffff;
+  color: #2e4d3b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gl-orders-pill:hover {
+  border-color: #16533c;
+}
+
+.gl-orders-pill.active {
+  background: #16533c;
+  color: #ffffff;
+  border-color: #16533c;
+}
+
+.gl-orders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gl-order-card {
+  background: #ffffff;
+  border: 1px solid #dfece4;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 3px 12px rgba(18, 56, 38, 0.04);
+}
+
+.gl-order-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eef5f0;
+}
+
+.gl-order-num {
+  font-size: 16px;
+  font-weight: 800;
+  color: #123c26;
+}
+
+.gl-order-date {
+  font-size: 12.5px;
+  color: #5d7568;
+  margin-left: 10px;
+}
+
+.gl-order-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gl-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gl-status-pending { background: #fef3c7; color: #92400e; }
+.gl-status-confirmed { background: #dcfce7; color: #166534; }
+.gl-status-shipped { background: #e0f2fe; color: #075985; }
+.gl-status-out-for-delivery { background: #ede9fe; color: #5b21b6; }
+.gl-status-delivered { background: #d1fae5; color: #065f46; }
+.gl-status-cancelled { background: #fee2e2; color: #991b1b; }
+.gl-status-returned { background: #f3e8ff; color: #6b21a8; }
+
+.gl-pay-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.gl-pay-chip.paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gl-pay-chip.failed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.gl-pay-chip.refunded {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.gl-order-card-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 12px;
+}
+
+.gl-order-items-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  color: #2e4d3b;
+}
+
+.gl-order-card-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gl-order-total-amt {
+  font-size: 17px;
+  font-weight: 800;
+  color: #123c26;
+  margin-right: 6px;
+}
+
+.gl-order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  border: 1px solid #c3dfd0;
+  background: #ffffff;
+  color: #16533c;
+  transition: all 0.15s ease;
+}
+
+.gl-order-btn:hover:not(:disabled) {
+  background: #f2f9f5;
+  border-color: #16533c;
+}
+
+.gl-order-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gl-order-btn.primary {
+  background: #16533c;
+  color: #ffffff;
+  border-color: #16533c;
+}
+
+.gl-order-btn.primary:hover:not(:disabled) {
+  background: #0f3d2b;
+  border-color: #0f3d2b;
+}
+
+.gl-order-btn.danger {
+  background: #fff5f5;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.gl-order-btn.danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.gl-order-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.gl-order-detail-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.gl-order-panel {
+  background: #ffffff;
+  border: 1px solid #dfece4;
+  border-radius: 18px;
+  padding: 22px 24px;
+  margin-bottom: 18px;
+  box-shadow: 0 3px 14px rgba(18, 56, 38, 0.035);
+}
+
+.gl-order-panel-title {
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eef5f0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #123c26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gl-tracker-wrap {
+  position: relative;
+  padding: 8px 0 4px;
+}
+
+.gl-tracker-line {
+  position: absolute;
+  top: 23px;
+  left: 10%;
+  width: 80%;
+  height: 3px;
+  background: #e2ede6;
+  border-radius: 999px;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.gl-tracker-line-fill {
+  height: 100%;
+  background: #16533c;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.gl-tracker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.gl-tracker-step {
+  text-align: center;
+  position: relative;
+}
+
+.gl-tracker-dot {
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  transition: all 0.2s ease;
+}
+
+.gl-tracker-step.done .gl-tracker-dot {
+  background: #16533c;
+  border-color: #16533c;
+  color: #ffffff;
+}
+
+.gl-tracker-step.current .gl-tracker-dot {
+  border-color: #16533c;
+  box-shadow: 0 0 0 5px rgba(22, 83, 60, 0.14);
+}
+
+.gl-tracker-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.gl-tracker-step.done .gl-tracker-label {
+  color: #123c26;
+}
+
+.gl-checkout-items-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-checkout-item-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid #edf4ef;
+}
+
+.gl-checkout-item-row:first-child {
+  padding-top: 2px;
+}
+
+.gl-checkout-item-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.gl-checkout-item-thumb-link {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #dce9e1;
+  background: #f4f8f5;
+}
+
+.gl-checkout-item-thumb {
+  width: 72px;
+  height: 72px;
+  display: block;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.gl-checkout-item-thumb-link:hover .gl-checkout-item-thumb {
+  transform: scale(1.04);
+}
+
+.gl-checkout-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.gl-checkout-item-name {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 15px;
+  color: #123c26;
+  text-decoration: none;
+  margin-bottom: 4px;
+}
+
+.gl-checkout-item-name:hover {
+  color: #16533c;
+  text-decoration: underline;
+}
+
+.gl-checkout-item-meta {
+  font-size: 13px;
+  color: #5d7568;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gl-order-qty-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #eef6f1;
+  color: #16533c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gl-checkout-item-total {
+  font-weight: 800;
+  font-size: 15.5px;
+  color: #123c26;
+  white-space: nowrap;
+}
+
+.gl-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.gl-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  color: #4f695b;
+}
+
+.gl-summary-row strong {
+  color: #173827;
+  font-weight: 700;
+}
+
+.gl-summary-row strong.free-ship {
+  color: #15803d;
+}
+
+.gl-summary-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1px solid #edf4ef;
+}
+
+.gl-total-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: #123c26;
+}
+
+.gl-total-price {
+  font-size: 21px;
+  font-weight: 800;
+  color: #123c26;
+}
+
+.gl-order-meta-divider {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed #d7e6dd;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.gl-order-meta-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gl-order-code-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.gl-order-address-card {
+  font-size: 13.5px;
+  color: #2e4d3b;
+  line-height: 1.6;
+}
+
+.gl-order-address-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #123c26;
+  margin-bottom: 4px;
+}
+
+.gl-order-phone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #f2f9f5;
+  border: 1px solid #d5e6dc;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #16533c;
+}
+
+.gl-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  padding-left: 16px;
+}
+
+.gl-history-list::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: #d7e8de;
+}
+
+.gl-history-item {
+  position: relative;
+  padding: 2px 0 2px 10px;
+  font-size: 13px;
+}
+
+.gl-history-item::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #16533c;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px #c8dfd1;
+}
+
+.gl-history-event {
+  font-weight: 700;
+  color: #123c26;
+}
+
+.gl-history-meta {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.gl-modal-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  font-family: inherit;
+  font-size: 13.5px;
+  min-height: 82px;
+  resize: vertical;
+}
+
+@media (max-width: 860px) {
+  .gl-order-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .gl-order-detail-hero {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 680px) {
+  .gl-tracker-line {
+    display: none;
+  }
+  .gl-tracker {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .gl-tracker-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+  .gl-tracker-dot {
+    margin: 0;
+    flex-shrink: 0;
+  }
+  .gl-checkout-item-thumb {
+    width: 58px;
+    height: 58px;
+  }
+}

@@ -10,3 +10,5 @@ export const CATEGORIES_API = `${API_BASE}/categories`;
 export const PRODUCTS_API = `${API_BASE}/products`;
 export const CART_API = `${API_BASE}/cart`;
 export const WISHLIST_API = `${API_BASE}/wishlist`;
+export const ORDERS_API = `${API_BASE}/orders`;
+export const ADMIN_ORDERS_API = `${ADMIN_API}/orders`;

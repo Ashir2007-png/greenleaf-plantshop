@@ -3,7 +3,7 @@ import "./Shop.css";
 import Header from "./components/Header.jsx";
 
 import { API_BASE } from "./config/api.js";
-import { cachedFetch } from "./utils/cachedFetch.js";
+import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
 
 export default function Shop() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -195,6 +195,9 @@ export default function Shop() {
           }
           return next;
         });
+        notifyCountsUpdated({
+          ...(typeof data.count === "number" ? { wishlistCount: data.count } : { refreshWishlist: true }),
+        });
         showToast(data.message || (data.isWishlisted ? "Saved to Wishlist" : "Removed from Wishlist"));
       }
     } catch {
@@ -223,13 +226,18 @@ export default function Shop() {
       const data = await res.json();
       if (res.ok) {
         showToast(`Added ${product.name} to Cart!`);
-        if (wishlistIds.has(product._id)) {
+        const wasWishlisted = wishlistIds.has(product._id);
+        if (wasWishlisted) {
           setWishlistIds((prev) => {
             const next = new Set(prev);
             next.delete(product._id);
             return next;
           });
         }
+        notifyCountsUpdated({
+          ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
+          ...(wasWishlisted ? { refreshWishlist: true } : {}),
+        });
       } else {
         showToast(data.message || "Failed to add to cart");
       }

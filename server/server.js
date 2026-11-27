@@ -12,6 +12,9 @@ import categoryRoutes from "./routes/categoryRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
+import orderRoutes from "./routes/orderRoutes.js";
+import Order from "./models/Order.js";
+import { handleRazorpayWebhook } from "./controllers/orderController.js";
 import { seedCatalogIfNeeded } from "./utils/seedCatalog.js";
 
 dotenv.config();
@@ -21,7 +24,28 @@ const PORT = process.env.PORT || 5001;
 
 app.use(compression({ threshold: 1024 }));
 app.use(cors({ origin: process.env.SHOP_ORIGIN || "http://localhost:5173" }));
-app.use(express.json({ limit: "10mb" }));
+app.post(
+  "/api/razorpay/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  (req, _res, next) => {
+    req.rawBody = req.body;
+    try {
+      req.body = JSON.parse(req.body.toString("utf8"));
+    } catch {
+      req.body = {};
+    }
+    next();
+  },
+  handleRazorpayWebhook
+);
+app.use(
+  express.json({
+    limit: "50mb",
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(
   "/uploads",
   express.static(path.resolve(process.cwd(), "uploads"), {
@@ -38,6 +62,7 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
+app.use("/api/orders", orderRoutes);
 
 app.get("/", (req, res) => {
   res.json({
@@ -52,6 +77,7 @@ async function startServer() {
     await mongoose.connect(process.env.MONGO_URI);
     console.log("MongoDB connected successfully");
     await seedCatalogIfNeeded();
+    await Order.init();
     await mongoose.model("Product").updateMany({ isBlocked: { $exists: false } }, { $set: { isBlocked: false } });
     await mongoose.model("Category").updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } });
 
@@ -95,4 +121,8 @@ async function gracefulShutdown(signal) {
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
-startServer();
+if (process.env.DISABLE_AUTO_START !== "true") {
+  startServer();
+}
+
+export default app;

@@ -18,6 +18,9 @@ const Shop = lazy(() => import("./Shop.jsx"));
 const ProductDetails = lazy(() => import("./ProductDetails.jsx"));
 const Cart = lazy(() => import("./Cart.jsx"));
 const Wishlist = lazy(() => import("./Wishlist.jsx"));
+const Checkout = lazy(() => import("./Checkout.jsx"));
+const PaymentResult = lazy(() => import("./PaymentResult.jsx"));
+const Orders = lazy(() => import("./Orders.jsx"));
 
 function PageLoader() {
   return (
@@ -74,7 +77,8 @@ function getAuthRedirectPath() {
 }
 
 function renderContent() {
-  const path = window.location.pathname;
+  const rawPath = window.location.pathname;
+  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
 
   const authRedirect = getAuthRedirectPath();
   const isAuthPage =
@@ -104,8 +108,8 @@ function renderContent() {
 
   if (path === "/shop") return <Shop />;
 
-  if (path.startsWith("/product/")) {
-    const id = path.replace("/product/", "").replace(/\/$/, "");
+  if (path === "/product" || path.startsWith("/product/")) {
+    const id = path === "/product" ? "" : path.replace("/product/", "");
     return <ProductDetails productId={id} />;
   }
 
@@ -115,6 +119,55 @@ function renderContent() {
       return null;
     }
     return path === "/cart" ? <Cart /> : <Wishlist />;
+  }
+
+  if (path === "/checkout") {
+    if (authRedirect === "/admin") {
+      window.location.replace("/admin");
+      return null;
+    }
+    return (
+      <ProtectedRoute>
+        <Checkout />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path === "/payment/success" || path === "/payment/failed") {
+    if (authRedirect === "/admin") {
+      window.location.replace("/admin");
+      return null;
+    }
+    return (
+      <ProtectedRoute>
+        <PaymentResult mode={path === "/payment/success" ? "success" : "failed"} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path === "/orders") {
+    if (authRedirect === "/admin") {
+      window.location.replace("/admin/orders");
+      return null;
+    }
+    return (
+      <ProtectedRoute>
+        <Orders />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path.startsWith("/orders/")) {
+    if (authRedirect === "/admin") {
+      window.location.replace("/admin/orders");
+      return null;
+    }
+    const orderId = path.replace("/orders/", "").replace(/\/$/, "");
+    return (
+      <ProtectedRoute>
+        <Orders orderId={orderId} />
+      </ProtectedRoute>
+    );
   }
 
   if (path === "/profile") {
@@ -177,6 +230,14 @@ function renderContent() {
     return (
       <ProtectedRoute adminOnly={true}>
         <AdminDashboard initialTab="products" />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path === "/admin/orders") {
+    return (
+      <ProtectedRoute adminOnly={true}>
+        <AdminDashboard initialTab="orders" />
       </ProtectedRoute>
     );
   }

@@ -69,3 +69,14 @@ export function invalidateClientCache(urlPattern) {
     }
   }
 }
+
+export function notifyCountsUpdated(detail = {}) {
+  if (typeof window === "undefined") return;
+  if (detail.cartCount !== undefined || detail.refreshCart) {
+    invalidateClientCache("/cart");
+  }
+  if (detail.wishlistCount !== undefined || detail.refreshWishlist) {
+    invalidateClientCache("/wishlist");
+  }
+  window.dispatchEvent(new CustomEvent("greenleaf-counts-updated", { detail }));
+}

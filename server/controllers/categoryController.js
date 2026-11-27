@@ -1,5 +1,7 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
+import cloudinary from "../config/cloudinary.js";
+import { saveBase64ImageLocally } from "../utils/localUpload.js";
 import { catalogSearch, escapeRegex, isObjectId, queryText } from "../utils/catalog.js";
 import { invalidateCatalogCache } from "./productController.js";
 
@@ -10,6 +12,67 @@ export function invalidateCategoryCache() {
   publicCategoriesCache = null;
   publicCategoriesCacheTime = 0;
   invalidateCatalogCache();
+}
+
+function isValidCategoryImageUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  const clean = url.trim();
+  if (!clean) return true;
+  return (
+    /^https?:\/\/[^\s]+$/i.test(clean) ||
+    /^\/catalog\/categories\/[a-z0-9-]+\.jpg$/.test(clean) ||
+    /^\/uploads\/[^\s]+$/.test(clean) ||
+    clean.startsWith("data:image/")
+  );
+}
+
+async function processCategoryImageUrl(image) {
+  if (!image || typeof image !== "string") return "";
+  const trimmed = image.trim();
+  if (!trimmed.startsWith("data:image/")) return trimmed;
+
+  const hasCloudinary =
+    Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
+    Boolean(process.env.CLOUDINARY_API_KEY) &&
+    Boolean(process.env.CLOUDINARY_API_SECRET);
+
+  if (hasCloudinary) {
+    try {
+      const uploadRes = await cloudinary.uploader.upload(trimmed, {
+        folder: "greenleaf_categories",
+        resource_type: "image",
+        transformation: [
+          { width: 1200, height: 800, crop: "limit" },
+          { quality: "auto", fetch_format: "auto" },
+        ],
+      });
+      if (uploadRes?.secure_url) return uploadRes.secure_url;
+    } catch (err) {
+      console.error("Cloudinary category upload failed:", err?.message || err);
+    }
+  }
+
+  const localUrl = await saveBase64ImageLocally(trimmed, "categories");
+  return localUrl || "";
+}
+
+export async function uploadCategoryImage(req, res) {
+  try {
+    const { image } = req.body ?? {};
+
+    if (!image || typeof image !== "string" || !image.startsWith("data:image/")) {
+      return res.status(400).json({ message: "Upload a valid image file" });
+    }
+
+    const uploadedUrl = await processCategoryImageUrl(image);
+    if (!uploadedUrl || uploadedUrl.startsWith("data:image/")) {
+      return res.status(500).json({ message: "Could not process category image" });
+    }
+
+    return res.json({ url: uploadedUrl });
+  } catch {
+    return res.status(500).json({ message: "Could not upload category image" });
+  }
 }
 
 export async function getAdminCategories(req, res) {
@@ -34,7 +97,10 @@ export async function getAdminCategories(req, res) {
       filter.isDeleted = true;
     }
 
-    const total = await Category.countDocuments(filter);
+    const [total, allCategoriesCount] = await Promise.all([
+      Category.countDocuments(filter),
+      Category.countDocuments({}),
+    ]);
     const totalPages = Math.ceil(total / limit) || 1;
     const page = Math.min(requestedPage, totalPages);
     const skip = (page - 1) * limit;
@@ -64,6 +130,7 @@ export async function getAdminCategories(req, res) {
     return res.json({
       categories: categoriesWithCount,
       total,
+      allCategoriesCount,
       page,
       totalPages,
       limit,
@@ -83,8 +150,10 @@ export async function createCategory(req, res) {
       });
     }
 
-    if (image !== undefined && (typeof image !== "string" || (image.trim() && !/^https?:\/\/[^\s]+$/i.test(image.trim()) && !/^\/catalog\/categories\/[a-z0-9-]+\.jpg$/.test(image.trim())))) {
-      return res.status(400).json({ message: "Enter a valid category image URL" });
+    if (image !== undefined && image !== null && image !== "") {
+      if (typeof image !== "string" || !isValidCategoryImageUrl(image)) {
+        return res.status(400).json({ message: "Enter a valid category image URL or upload an image" });
+      }
     }
     const cleanName = name.trim();
 
@@ -98,10 +167,12 @@ export async function createCategory(req, res) {
       });
     }
 
+    const finalImage = await processCategoryImageUrl(image);
+
     const newCategory = await Category.create({
       name: cleanName,
       description: typeof description === "string" ? description.trim() : "",
-      image: typeof image === "string" ? image.trim() : "",
+      image: finalImage,
       isDeleted: false,
     });
 
@@ -128,8 +199,10 @@ export async function updateCategory(req, res) {
       });
     }
 
-    if (image !== undefined && (typeof image !== "string" || (image.trim() && !/^https?:\/\/[^\s]+$/i.test(image.trim()) && !/^\/catalog\/categories\/[a-z0-9-]+\.jpg$/.test(image.trim())))) {
-      return res.status(400).json({ message: "Enter a valid category image URL" });
+    if (image !== undefined && image !== null && image !== "") {
+      if (typeof image !== "string" || !isValidCategoryImageUrl(image)) {
+        return res.status(400).json({ message: "Enter a valid category image URL or upload an image" });
+      }
     }
     const cleanName = name.trim();
 
@@ -153,7 +226,7 @@ export async function updateCategory(req, res) {
     }
 
     if (typeof image === "string") {
-      updateData.image = image.trim();
+      updateData.image = await processCategoryImageUrl(image);
     }
 
     const updated = await Category.findByIdAndUpdate(

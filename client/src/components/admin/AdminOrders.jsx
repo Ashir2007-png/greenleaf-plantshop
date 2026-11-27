@@ -1,0 +1,737 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ADMIN_ORDERS_API } from "../../config/api.js";
+import {
+  ADMIN_NEXT_TRANSITIONS,
+  downloadOrderInvoicePdf,
+  formatINR,
+  formatOrderDate,
+  getStatusTone,
+  ORDER_STATUSES,
+} from "../../utils/orders.js";
+import "./AdminOrders.css";
+
+export default function AdminOrders({ token }) {
+  const [orders, setOrders] = useState([]);
+  const [stats, setStats] = useState({
+    totalOrders: 0,
+    pendingOrders: 0,
+    confirmedOrders: 0,
+    returnRequests: 0,
+  });
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+
+  const [searchInput, setSearchInput] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [modalBusy, setModalBusy] = useState(false);
+  const [modalError, setModalError] = useState("");
+  const [statusNote, setStatusNote] = useState("");
+  const [returnNote, setReturnNote] = useState("");
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(""), 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    function onKeyDown(e) {
+      if (e.key === "Escape" && !modalBusy) {
+        setSelectedOrder(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedOrder, modalBusy]);
+
+  const fetchOrders = useCallback(
+    async (overrideSearch, overridePage) => {
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({
+          page: String(overridePage ?? page),
+          limit: "8",
+          search: (overrideSearch ?? activeSearch).trim(),
+          status: statusFilter,
+          sort: sortBy,
+        });
+
+        const res = await fetch(`${ADMIN_ORDERS_API}?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || "Could not load orders");
+        }
+        setOrders(data.orders || []);
+        setTotal(data.total || 0);
+        setTotalPages(data.totalPages || 1);
+        if (data.stats) setStats(data.stats);
+      } catch (err) {
+        setError(err.message || "Could not load orders");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token, page, activeSearch, statusFilter, sortBy]
+  );
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
+
+  async function openOrderModal(orderId) {
+    setModalError("");
+    setStatusNote("");
+    setReturnNote("");
+    try {
+      const res = await fetch(`${ADMIN_ORDERS_API}/${orderId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.order) {
+        throw new Error(data.message || "Could not load order details");
+      }
+      setSelectedOrder(data.order);
+    } catch (err) {
+      setError(err.message || "Could not open order details");
+    }
+  }
+
+  async function handleStatusTransition(targetStatus) {
+    if (!selectedOrder || modalBusy) return;
+    setModalBusy(true);
+    setModalError("");
+    try {
+      const res = await fetch(`${ADMIN_ORDERS_API}/${selectedOrder._id}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          status: targetStatus,
+          reason: statusNote.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not update order status");
+      }
+      setSelectedOrder(data.order);
+      setStatusNote("");
+      showToast(data.message || `Order updated to ${targetStatus}`);
+      await fetchOrders();
+    } catch (err) {
+      setModalError(err.message || "Could not update order status");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
+  async function handleDownloadInvoice() {
+    if (!selectedOrder?._id || modalBusy) return;
+    setModalBusy(true);
+    setModalError("");
+    try {
+      await downloadOrderInvoicePdf(selectedOrder._id, selectedOrder.number);
+    } catch (err) {
+      setModalError(err.message || "Could not download PDF invoice");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
+  async function handleReturnDecision(decision) {
+    if (!selectedOrder || modalBusy) return;
+    setModalBusy(true);
+    setModalError("");
+    try {
+      const res = await fetch(`${ADMIN_ORDERS_API}/${selectedOrder._id}/return`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          decision,
+          adminNote: returnNote.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not process return decision");
+      }
+      setSelectedOrder(data.order);
+      setReturnNote("");
+      showToast(data.message || "Return request updated");
+      await fetchOrders();
+    } catch (err) {
+      setModalError(err.message || "Could not process return decision");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
+  async function handleSyncRefund() {
+    if (!selectedOrder?._id || modalBusy) return;
+    setModalBusy(true);
+    setModalError("");
+    try {
+      const res = await fetch(`${ADMIN_ORDERS_API}/${selectedOrder._id}/refund-sync`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not sync refund status");
+      }
+      setSelectedOrder(data.order);
+      showToast(data.message || "Refund status synced");
+      await fetchOrders();
+    } catch (err) {
+      setModalError(err.message || "Could not sync refund status");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    const trimmed = searchInput.trim();
+    setPage(1);
+    if (page === 1 && trimmed === activeSearch) {
+      fetchOrders();
+    } else {
+      setActiveSearch(trimmed);
+    }
+  }
+
+  function handleClearSearch() {
+    setSearchInput("");
+    setActiveSearch("");
+    setPage(1);
+  }
+
+  const permittedTransitions = selectedOrder
+    ? ADMIN_NEXT_TRANSITIONS[selectedOrder.status] || []
+    : [];
+
+  return (
+    <div className="gl-admin-page-container">
+      <div className="gl-admin-page-header">
+        <div>
+          <h2 className="gl-admin-page-title">Order &amp; Fulfillment Management</h2>
+          <p className="gl-admin-page-sub">
+            Review incoming orders, advance permitted shipping stages, and approve or reject return requests.
+          </p>
+        </div>
+      </div>
+
+      <div className="gl-admin-orders-stats">
+        <div className="gl-admin-order-stat">
+          <span className="gl-admin-order-stat-label">Total Orders</span>
+          <span className="gl-admin-order-stat-val">{stats.totalOrders}</span>
+        </div>
+        <div className="gl-admin-order-stat">
+          <span className="gl-admin-order-stat-label">Awaiting Payment</span>
+          <span className="gl-admin-order-stat-val" style={{ color: "#b45309" }}>
+            {stats.pendingOrders}
+          </span>
+        </div>
+        <div className="gl-admin-order-stat">
+          <span className="gl-admin-order-stat-label">Confirmed (Ready to Ship)</span>
+          <span className="gl-admin-order-stat-val" style={{ color: "#15803d" }}>
+            {stats.confirmedOrders}
+          </span>
+        </div>
+        <div className="gl-admin-order-stat">
+          <span className="gl-admin-order-stat-label">Return Requests</span>
+          <span className="gl-admin-order-stat-val" style={{ color: "#6b21a8" }}>
+            {stats.returnRequests}
+          </span>
+        </div>
+      </div>
+
+      <div className="gl-admin-filter-bar">
+        <form onSubmit={handleSearchSubmit} className="gl-admin-search-wrap">
+          <svg className="gl-admin-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            className="gl-admin-search-input"
+            placeholder="Search order ID, customer name, email, phone..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+          {(searchInput || activeSearch) && (
+            <button
+              type="button"
+              className="gl-admin-clear-btn"
+              onClick={handleClearSearch}
+              title="Clear search"
+            >
+              ✕
+            </button>
+          )}
+          <button type="submit" className="gl-admin-search-btn">
+            Search
+          </button>
+        </form>
+
+        <select
+          className="gl-admin-select-filter"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">All Statuses</option>
+          <option value="return_requested">Return Requests Pending</option>
+          {ORDER_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="gl-admin-select-filter"
+          value={sortBy}
+          onChange={(e) => {
+            setSortBy(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="total_desc">Total: High to Low</option>
+          <option value="total_asc">Total: Low to High</option>
+        </select>
+      </div>
+
+      {toast && (
+        <div
+          style={{
+            background: "#ecfdf5",
+            border: "1px solid #a7f3d0",
+            color: "#065f46",
+            padding: "10px 14px",
+            borderRadius: "10px",
+            fontWeight: 600,
+            fontSize: "13.5px",
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
+      {error && (
+        <div className="gl-admin-error-banner" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="gl-admin-table-loader">
+          <div className="gl-auth-guard-spinner" />
+          <p>Loading customer orders...</p>
+        </div>
+      ) : error && orders.length === 0 ? (
+        <div className="gl-admin-empty-card">
+          <h3>Could not load customer orders</h3>
+          <p>{error}</p>
+          <button type="button" className="gl-admin-primary-btn" onClick={() => fetchOrders()}>
+            Retry
+          </button>
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="gl-admin-empty-card">
+          <h3>
+            {activeSearch || statusFilter !== "all" || sortBy !== "newest"
+              ? "No orders match your filters"
+              : "No customer orders yet"}
+          </h3>
+          <p>
+            {activeSearch || statusFilter !== "all" || sortBy !== "newest"
+              ? "Try clearing the search query or selecting All Statuses."
+              : "Customer orders will appear here once placed."}
+          </p>
+          {(activeSearch || statusFilter !== "all" || sortBy !== "newest") && (
+            <button
+              type="button"
+              className="gl-admin-secondary-btn"
+              onClick={() => {
+                setSearchInput("");
+                setActiveSearch("");
+                setStatusFilter("all");
+                setSortBy("newest");
+                setPage(1);
+              }}
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="gl-admin-table-card">
+          <div className="gl-admin-table-wrap">
+          <table className="gl-admin-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Payment</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th style={{ textAlign: "right" }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((ord) => (
+                <tr key={ord._id}>
+                  <td>
+                    <div style={{ fontWeight: 800, color: "#0f2e21" }}>{ord.number}</div>
+                    <div style={{ fontSize: "12px", color: "#64748b" }}>
+                      {ord.items?.length || 0} item(s)
+                    </div>
+                  </td>
+                  <td style={{ fontSize: "13px", color: "#475569" }}>
+                    {formatOrderDate(ord.createdAt, true)}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700, fontSize: "13.5px" }}>
+                      {ord.customer?.name || ord.address?.fullName || "Customer"}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#64748b" }}>
+                      {ord.customer?.email || ord.address?.phone}
+                    </div>
+                  </td>
+                  <td>
+                    <span className="gl-admin-cat-chip">
+                      {ord.payment?.method === "razorpay" ? "Razorpay" : "COD"} ·{" "}
+                      {(ord.payment?.status || "unpaid").toUpperCase()}
+                    </span>
+                  </td>
+                  <td style={{ fontWeight: 800 }}>{formatINR(ord.total)}</td>
+                  <td>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                      <span className={`gl-admin-order-badge status-${getStatusTone(ord.status)}`}>
+                        {ord.status}
+                      </span>
+                      {ord.returnRequest?.status === "requested" && (
+                        <span className="gl-admin-order-badge" style={{ background: "#fef3c7", color: "#92400e" }}>
+                          Return Requested
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    <button
+                      type="button"
+                      className="gl-admin-action-btn btn-edit"
+                      onClick={() => openOrderModal(ord._id)}
+                    >
+                      View &amp; Manage
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="gl-admin-pagination-footer">
+              <span className="gl-admin-pagination-info">
+                Page {Math.min(page, totalPages)} of {totalPages} ({total} total orders)
+              </span>
+              <div className="gl-admin-pagination-controls">
+                <button
+                  type="button"
+                  className="gl-admin-page-nav-btn"
+                  disabled={Math.min(page, totalPages) <= 1}
+                  onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+                >
+                  Previous
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    className={`gl-admin-page-num-btn ${Math.min(page, totalPages) === num ? "active" : ""}`}
+                    onClick={() => setPage(num)}
+                  >
+                    {num}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="gl-admin-page-nav-btn"
+                  disabled={Math.min(page, totalPages) >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {selectedOrder && (
+        <div
+          className="gl-admin-order-modal-backdrop"
+          onClick={() => !modalBusy && setSelectedOrder(null)}
+        >
+          <div
+            className="gl-admin-order-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Order ${selectedOrder.number}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="gl-admin-order-modal-head">
+              <div>
+                <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#0f2e21" }}>
+                  Order {selectedOrder.number}
+                </h3>
+                <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                  Placed {formatOrderDate(selectedOrder.createdAt, true)}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <span className={`gl-admin-order-badge status-${getStatusTone(selectedOrder.status)}`}>
+                  {selectedOrder.status}
+                </span>
+                <button
+                  type="button"
+                  className="gl-admin-secondary-btn"
+                  onClick={handleDownloadInvoice}
+                  disabled={modalBusy}
+                >
+                  PDF Invoice
+                </button>
+                <button
+                  type="button"
+                  className="gl-admin-secondary-btn"
+                  onClick={() => setSelectedOrder(null)}
+                  disabled={modalBusy}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {modalError && (
+              <div className="gl-admin-error-banner" style={{ marginBottom: "14px" }}>
+                {modalError}
+              </div>
+            )}
+
+            <div className="gl-admin-order-modal-grid">
+              <div className="gl-admin-order-box">
+                <h4>Customer &amp; Shipping</h4>
+                <div>
+                  <strong>{selectedOrder.customer?.name || selectedOrder.address?.fullName || "Customer"}</strong>
+                  {selectedOrder.customer?.email ? ` (${selectedOrder.customer.email})` : ""}
+                </div>
+                <div style={{ marginTop: "6px" }}>
+                  {selectedOrder.address?.fullName}<br />
+                  {selectedOrder.address?.addressLine1}<br />
+                  {selectedOrder.address?.addressLine2 ? <>{selectedOrder.address.addressLine2}<br /></> : null}
+                  {selectedOrder.address?.city}, {selectedOrder.address?.state} - {selectedOrder.address?.postalCode}<br />
+                  {selectedOrder.address?.country ? <>{selectedOrder.address.country}<br /></> : null}
+                  Phone: {selectedOrder.address?.phone}
+                </div>
+              </div>
+
+              <div className="gl-admin-order-box">
+                <h4>Payment &amp; Totals</h4>
+                <div>
+                  Method: <strong>{selectedOrder.payment?.method === "razorpay" ? "Razorpay" : "COD"}</strong> ·{" "}
+                  <strong>{(selectedOrder.payment?.status || "").toUpperCase()}</strong>
+                </div>
+                {selectedOrder.payment?.gatewayPaymentId && (
+                  <div>Payment ID: <code>{selectedOrder.payment.gatewayPaymentId}</code></div>
+                )}
+                {selectedOrder.payment?.refundStatus && (
+                  <div>
+                    Refund: <strong>{selectedOrder.payment.refundStatus.toUpperCase()}</strong>
+                    {selectedOrder.payment.gatewayRefundId ? ` (${selectedOrder.payment.gatewayRefundId})` : ""}
+                  </div>
+                )}
+                {selectedOrder.payment?.method === "razorpay" &&
+                  ["Cancelled", "Returned"].includes(selectedOrder.status) &&
+                  selectedOrder.payment?.refundStatus !== "processed" && (
+                    <div style={{ marginTop: "6px" }}>
+                      <button
+                        type="button"
+                        className="gl-admin-secondary-btn"
+                        style={{ fontSize: "12px", padding: "4px 10px" }}
+                        disabled={modalBusy}
+                        onClick={handleSyncRefund}
+                      >
+                        {modalBusy ? "Syncing..." : "Sync / Retry Razorpay Refund"}
+                      </button>
+                    </div>
+                  )}
+                {selectedOrder.payment?.status === "failed" && selectedOrder.payment?.lastFailureReason && (
+                  <div style={{ color: "#b91c1c", marginTop: "4px" }}>
+                    Failure Reason: {selectedOrder.payment.lastFailureReason}
+                  </div>
+                )}
+                {selectedOrder.status === "Cancelled" && selectedOrder.cancellationReason && (
+                  <div style={{ color: "#991b1b", marginTop: "4px" }}>
+                    Cancellation Reason: {selectedOrder.cancellationReason}
+                  </div>
+                )}
+                <div style={{ marginTop: "8px", borderTop: "1px solid #dce9e1", paddingTop: "6px" }}>
+                  Subtotal: {formatINR(selectedOrder.subtotal)} · Shipping: {formatINR(selectedOrder.shipping)} · Tax: {formatINR(selectedOrder.tax)}
+                  <div style={{ fontSize: "15px", fontWeight: 800, marginTop: "4px" }}>
+                    Total: {formatINR(selectedOrder.total)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="gl-admin-order-box" style={{ marginBottom: "16px" }}>
+              <h4>Ordered Items</h4>
+              {selectedOrder.items.map((item, idx) => (
+                <div
+                  key={`${item.product}-${idx}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    padding: "6px 0",
+                    borderBottom: idx === selectedOrder.items.length - 1 ? "none" : "1px solid #e7f0ea",
+                  }}
+                >
+                  <span>
+                    <strong>{item.name}</strong> × {item.quantity} ({formatINR(item.unitAmount)} each)
+                  </span>
+                  <strong>{formatINR(item.unitAmount * item.quantity)}</strong>
+                </div>
+              ))}
+            </div>
+
+            {permittedTransitions.length > 0 && (
+              <div className="gl-admin-order-box" style={{ marginBottom: "16px" }}>
+                <h4>Update Order Status</h4>
+                <input
+                  type="text"
+                  className="gl-form-input"
+                  style={{ width: "100%", marginBottom: "10px", boxSizing: "border-box" }}
+                  placeholder="Optional note or cancellation reason..."
+                  value={statusNote}
+                  maxLength={300}
+                  onChange={(e) => setStatusNote(e.target.value)}
+                />
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                  {permittedTransitions.map((nextSt) => (
+                    <button
+                      key={nextSt}
+                      type="button"
+                      disabled={modalBusy}
+                      className={nextSt === "Cancelled" ? "gl-admin-action-btn btn-delete" : "gl-admin-primary-btn"}
+                      onClick={() => handleStatusTransition(nextSt)}
+                    >
+                      {modalBusy ? "Updating..." : nextSt === "Cancelled" ? "Cancel Order & Restore Stock" : `Mark as ${nextSt}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedOrder.returnRequest?.status && (
+              <div
+                className="gl-admin-order-box"
+                style={{
+                  marginBottom: "16px",
+                  background: selectedOrder.returnRequest.status === "requested" ? "#fffbeb" : "#f8fafc",
+                }}
+              >
+                <h4>Return Request ({selectedOrder.returnRequest.status.toUpperCase()})</h4>
+                <div><strong>Customer Reason:</strong> {selectedOrder.returnRequest.reason}</div>
+                {selectedOrder.returnRequest.adminNote && (
+                  <div><strong>Admin Note:</strong> {selectedOrder.returnRequest.adminNote}</div>
+                )}
+
+                {selectedOrder.returnRequest.status === "requested" && (
+                  <div style={{ marginTop: "10px" }}>
+                    <input
+                      type="text"
+                      className="gl-form-input"
+                      style={{ width: "100%", marginBottom: "10px", boxSizing: "border-box" }}
+                      placeholder="Optional admin decision note..."
+                      value={returnNote}
+                      maxLength={300}
+                      onChange={(e) => setReturnNote(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="gl-admin-primary-btn"
+                        disabled={modalBusy}
+                        onClick={() => handleReturnDecision("approved")}
+                      >
+                        Approve Return &amp; Restore Stock
+                      </button>
+                      <button
+                        type="button"
+                        className="gl-admin-action-btn btn-delete"
+                        disabled={modalBusy}
+                        onClick={() => handleReturnDecision("rejected")}
+                      >
+                        Reject Return
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="gl-admin-order-box">
+              <h4>Order &amp; Payment History</h4>
+              {(selectedOrder.history || [])
+                .slice()
+                .reverse()
+                .map((h, i) => (
+                  <div key={i} style={{ padding: "5px 0", borderBottom: "1px solid #ebf2ee" }}>
+                    <strong>{h.details || h.event}</strong>{" "}
+                    <span style={{ color: "#64748b", fontSize: "12px" }}>
+                      ({formatOrderDate(h.date, true)} · {h.actorRole || "system"})
+                    </span>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

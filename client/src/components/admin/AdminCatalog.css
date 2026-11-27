@@ -154,6 +154,28 @@
 .gl-admin-filter-pills {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gl-admin-error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.gl-admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.gl-admin-status-col {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
