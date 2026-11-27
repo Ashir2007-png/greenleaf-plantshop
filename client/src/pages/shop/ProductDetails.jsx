@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import "./ProductDetails.css";
 import "./Shop.css";
-import Header from "./components/Header.jsx";
+import Header from "../../components/common/Header.jsx";
 
-import { PRODUCTS_API, CART_API, WISHLIST_API } from "./config/api.js";
-import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
+import { PRODUCTS_API, CART_API, WISHLIST_API } from "../../config/api.js";
+import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
 
 export default function ProductDetails({ productId: propProductId }) {
   let productId = propProductId;

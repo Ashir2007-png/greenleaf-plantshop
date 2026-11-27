@@ -1,8 +1,8 @@
 import { useState } from "react";
-import plantImg from "./assets/recovery-leaves.jpg";
+import plantImg from "../../assets/recovery-leaves.jpg";
 import "./ForgotPassword.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import { AUTH_API } from "./config/api.js";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import { AUTH_API } from "../../config/api.js";
 
 export default function ResetPassword() {
   const params = new URLSearchParams(window.location.search);

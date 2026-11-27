@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import "./EditProfile.css";
-import Header from "./components/Header.jsx";
-import GreenLeafLogo from "./GreenLeafLogo";
+import Header from "../../components/common/Header.jsx";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 
-import { AUTH_API } from "./config/api.js";
+import { AUTH_API } from "../../config/api.js";
 
 const profileUrl = `${AUTH_API}/me`;
 

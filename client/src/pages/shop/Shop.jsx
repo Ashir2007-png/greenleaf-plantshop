@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import "./Shop.css";
-import Header from "./components/Header.jsx";
+import Header from "../../components/common/Header.jsx";
 
-import { API_BASE } from "./config/api.js";
-import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
+import { API_BASE } from "../../config/api.js";
+import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
 
 export default function Shop() {
   const urlParams = new URLSearchParams(window.location.search);

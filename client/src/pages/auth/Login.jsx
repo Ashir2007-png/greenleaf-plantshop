@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import "./ForgotPassword.css";
 import "./Login.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import GoogleSignInModal from "./GoogleSignInModal.jsx";
-import { triggerGoogleSignIn } from "./googleAuthHelper.js";
-import { AUTH_API } from "./config/api.js";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import GoogleSignInModal from "../../components/auth/GoogleSignInModal.jsx";
+import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
+import { AUTH_API } from "../../config/api.js";
 
 export default function Login() {
   const [email, setEmail] = useState("");

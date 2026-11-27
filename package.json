@@ -1,0 +1,16 @@
+{
+  "name": "greenleaf-sanctuary",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GreenLeaf - Botanical Sanctuary E-Commerce Platform",
+  "scripts": {
+    "client:dev": "npm --prefix client run dev",
+    "client:build": "npm --prefix client run build",
+    "client:test": "npm --prefix client test",
+    "server:dev": "npm --prefix server run dev",
+    "server:start": "npm --prefix server start",
+    "server:test": "npm --prefix server test",
+    "server:test:orders": "npm --prefix server run test:orders",
+    "test": "npm run server:test && npm run client:test"
+  }
+}

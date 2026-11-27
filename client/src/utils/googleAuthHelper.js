@@ -1,4 +1,4 @@
-import { AUTH_API } from "./config/api.js";
+import { AUTH_API } from "../config/api.js";
 
 export function triggerGoogleSignIn({ onStart, onSuccess, onError }) {
   const googleClientId =

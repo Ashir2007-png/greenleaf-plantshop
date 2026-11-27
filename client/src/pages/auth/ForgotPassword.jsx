@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import plantImg from "./assets/recovery-leaves.jpg";
+import plantImg from "../../assets/recovery-leaves.jpg";
 import "./ForgotPassword.css";
 import "./Register.css";
-import GreenLeafLogo from "./GreenLeafLogo";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 
-import { AUTH_API as authUrl } from "./config/api.js";
+import { AUTH_API as authUrl } from "../../config/api.js";
 
 export default function ForgotPassword() {
   const [step, setStep] = useState("email");

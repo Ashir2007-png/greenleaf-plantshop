@@ -1,8 +1,8 @@
 import { useState } from "react";
-import plantImg from "./assets/change-password-plant.jpg";
-import "./ForgotPassword.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import { AUTH_API } from "./config/api.js";
+import plantImg from "../../assets/change-password-plant.jpg";
+import "../auth/ForgotPassword.css";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import { AUTH_API } from "../../config/api.js";
 
 export default function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState("");

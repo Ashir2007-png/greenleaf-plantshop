@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import "./AdminUsers.css";
-import "./components/admin/AdminCatalog.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import Modal from "./components/Modal.jsx";
-import AdminCategories from "./components/admin/AdminCategories.jsx";
-import AdminProducts from "./components/admin/AdminProducts.jsx";
-import AdminOrders from "./components/admin/AdminOrders.jsx";
+import "../../components/admin/AdminCatalog.css";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import Modal from "../../components/common/Modal.jsx";
+import AdminCategories from "../../components/admin/AdminCategories.jsx";
+import AdminProducts from "../../components/admin/AdminProducts.jsx";
+import AdminOrders from "../../components/admin/AdminOrders.jsx";
 
-import { ADMIN_API, API_BASE } from "./config/api.js";
+import { ADMIN_API, API_BASE } from "../../config/api.js";
 
 const usersUrl = `${ADMIN_API}/users`;
 

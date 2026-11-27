@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import plantImg from "./assets/profile-sanctuary.jpg";
-import "./ForgotPassword.css";
+import plantImg from "../../assets/profile-sanctuary.jpg";
+import "../auth/ForgotPassword.css";
 import "./Profile.css";
-import Header from "./components/Header.jsx";
-import GreenLeafLogo from "./GreenLeafLogo";
-import { AUTH_API } from "./config/api.js";
+import Header from "../../components/common/Header.jsx";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import { AUTH_API } from "../../config/api.js";
 
 function getCachedUserData() {
   try {

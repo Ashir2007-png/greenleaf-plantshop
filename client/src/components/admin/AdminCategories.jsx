@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Modal from "../Modal.jsx";
+import Modal from "../common/Modal.jsx";
 
 import { ADMIN_API } from "../../config/api.js";
 

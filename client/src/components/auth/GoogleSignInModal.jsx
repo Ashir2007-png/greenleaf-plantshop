@@ -1,6 +1,6 @@
 import { useState } from "react";
 import "./GoogleSignInModal.css";
-import { AUTH_API } from "./config/api.js";
+import { AUTH_API } from "../../config/api.js";
 
 const presetGoogleAccounts = [
   {

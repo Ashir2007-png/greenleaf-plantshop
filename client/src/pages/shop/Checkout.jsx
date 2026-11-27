@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Header from "./components/Header.jsx";
-import { ADDRESSES_API, ORDERS_API } from "./config/api.js";
-import { apiFetch, formatINR, launchRazorpayForOrder } from "./utils/orders.js";
+import Header from "../../components/common/Header.jsx";
+import { ADDRESSES_API, ORDERS_API } from "../../config/api.js";
+import { apiFetch, formatINR, launchRazorpayForOrder } from "../../utils/orders.js";
 import "./Checkout.css";
 
 const EMPTY_ADDRESS = {

@@ -1,26 +1,26 @@
 import { lazy, Suspense } from "react";
-import ProtectedRoute from "./ProtectedRoute.jsx";
+import ProtectedRoute from "./components/common/ProtectedRoute.jsx";
 
-const Login = lazy(() => import("./Login.jsx"));
-const ForgotPassword = lazy(() => import("./ForgotPassword.jsx"));
-const ResetPassword = lazy(() => import("./ResetPassword.jsx"));
-const VerifyEmail = lazy(() => import("./VerifyEmail.jsx"));
-const ChangeEmail = lazy(() => import("./ChangeEmail.jsx"));
-const Profile = lazy(() => import("./Profile.jsx"));
-const EditProfile = lazy(() => import("./EditProfile.jsx"));
-const ChangePassword = lazy(() => import("./ChangePassword.jsx"));
-const SavedAddresses = lazy(() => import("./SavedAddresses.jsx"));
-const Register = lazy(() => import("./Register.jsx"));
-const AdminUsers = lazy(() => import("./AdminUsers.jsx"));
-const AdminDashboard = lazy(() => import("./AdminDashboard.jsx"));
-const Home = lazy(() => import("./Home.jsx"));
-const Shop = lazy(() => import("./Shop.jsx"));
-const ProductDetails = lazy(() => import("./ProductDetails.jsx"));
-const Cart = lazy(() => import("./Cart.jsx"));
-const Wishlist = lazy(() => import("./Wishlist.jsx"));
-const Checkout = lazy(() => import("./Checkout.jsx"));
-const PaymentResult = lazy(() => import("./PaymentResult.jsx"));
-const Orders = lazy(() => import("./Orders.jsx"));
+const Login = lazy(() => import("./pages/auth/Login.jsx"));
+const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword.jsx"));
+const ResetPassword = lazy(() => import("./pages/auth/ResetPassword.jsx"));
+const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail.jsx"));
+const ChangeEmail = lazy(() => import("./pages/profile/ChangeEmail.jsx"));
+const Profile = lazy(() => import("./pages/profile/Profile.jsx"));
+const EditProfile = lazy(() => import("./pages/profile/EditProfile.jsx"));
+const ChangePassword = lazy(() => import("./pages/profile/ChangePassword.jsx"));
+const SavedAddresses = lazy(() => import("./pages/profile/SavedAddresses.jsx"));
+const Register = lazy(() => import("./pages/auth/Register.jsx"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
+const Home = lazy(() => import("./pages/shop/Home.jsx"));
+const Shop = lazy(() => import("./pages/shop/Shop.jsx"));
+const ProductDetails = lazy(() => import("./pages/shop/ProductDetails.jsx"));
+const Cart = lazy(() => import("./pages/shop/Cart.jsx"));
+const Wishlist = lazy(() => import("./pages/shop/Wishlist.jsx"));
+const Checkout = lazy(() => import("./pages/shop/Checkout.jsx"));
+const PaymentResult = lazy(() => import("./pages/shop/PaymentResult.jsx"));
+const Orders = lazy(() => import("./pages/shop/Orders.jsx"));
 
 function PageLoader() {
   return (

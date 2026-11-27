@@ -1,28 +1,28 @@
 import { useEffect, useState } from "react";
 import "./Home.css";
-import Header from "./components/Header.jsx";
-import GreenLeafLogo from "./GreenLeafLogo";
+import Header from "../../components/common/Header.jsx";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import {
   AUTH_API,
   CART_API,
   WISHLIST_API,
   CATEGORIES_API,
   PRODUCTS_API,
-} from "./config/api.js";
-import { cachedFetch, notifyCountsUpdated } from "./utils/cachedFetch.js";
-import heroInterior from "./assets/hero-interior.jpg";
-import catIndoor from "./assets/categories/indoor-plants.jpg";
-import catOutdoor from "./assets/categories/outdoor-plants.jpg";
-import catSucculents from "./assets/categories/succulents-cacti.jpg";
-import catEssentials from "./assets/categories/pots-care-essentials.jpg";
-import prodMonstera from "./assets/products/monstera-deliciosa.jpg";
-import prodFiddle from "./assets/products/fiddle-leaf-fig.jpg";
-import prodSnake from "./assets/products/snake-plant.jpg";
-import prodCalathea from "./assets/products/calathea-orbifolia.jpg";
-import prodZz from "./assets/products/zz-plant.jpg";
-import prodOlive from "./assets/products/olive-tree.jpg";
-import prodPothos from "./assets/products/pothos-golden.jpg";
-import prodPearls from "./assets/products/string-of-pearls.jpg";
+} from "../../config/api.js";
+import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import heroInterior from "../../assets/hero-interior.jpg";
+import catIndoor from "../../assets/categories/indoor-plants.jpg";
+import catOutdoor from "../../assets/categories/outdoor-plants.jpg";
+import catSucculents from "../../assets/categories/succulents-cacti.jpg";
+import catEssentials from "../../assets/categories/pots-care-essentials.jpg";
+import prodMonstera from "../../assets/products/monstera-deliciosa.jpg";
+import prodFiddle from "../../assets/products/fiddle-leaf-fig.jpg";
+import prodSnake from "../../assets/products/snake-plant.jpg";
+import prodCalathea from "../../assets/products/calathea-orbifolia.jpg";
+import prodZz from "../../assets/products/zz-plant.jpg";
+import prodOlive from "../../assets/products/olive-tree.jpg";
+import prodPothos from "../../assets/products/pothos-golden.jpg";
+import prodPearls from "../../assets/products/string-of-pearls.jpg";
 
 export default function Home() {
   const [categories, setCategories] = useState([]);

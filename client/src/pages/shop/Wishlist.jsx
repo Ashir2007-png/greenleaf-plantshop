@@ -1,9 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import "./Wishlist.css";
-import Header from "./components/Header.jsx";
-import Modal from "./components/Modal.jsx";
-import { WISHLIST_API } from "./config/api.js";
-import { notifyCountsUpdated } from "./utils/cachedFetch.js";
+import Header from "../../components/common/Header.jsx";
+import Modal from "../../components/common/Modal.jsx";
+import { WISHLIST_API } from "../../config/api.js";
+import { notifyCountsUpdated } from "../../utils/cachedFetch.js";
 
 export default function Wishlist() {
   const [items, setItems] = useState([]);

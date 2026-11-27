@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./ProtectedRoute.css";
 
-import { AUTH_API as authUrl } from "./config/api.js";
+import { AUTH_API as authUrl } from "../../config/api.js";
 
 export default function ProtectedRoute({ children, adminOnly = false }) {
   const [authStatus, setAuthStatus] = useState("checking");

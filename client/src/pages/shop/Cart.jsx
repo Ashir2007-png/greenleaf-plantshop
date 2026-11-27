@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import "./Cart.css";
-import Header from "./components/Header.jsx";
-import Modal from "./components/Modal.jsx";
-import { CART_API, WISHLIST_API } from "./config/api.js";
-import { notifyCountsUpdated } from "./utils/cachedFetch.js";
-import { formatINR } from "./utils/orders.js";
+import Header from "../../components/common/Header.jsx";
+import Modal from "../../components/common/Modal.jsx";
+import { CART_API, WISHLIST_API } from "../../config/api.js";
+import { notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { formatINR } from "../../utils/orders.js";
 
 function redirectExpiredSession() {
   localStorage.removeItem("greenleafToken");

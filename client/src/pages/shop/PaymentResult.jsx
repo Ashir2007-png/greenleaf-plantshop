@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import Header from "./components/Header.jsx";
-import { ORDERS_API } from "./config/api.js";
+import Header from "../../components/common/Header.jsx";
+import { ORDERS_API } from "../../config/api.js";
 import {
   apiFetch,
   downloadOrderInvoicePdf,
   formatINR,
   getAuthToken,
   launchRazorpayForOrder,
-} from "./utils/orders.js";
+} from "../../utils/orders.js";
 import "./PaymentResult.css";
 
 export default function PaymentResult({ mode = "success" }) {

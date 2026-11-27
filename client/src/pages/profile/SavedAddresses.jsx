@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import "./Addresses.css";
-import Header from "./components/Header.jsx";
-import GreenLeafLogo from "./GreenLeafLogo";
-import Modal from "./components/Modal.jsx";
+import Header from "../../components/common/Header.jsx";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import Modal from "../../components/common/Modal.jsx";
 
-import { ADDRESSES_API as addressApiUrl } from "./config/api.js";
+import { ADDRESSES_API as addressApiUrl } from "../../config/api.js";
 
 const emptyAddressState = {
   fullName: "",

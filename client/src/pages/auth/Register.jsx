@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import "./Login.css";
 import "./Register.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import GoogleSignInModal from "./GoogleSignInModal.jsx";
-import { triggerGoogleSignIn } from "./googleAuthHelper.js";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import GoogleSignInModal from "../../components/auth/GoogleSignInModal.jsx";
+import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
 
-import { AUTH_API as authUrl } from "./config/api.js";
+import { AUTH_API as authUrl } from "../../config/api.js";
 
 export default function Register() {
   const [name, setName] = useState("");

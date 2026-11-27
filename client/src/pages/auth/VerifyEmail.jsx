@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import verifyPlantImg from "./assets/verify-plant.jpg";
+import verifyPlantImg from "../../assets/verify-plant.jpg";
 import "./VerifyEmail.css";
-import GreenLeafLogo from "./GreenLeafLogo";
-import { AUTH_API } from "./config/api.js";
+import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import { AUTH_API } from "../../config/api.js";
 
 export default function VerifyEmail() {
   const params = new URLSearchParams(window.location.search);
