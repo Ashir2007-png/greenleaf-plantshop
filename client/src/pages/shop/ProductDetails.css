@@ -297,11 +297,11 @@
 
 .gl-btn-add-cart {
   flex: 1;
-  min-width: 180px;
+  min-width: 140px;
   height: 46px;
-  background: #1b5336;
-  color: #ffffff;
-  border: none;
+  background: #ffffff;
+  color: #1b5336;
+  border: 2px solid #1b5336;
   border-radius: 10px;
   font-size: 15px;
   font-weight: 700;
@@ -309,18 +309,65 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   transition: all 0.15s ease;
 }
 
 .gl-btn-add-cart:hover:not(:disabled) {
-  background: #133f29;
+  background: #eef6f1;
 }
 
 .gl-btn-add-cart:disabled {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.gl-btn-add-cart.gl-btn-go-cart {
+  background: #1b5336;
+  color: #ffffff;
+  border-color: #1b5336;
+}
+
+.gl-btn-add-cart.gl-btn-go-cart:hover {
+  background: #143e28;
+  border-color: #143e28;
+}
+
+.gl-btn-buy-now {
+  flex: 1;
+  min-width: 140px;
+  height: 46px;
+  background: #1b5336;
+  color: #ffffff;
+  border: 2px solid #1b5336;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 12px rgba(27, 83, 54, 0.22);
+}
+
+.gl-btn-buy-now:hover:not(:disabled) {
+  background: #133f29;
+  border-color: #133f29;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(27, 83, 54, 0.28);
+}
+
+.gl-btn-buy-now:disabled {
   background: #cbd5e1;
+  border-color: #cbd5e1;
   color: #64748b;
   cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .gl-btn-wishlist {

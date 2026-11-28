@@ -1,7 +1,7 @@
 import express from "express";
 import User from "../models/User.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
-import { changeBlockStatus, deleteUser } from "../controllers/adminController.js";
+import { changeBlockStatus, deleteUser, getUserFullDetails } from "../controllers/adminController.js";
 import {
   getAdminCategories,
   createCategory,
@@ -27,6 +27,20 @@ import {
   reviewAdminReturnRequest,
   syncAdminOrderRefund,
 } from "../controllers/adminOrderController.js";
+import {
+  getAdminCoupons,
+  createCoupon,
+  updateCoupon,
+  toggleCouponStatus,
+  deleteCoupon,
+} from "../controllers/couponController.js";
+import {
+  getAdminOffers,
+  createOffer,
+  updateOffer,
+  toggleOfferStatus,
+  deleteOffer,
+} from "../controllers/offerController.js";
 
 const router = express.Router();
 
@@ -82,7 +96,7 @@ router.get("/users", async (req, res) => {
     const skip = (page - 1) * limit;
 
     const users = await User.find(filter)
-      .select("name email role isBlocked createdAt")
+      .select("name email role isBlocked profileImage createdAt")
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
@@ -100,6 +114,7 @@ router.get("/users", async (req, res) => {
   }
 });
 
+router.get("/users/:userId", getUserFullDetails);
 router.patch("/users/:userId/block", changeBlockStatus);
 router.put("/users/:userId/block", changeBlockStatus);
 router.put("/users/:userId/unblock", changeBlockStatus);
@@ -130,5 +145,17 @@ router.get("/orders/:orderId", getAdminOrderDetails);
 router.patch("/orders/:orderId/status", updateAdminOrderStatus);
 router.patch("/orders/:orderId/return", reviewAdminReturnRequest);
 router.post("/orders/:orderId/refund-sync", syncAdminOrderRefund);
+
+router.get("/coupons", getAdminCoupons);
+router.post("/coupons", createCoupon);
+router.put("/coupons/:id", updateCoupon);
+router.patch("/coupons/:id/toggle", toggleCouponStatus);
+router.delete("/coupons/:id", deleteCoupon);
+
+router.get("/offers", getAdminOffers);
+router.post("/offers", createOffer);
+router.put("/offers/:id", updateOffer);
+router.patch("/offers/:id/toggle", toggleOfferStatus);
+router.delete("/offers/:id", deleteOffer);
 
 export default router;

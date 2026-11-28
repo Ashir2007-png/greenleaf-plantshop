@@ -1,0 +1,537 @@
+.gl-wallet-page {
+  min-height: 100vh;
+  background-color: #f8faf8;
+  color: #1b4332;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-wallet-main {
+  flex: 1;
+  max-width: 1100px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.gl-wallet-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #6b7280;
+  margin-bottom: 24px;
+}
+
+.gl-wallet-breadcrumb a {
+  color: #2d6a4f;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.gl-wallet-breadcrumb a:hover {
+  color: #1b4332;
+  text-decoration: underline;
+}
+
+.gl-wallet-hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 24px;
+  margin-bottom: 36px;
+}
+
+@media (max-width: 820px) {
+  .gl-wallet-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gl-wallet-card {
+  background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 55%, #40916c 100%);
+  border-radius: 20px;
+  padding: 32px 36px;
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 16px 36px -12px rgba(27, 67, 50, 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 220px;
+}
+
+.gl-wallet-card::before {
+  content: "";
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 180px;
+  height: 180px;
+  background: radial-gradient(circle, rgba(216, 243, 220, 0.25) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.gl-wallet-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gl-wallet-chip-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gl-wallet-chip-icon {
+  width: 38px;
+  height: 28px;
+  background: linear-gradient(135deg, #d4af37 0%, #fef08a 60%, #b45309 100%);
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.gl-wallet-brand-title {
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: #d8f3dc;
+}
+
+.gl-wallet-secure-badge {
+  font-size: 0.75rem;
+  background: rgba(255, 255, 255, 0.15);
+  padding: 4px 10px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+  color: #d8f3dc;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.gl-wallet-card-middle {
+  margin: 20px 0 14px;
+}
+
+.gl-wallet-balance-label {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #b7e4c7;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.gl-wallet-balance-num {
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.gl-wallet-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: #d8f3dc;
+  font-weight: 500;
+}
+
+.gl-wallet-card-holder {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.gl-wallet-action-box {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 28px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.gl-wallet-action-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1b4332;
+  margin-bottom: 8px;
+}
+
+.gl-wallet-action-desc {
+  font-size: 0.88rem;
+  color: #6b7280;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.gl-wallet-topup-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 20px;
+  background: #2d6a4f;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(45, 106, 79, 0.25);
+}
+
+.gl-wallet-topup-btn:hover {
+  background: #1b4332;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(27, 67, 50, 0.3);
+}
+
+.gl-wallet-features-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 0.82rem;
+  color: #4b5563;
+}
+
+.gl-wallet-feature-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gl-wallet-feature-item svg {
+  color: #2d6a4f;
+  flex-shrink: 0;
+}
+
+.gl-wallet-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.gl-wallet-section-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1b4332;
+  margin: 0;
+}
+
+.gl-wallet-filter-pills {
+  display: flex;
+  gap: 8px;
+}
+
+.gl-wallet-filter-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #4b5563;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gl-wallet-filter-pill.active {
+  background: #2d6a4f;
+  color: #ffffff;
+  border-color: #2d6a4f;
+}
+
+.gl-wallet-tx-table {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+}
+
+.gl-wallet-tx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background 0.15s ease;
+}
+
+.gl-wallet-tx-item:last-child {
+  border-bottom: none;
+}
+
+.gl-wallet-tx-item:hover {
+  background: #fbfdfb;
+}
+
+.gl-wallet-tx-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.gl-wallet-tx-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gl-wallet-tx-icon-wrap.credit {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.gl-wallet-tx-icon-wrap.debit {
+  background: #fff3e0;
+  color: #e65100;
+}
+
+.gl-wallet-tx-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gl-wallet-tx-desc {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.gl-wallet-tx-meta {
+  font-size: 0.8rem;
+  color: #9ca3af;
+}
+
+.gl-wallet-tx-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.gl-wallet-tx-amount {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.gl-wallet-tx-amount.credit {
+  color: #2e7d32;
+}
+
+.gl-wallet-tx-amount.debit {
+  color: #d97706;
+}
+
+.gl-wallet-tx-status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.gl-wallet-empty {
+  text-align: center;
+  padding: 60px 24px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px dashed #d1d5db;
+}
+
+.gl-wallet-empty-icon {
+  width: 56px;
+  height: 56px;
+  color: #9ca3af;
+  margin-bottom: 12px;
+}
+
+.gl-wallet-empty-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 6px;
+}
+
+.gl-wallet-empty-desc {
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.gl-wallet-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.gl-wallet-modal-card {
+  background: #ffffff;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 440px;
+  padding: 30px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  animation: gl-wallet-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes gl-wallet-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.gl-wallet-modal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.gl-wallet-modal-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1b4332;
+}
+
+.gl-wallet-modal-close {
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: color 0.15s ease;
+}
+
+.gl-wallet-modal-close:hover {
+  color: #111827;
+}
+
+.gl-wallet-quick-amounts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.gl-wallet-quick-btn {
+  padding: 10px 4px;
+  border-radius: 10px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gl-wallet-quick-btn:hover {
+  border-color: #2d6a4f;
+  background: #f0fdf4;
+  color: #2d6a4f;
+}
+
+.gl-wallet-input-group {
+  margin-bottom: 24px;
+}
+
+.gl-wallet-input-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 8px;
+}
+
+.gl-wallet-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.gl-wallet-input-prefix {
+  position: absolute;
+  left: 14px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #2d6a4f;
+}
+
+.gl-wallet-input {
+  width: 100%;
+  padding: 14px 14px 14px 38px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #111827;
+  border: 1.5px solid #d1d5db;
+  border-radius: 12px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.gl-wallet-input:focus {
+  border-color: #2d6a4f;
+  box-shadow: 0 0 0 3px rgba(45, 106, 79, 0.15);
+}
+
+.gl-wallet-submit-btn {
+  width: 100%;
+  padding: 14px;
+  background: #2d6a4f;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gl-wallet-submit-btn:hover:not(:disabled) {
+  background: #1b4332;
+}
+
+.gl-wallet-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

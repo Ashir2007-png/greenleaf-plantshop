@@ -660,7 +660,7 @@ export default function AdminOrders({ token }) {
                       className={nextSt === "Cancelled" ? "gl-admin-action-btn btn-delete" : "gl-admin-primary-btn"}
                       onClick={() => handleStatusTransition(nextSt)}
                     >
-                      {modalBusy ? "Updating..." : nextSt === "Cancelled" ? "Cancel Order & Restore Stock" : `Mark as ${nextSt}`}
+                      {modalBusy ? "Updating..." : nextSt === "Cancelled" ? "Cancel Order & Restore Stock" : nextSt === "Returned" ? "Mark as Returned & Restore Stock" : `Mark as ${nextSt}`}
                     </button>
                   ))}
                 </div>

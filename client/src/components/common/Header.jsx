@@ -225,6 +225,18 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
               </a>
             )}
 
+            {currentUser && currentUser.role !== "admin" && (
+              <a
+                href="/wallet"
+                className={`gl-store-nav-link ${
+                  activeNav === "wallet" ? "active" : ""
+                }`}
+                title="GreenLeaf Wallet"
+              >
+                Wallet
+              </a>
+            )}
+
             {currentUser?.role !== "admin" && (
               <a
                 href="/wishlist"

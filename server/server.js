@@ -13,6 +13,9 @@ import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
+import walletRoutes from "./routes/walletRoutes.js";
+import couponRoutes from "./routes/couponRoutes.js";
+import offerRoutes from "./routes/offerRoutes.js";
 import Order from "./models/Order.js";
 import { handleRazorpayWebhook } from "./controllers/orderController.js";
 import { seedCatalogIfNeeded } from "./utils/seedCatalog.js";
@@ -63,6 +66,9 @@ app.use("/api/products", productRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/wallet", walletRoutes);
+app.use("/api/coupons", couponRoutes);
+app.use("/api/offers", offerRoutes);
 
 app.get("/", (req, res) => {
   res.json({

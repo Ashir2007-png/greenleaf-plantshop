@@ -5,12 +5,10 @@ import crypto from "crypto";
 const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
 
 /**
- * Saves a base64 encoded image to the local filesystem
- * and returns the static URL to serve it.
- *
- * @param {string} base64Data - Data URI (e.g. data:image/jpeg;base64,...)
- * @param {string} subfolder - Subdirectory inside uploads (e.g. "products", "profiles")
- * @returns {Promise<string|null>} The accessible URL or null if invalid base64
+
+ * @param {string} base64Data 
+ * @param {string} subfolder 
+ * @returns {Promise<string|null>} 
  */
 export async function saveBase64ImageLocally(base64Data, subfolder = "general") {
   if (typeof base64Data !== "string") return null;

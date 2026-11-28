@@ -6,8 +6,21 @@ import Cart from "../models/Cart.js";
 import Address from "../models/Address.js";
 import { readCheckoutCart } from "../controllers/cartController.js";
 import { invalidateCatalogCache } from "../controllers/productController.js";
-import { calculateOrderBreakdown, isObjectId } from "./catalog.js";
+import {
+  applyOfferToProduct,
+  calculateOrderBreakdown,
+  effectivePrice,
+  FREE_SHIPPING_THRESHOLD,
+  isObjectId,
+  isProductVisible,
+  MAX_QUANTITY_PER_ITEM,
+  numericValue,
+  STANDARD_SHIPPING_FEE,
+} from "./catalog.js";
+import { getBestActiveOfferForProduct } from "../controllers/offerController.js";
 import { OrderError, razorpay, razorpayAvailable } from "./razorpay.js";
+import Coupon from "../models/Coupon.js";
+import { debitWallet, creditWallet } from "./walletService.js";
 
 class StockConflictError extends Error {
   constructor(productName) {
@@ -111,12 +124,87 @@ export async function reconcileRazorpayRefund(refund, actorId, actorRole = "syst
   return updated ?? Order.findById(order._id);
 }
 
-export async function createOrderFromCart({ user, addressId, paymentMethod, checkoutKey, expectedTotal }) {
-  if (!isObjectId(addressId)) {
+export async function readBuyNowTotals(productId, qty = 1, session = null) {
+  const amount = Math.max(1, Math.min(MAX_QUANTITY_PER_ITEM, numericValue(qty) || 1));
+  let query = Product.findById(productId);
+  if (session) query = query.session(session);
+  const product = await query.populate("category", "name isDeleted");
+  if (!product || !isProductVisible(product)) {
+    throw new OrderError(400, "This product is currently unavailable");
+  }
+  const offer = await getBestActiveOfferForProduct(
+    product._id,
+    product.category?._id || product.category,
+    session
+  );
+  const { effectivePrice: unitPrice, activeOffer } = applyOfferToProduct(product, offer);
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+    throw new OrderError(400, "Price is currently unavailable");
+  }
+  const hasStock = product.stock >= amount;
+  const itemTotal = (Math.round(unitPrice * 100) * amount) / 100;
+  const breakdown = calculateOrderBreakdown(itemTotal);
+  const outOfStockIssues = hasStock
+    ? []
+    : [{ validationMessage: `Only ${product.stock} units available in stock` }];
+
+  return {
+    items: [
+      {
+        product: {
+          _id: product._id,
+          name: product.name,
+          price: product.price,
+          discountPrice: unitPrice < product.price ? unitPrice : product.discountPrice,
+          effectivePrice: unitPrice,
+          activeOffer,
+          stock: product.stock,
+          images: product.images,
+          category: product.category
+            ? { _id: product.category._id, name: product.category.name }
+            : null,
+        },
+        quantity: amount,
+        itemTotal,
+        isAvailable: true,
+        hasSufficientStock: hasStock,
+        validationMessage: hasStock ? null : `Only ${product.stock} units available in stock`,
+      },
+    ],
+    itemCount: amount,
+    itemsCount: amount,
+    subtotal: breakdown.subtotal,
+    shipping: breakdown.shipping,
+    shippingFee: breakdown.shipping,
+    tax: breakdown.tax,
+    taxRate: breakdown.taxRate,
+    total: breakdown.total,
+    freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
+    standardShippingFee: STANDARD_SHIPPING_FEE,
+    maxQuantityPerItem: MAX_QUANTITY_PER_ITEM,
+    canCheckout: hasStock && product.stock > 0,
+    outOfStockIssues,
+  };
+}
+
+export async function createOrderFromCart({
+  user,
+  addressId,
+  paymentMethod,
+  checkoutKey,
+  expectedTotal,
+  couponCode = "",
+  buyNow = false,
+  productId = null,
+  quantity = 1,
+}) {
+  const isDirectBuy = Boolean(buyNow && productId && isObjectId(productId));
+  const cleanAddressId = typeof addressId === "string" ? addressId : String(addressId?._id || addressId || "");
+  if (!isObjectId(cleanAddressId)) {
     throw new OrderError(400, "Select a valid delivery address");
   }
-  if (!["cod", "razorpay"].includes(paymentMethod)) {
-    throw new OrderError(400, "Select a valid payment method (COD or Razorpay)");
+  if (!["cod", "razorpay", "wallet"].includes(paymentMethod)) {
+    throw new OrderError(400, "Select a valid payment method (COD, Razorpay, or Wallet)");
   }
   if (typeof checkoutKey !== "string" || checkoutKey.trim().length < 8 || checkoutKey.trim().length > 120) {
     throw new OrderError(400, "Invalid checkout session key. Please refresh and try again.");
@@ -170,21 +258,75 @@ export async function createOrderFromCart({ user, addressId, paymentMethod, chec
         return;
       }
 
-      const address = await Address.findOne({ _id: addressId, userId: user._id }).session(session);
+      const address = await Address.findOne({ _id: cleanAddressId, userId: user._id }).session(session);
       if (!address) {
         throw new OrderError(404, "Selected delivery address was not found");
       }
 
-      const { totals } = await readCheckoutCart(user._id, session);
-      if (!totals.items.length) {
-        throw new OrderError(400, "Your cart is empty");
+      let totals;
+      if (isDirectBuy) {
+        totals = await readBuyNowTotals(productId, quantity, session);
+      } else {
+        const cartResult = await readCheckoutCart(user._id, session);
+        totals = cartResult.totals;
+        if (!totals.items.length) {
+          throw new OrderError(400, "Your cart is empty");
+        }
       }
       if (!totals.canCheckout) {
         const firstIssue = totals.outOfStockIssues?.[0]?.validationMessage;
         throw new OrderError(409, firstIssue || "Resolve cart stock or availability issues before checkout");
       }
 
-      const breakdown = calculateOrderBreakdown(totals.subtotal);
+      let appliedCoupon = null;
+      let couponDiscount = 0;
+      if (typeof couponCode === "string" && couponCode.trim()) {
+        const cleanCode = couponCode.trim().toUpperCase();
+        const now = new Date();
+        const foundCoupon = await Coupon.findOne({
+          code: cleanCode,
+          isActive: true,
+          isDeleted: false,
+        }).session(session);
+
+        if (!foundCoupon) {
+          throw new OrderError(400, "Coupon code is invalid or has been deactivated");
+        }
+        if (foundCoupon.startDate && foundCoupon.startDate > now) {
+          throw new OrderError(400, "Coupon promotion has not started yet");
+        }
+        if (foundCoupon.expiryDate < now) {
+          throw new OrderError(400, "Coupon code has expired");
+        }
+        if (foundCoupon.usageLimit && foundCoupon.usedCount >= foundCoupon.usageLimit) {
+          throw new OrderError(400, "Coupon code has reached its usage limit");
+        }
+        const userUses = (foundCoupon.usedBy || []).filter(
+          (u) => u.user.toString() === user._id.toString()
+        ).length;
+        if (userUses >= foundCoupon.userUsageLimit) {
+          throw new OrderError(400, "You have already used this coupon maximum allowed times");
+        }
+        if (totals.subtotal < foundCoupon.minOrderAmount) {
+          throw new OrderError(
+            400,
+            `Minimum order amount of ₹${foundCoupon.minOrderAmount.toFixed(2)} required for coupon ${cleanCode}`
+          );
+        }
+
+        if (foundCoupon.discountType === "percentage") {
+          couponDiscount = Math.round((totals.subtotal * foundCoupon.discountValue) / 100);
+          if (foundCoupon.maxDiscountAmount > 0 && couponDiscount > foundCoupon.maxDiscountAmount) {
+            couponDiscount = foundCoupon.maxDiscountAmount;
+          }
+        } else {
+          couponDiscount = foundCoupon.discountValue;
+        }
+        couponDiscount = Math.min(couponDiscount, totals.subtotal);
+        appliedCoupon = foundCoupon;
+      }
+
+      const breakdown = calculateOrderBreakdown(totals.subtotal, couponDiscount);
       if (expectedTotal !== undefined && breakdown.totalPaise !== expectedTotal) {
         throw new OrderError(409, "The checkout total changed. Review the new total and try again.");
       }
@@ -197,8 +339,20 @@ export async function createOrderFromCart({ user, addressId, paymentMethod, chec
       }));
 
       const isCod = paymentMethod === "cod";
+      const isWallet = paymentMethod === "wallet";
+      const isConfirmedImmediately = isCod || isWallet;
 
-      if (isCod) {
+      if (isWallet) {
+        await debitWallet({
+          userId: user._id,
+          amount: breakdown.total,
+          source: "order_payment",
+          description: "GreenLeaf Botanical Order Payment",
+          session,
+        });
+      }
+
+      if (isConfirmedImmediately) {
         for (const item of orderItems) {
           const stockUpdate = await Product.updateOne(
             {
@@ -218,7 +372,28 @@ export async function createOrderFromCart({ user, addressId, paymentMethod, chec
         stockModified = true;
       }
 
-      const history = isCod
+      const history = isWallet
+        ? [
+            {
+              event: "order_created",
+              details: "Order placed using GreenLeaf Wallet",
+              actor: user._id,
+              actorRole: "user",
+            },
+            {
+              event: "wallet_debited",
+              details: `₹${breakdown.total.toFixed(2)} paid via GreenLeaf Wallet`,
+              actor: user._id,
+              actorRole: "system",
+            },
+            {
+              event: "stock_deducted",
+              details: "Product inventory reduced upon wallet payment confirmation",
+              actor: user._id,
+              actorRole: "system",
+            },
+          ]
+        : isCod
         ? [
             {
               event: "order_created",
@@ -261,25 +436,43 @@ export async function createOrderFromCart({ user, addressId, paymentMethod, chec
             },
             items: orderItems,
             subtotal: breakdown.subtotal,
+            discount: breakdown.discount,
+            coupon: appliedCoupon
+              ? { code: appliedCoupon.code, discount: breakdown.discount }
+              : { code: "", discount: 0 },
             shipping: breakdown.shipping,
             tax: breakdown.tax,
             total: breakdown.total,
-            status: isCod ? "Confirmed" : "Pending",
-            stockHeld: isCod,
+            status: isConfirmedImmediately ? "Confirmed" : "Pending",
+            stockHeld: isConfirmedImmediately,
             payment: {
               method: paymentMethod,
-              status: isCod ? "unpaid" : "pending",
+              status: isWallet ? "paid" : isCod ? "unpaid" : "pending",
+              ...(isWallet ? { paidAt: new Date() } : {}),
             },
             history,
           },
         ],
         { session }
       );
-      await Cart.updateOne(
-        { user: user._id },
-        { $set: { items: [] }, $inc: { __v: 1 } },
-        { session }
-      );
+
+      if (appliedCoupon) {
+        await Coupon.updateOne(
+          { _id: appliedCoupon._id },
+          {
+            $inc: { usedCount: 1, __v: 1 },
+            $push: { usedBy: { user: user._id, usedAt: new Date(), orderId: saved._id } },
+          },
+          { session }
+        );
+      }
+      if (!isDirectBuy) {
+        await Cart.updateOne(
+          { user: user._id },
+          { $set: { items: [] }, $inc: { __v: 1 } },
+          { session }
+        );
+      }
 
       createdOrder = saved;
     });
@@ -609,7 +802,24 @@ export async function cancelOrderWithStockRestore({
       order.cancelledAt = new Date();
       order.cancellationReason = cleanReason || (actorRole === "admin" ? "Cancelled by administrator" : "Cancelled by customer");
 
-      if (order.payment.method === "razorpay" && order.payment.status === "paid") {
+      if (order.payment.method === "wallet" && order.payment.status === "paid") {
+        await creditWallet({
+          userId: order.user,
+          amount: order.total,
+          source: "refund",
+          description: `Refund for cancelled order #${order.number}`,
+          orderId: order._id,
+          session,
+        });
+        order.payment.status = "refunded";
+        order.payment.refundStatus = "processed";
+        order.history.push({
+          event: "wallet_refunded",
+          details: `₹${order.total.toFixed(2)} refunded directly to GreenLeaf Wallet`,
+          actor: actorId,
+          actorRole,
+        });
+      } else if (order.payment.method === "razorpay" && order.payment.status === "paid") {
         order.payment.refundStatus = "pending";
         needsRefund = true;
       } else {
@@ -655,6 +865,7 @@ export async function decideReturnRequest({
   decision,
   adminId,
   adminNote = "",
+  allowDirectReturn = false,
 }) {
   if (!["approved", "rejected"].includes(decision)) {
     throw new OrderError(400, "Decision must be approved or rejected");
@@ -703,11 +914,24 @@ export async function decideReturnRequest({
         return;
       }
 
-      if (order.status !== "Delivered" || order.returnRequest?.status !== "requested") {
-        throw new OrderError(409, "No pending return request to approve on this order");
+      if (order.status !== "Delivered") {
+        throw new OrderError(409, "Only delivered orders can be returned");
       }
 
-      if (order.stockHeld === true) {
+      if (order.returnRequest?.status !== "requested") {
+        if (allowDirectReturn) {
+          order.returnRequest = {
+            reason: cleanNote || "Returned by administrator",
+            status: "requested",
+            requestedAt: new Date(),
+          };
+        } else {
+          throw new OrderError(409, "No pending return request to approve on this order");
+        }
+      }
+
+      const alreadyRestored = order.history.some((h) => h.event === "stock_restored");
+      if (!alreadyRestored) {
         for (const item of order.items) {
           await Product.updateOne(
             { _id: item.product },
@@ -730,8 +954,25 @@ export async function decideReturnRequest({
       order.returnRequest.decidedAt = new Date();
       order.returnRequest.adminNote = cleanNote;
 
-      if (order.payment.status === "paid") {
-        if (order.payment.method === "razorpay") {
+      if (order.payment.status === "paid" || order.payment.method === "cod") {
+        if (order.payment.method === "wallet" || order.payment.method === "cod") {
+          await creditWallet({
+            userId: order.user,
+            amount: order.total,
+            source: "refund",
+            description: `Refund for returned order #${order.number}`,
+            orderId: order._id,
+            session,
+          });
+          order.payment.status = "refunded";
+          order.payment.refundStatus = "processed";
+          order.history.push({
+            event: "wallet_refunded",
+            details: `₹${order.total.toFixed(2)} refunded directly to GreenLeaf Wallet`,
+            actor: adminId,
+            actorRole: "admin",
+          });
+        } else if (order.payment.method === "razorpay") {
           order.payment.refundStatus = "pending";
           needsOnlineRefund = true;
         } else {
@@ -780,6 +1021,16 @@ export async function advanceOrderStatus({ orderId, targetStatus, adminId, reaso
       actorId: adminId,
       actorRole: "admin",
       reason,
+    });
+  }
+
+  if (targetStatus === "Returned") {
+    return await decideReturnRequest({
+      orderId,
+      decision: "approved",
+      adminId,
+      adminNote: reason || "Marked as returned by administrator",
+      allowDirectReturn: true,
     });
   }
 

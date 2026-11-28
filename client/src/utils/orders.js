@@ -23,6 +23,7 @@ export const ADMIN_NEXT_TRANSITIONS = {
   Confirmed: ["Shipped", "Cancelled"],
   Shipped: ["Out for Delivery"],
   "Out for Delivery": ["Delivered"],
+  Delivered: ["Returned"],
   Pending: ["Cancelled"],
 };
 

@@ -938,6 +938,15 @@
   transform: translateY(-1px);
 }
 
+.gl-add-btn.in-cart {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.gl-add-btn.in-cart:hover {
+  background: #15803d;
+}
+
 .gl-why-section {
   background-color: #0a2418;
   color: #ffffff;

@@ -121,7 +121,7 @@ export default function Cart() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCartData(data);
-        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0 });
+        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0, refreshCart: true });
       } else {
         showToast(data.message || "Could not update quantity");
       }
@@ -149,7 +149,7 @@ export default function Cart() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCartData(data);
-        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0 });
+        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0, refreshCart: true });
         showToast("Specimen removed from cart");
       } else {
         showToast(data.message || "Error removing item");
@@ -227,7 +227,7 @@ export default function Cart() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setCartData(data);
-        notifyCountsUpdated({ cartCount: 0 });
+        notifyCountsUpdated({ cartCount: 0, refreshCart: true });
         setShowClearModal(false);
         showToast("Botanical cart emptied");
       } else {
@@ -665,6 +665,12 @@ export default function Cart() {
                         >
                           {prod?.name || "Unavailable Specimen"}
                         </a>
+
+                        {prod?.activeOffer && (
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#fef3c7", color: "#92400e", fontSize: "0.75rem", fontWeight: 700, padding: "2px 8px", borderRadius: "6px", margin: "3px 0 6px", border: "1px dashed #f59e0b" }}>
+                            <span>Offer: {prod.activeOffer.title} ({prod.activeOffer.discountPercentage}% OFF)</span>
+                          </div>
+                        )}
 
                         <div className="gl-cart-price-line">
                           <span className="gl-cart-unit-price">

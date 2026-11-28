@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "../../components/common/Header.jsx";
-import { ADDRESSES_API, ORDERS_API } from "../../config/api.js";
+import { ADDRESSES_API, ORDERS_API, COUPONS_API } from "../../config/api.js";
 import { apiFetch, formatINR, launchRazorpayForOrder } from "../../utils/orders.js";
 import "./Checkout.css";
 
@@ -30,11 +30,39 @@ export default function Checkout() {
   const [pincodeHint, setPincodeHint] = useState({ status: "idle", text: "" });
   const pincodeSeqRef = useRef(0);
 
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState("");
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+
+  useEffect(() => {
+    async function fetchActiveCoupons() {
+      try {
+        const res = await apiFetch(`${COUPONS_API}/active`);
+        if (res?.coupons && Array.isArray(res.coupons)) {
+          setAvailableCoupons(res.coupons);
+        }
+      } catch {
+        setAvailableCoupons([]);
+      }
+    }
+    fetchActiveCoupons();
+  }, []);
+
+  const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const isBuyNow = searchParams.get("buyNow") === "1" || searchParams.get("buyNow") === "true";
+  const buyNowProductId = searchParams.get("productId");
+  const buyNowQuantity = Math.max(1, parseInt(searchParams.get("quantity") || "1", 10));
+
   const loadCheckout = useCallback(async ({ preserveError = false } = {}) => {
     setLoading(true);
     if (!preserveError) setError("");
     try {
-      const data = await apiFetch(`${ORDERS_API}/checkout-preview`, { method: "POST" });
+      const body = isBuyNow && buyNowProductId
+        ? { buyNow: true, productId: buyNowProductId, quantity: buyNowQuantity }
+        : {};
+      const data = await apiFetch(`${ORDERS_API}/checkout-preview`, { method: "POST", body });
       setPreview(data);
       const list = Array.isArray(data.addresses) ? data.addresses : [];
       setAddresses(list);
@@ -50,7 +78,7 @@ export default function Checkout() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isBuyNow, buyNowProductId, buyNowQuantity]);
 
   useEffect(() => {
     loadCheckout();
@@ -59,10 +87,13 @@ export default function Checkout() {
   const cartIdentity = useMemo(() => {
     if (!preview?.items?.length) return "";
     return JSON.stringify({
+      isBuyNow,
+      productId: buyNowProductId,
+      quantity: buyNowQuantity,
       items: preview.items.map((i) => [i.product?._id, i.quantity]),
       total: preview.total,
     });
-  }, [preview]);
+  }, [preview, isBuyNow, buyNowProductId, buyNowQuantity]);
 
   function getOrCreateCheckoutKey(addrId, method) {
     const keyStore = "greenleafCheckoutIdempotency";
@@ -215,6 +246,52 @@ export default function Checkout() {
     }
   }
 
+  async function applyCouponByCode(codeToApply) {
+    const cleanCode = (codeToApply || "").trim().toUpperCase();
+    if (!cleanCode || couponLoading) return;
+    setCouponLoading(true);
+    setCouponError("");
+    try {
+      const res = await apiFetch(`${COUPONS_API}/validate`, {
+        method: "POST",
+        body: {
+          code: cleanCode,
+          subtotal: preview?.subtotal || 0,
+        },
+      });
+      if (res.valid) {
+        setAppliedCoupon(res);
+        setCouponCode("");
+      }
+    } catch (err) {
+      setCouponError(err.message || "Invalid coupon code");
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  async function handleApplyCoupon(e) {
+    if (e) e.preventDefault();
+    await applyCouponByCode(couponCode);
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponError("");
+  }
+
+  const subPaise = Math.max(0, Math.round((preview?.subtotal || 0) * 100));
+  const discountAmount = appliedCoupon?.discountAmount || 0;
+  const discountPaise = Math.min(subPaise, Math.max(0, Math.round(discountAmount * 100)));
+  const discountedSubPaise = subPaise - discountPaise;
+  const calculatedShippingPaise =
+    discountedSubPaise === 0 || discountedSubPaise >= 99900 ? 0 : 9900;
+  const calculatedTaxPaise = Math.round(discountedSubPaise * 0.05);
+  const finalPayableTotalPaise = discountedSubPaise + calculatedShippingPaise + calculatedTaxPaise;
+  const finalPayableTotal = finalPayableTotalPaise / 100;
+  const calculatedShipping = calculatedShippingPaise / 100;
+  const calculatedTax = calculatedTaxPaise / 100;
+
   async function handlePlaceOrder(e) {
     e.preventDefault();
     if (submitting || !preview?.canCheckout || addressForm) return;
@@ -236,14 +313,16 @@ export default function Checkout() {
           addressId: selectedAddressId,
           paymentMethod,
           checkoutKey,
-          expectedTotal: Math.round(preview.total * 100),
+          expectedTotal: finalPayableTotalPaise,
+          couponCode: appliedCoupon?.coupon?.code || undefined,
+          ...(isBuyNow && buyNowProductId ? { buyNow: true, productId: buyNowProductId, quantity: buyNowQuantity } : {}),
         },
       });
 
       sessionStorage.removeItem("greenleafCheckoutIdempotency");
       const order = data.order;
 
-      if (paymentMethod === "cod") {
+      if (paymentMethod === "cod" || paymentMethod === "wallet") {
         window.location.assign(`/payment/success?orderId=${order._id}`);
         return;
       }
@@ -290,19 +369,23 @@ export default function Checkout() {
 
   return (
     <div className="gl-checkout-page">
-      <Header activeNav="cart" />
+      <Header activeNav={isBuyNow ? "shop" : "cart"} />
 
       <main className="gl-checkout-main">
         <div className="gl-cart-breadcrumbs">
           <a href="/" className="gl-cart-bc-link">Home</a>
           <span className="gl-cart-bc-sep">/</span>
-          <a href="/cart" className="gl-cart-bc-link">Cart</a>
+          {isBuyNow ? (
+            <a href={buyNowProductId ? `/product/${buyNowProductId}` : "/shop"} className="gl-cart-bc-link">Plant Details</a>
+          ) : (
+            <a href="/cart" className="gl-cart-bc-link">Cart</a>
+          )}
           <span className="gl-cart-bc-sep">/</span>
-          <span className="gl-cart-bc-current">Checkout</span>
+          <span className="gl-cart-bc-current">{isBuyNow ? "Instant Checkout" : "Checkout"}</span>
         </div>
 
         <div className="gl-checkout-header">
-          <h1 className="gl-checkout-title">Secure Botanical Checkout</h1>
+          <h1 className="gl-checkout-title">{isBuyNow ? "Instant Plant Checkout" : "Secure Botanical Checkout"}</h1>
           <p className="gl-checkout-sub">
             Confirm your delivery destination, review your plant order, and choose a payment method.
           </p>
@@ -320,7 +403,7 @@ export default function Checkout() {
           <div className="gl-checkout-card">
             <h2 style={{ marginTop: 0 }}>Could Not Load Checkout</h2>
             <p style={{ color: "#5d7568" }}>
-              {error || "Unable to retrieve your cart and delivery options."}
+              {error || "Unable to retrieve your order and delivery options."}
             </p>
             <div style={{ display: "flex", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
               <button
@@ -330,28 +413,30 @@ export default function Checkout() {
               >
                 Retry Checkout
               </button>
-              <a href="/cart" className="gl-cart-secondary-btn">
-                Return to Cart
+              <a href={isBuyNow && buyNowProductId ? `/product/${buyNowProductId}` : "/cart"} className="gl-cart-secondary-btn">
+                {isBuyNow ? "Return to Product" : "Return to Cart"}
               </a>
             </div>
           </div>
         ) : !preview.items?.length ? (
           <div className="gl-checkout-card">
-            <h2 style={{ marginTop: 0 }}>Your cart is empty</h2>
-            <p style={{ color: "#5d7568" }}>Add living plants or planters before checking out.</p>
+            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Specimen Unavailable" : "Your cart is empty"}</h2>
+            <p style={{ color: "#5d7568" }}>
+              {isBuyNow ? "This botanical specimen is not available for purchase." : "Add living plants or planters before checking out."}
+            </p>
             <a href="/shop" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
               Browse Shop
             </a>
           </div>
         ) : !preview.canCheckout ? (
           <div className="gl-checkout-card">
-            <h2 style={{ marginTop: 0 }}>Cart Needs Attention</h2>
+            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Specimen Out of Stock" : "Cart Needs Attention"}</h2>
             <p style={{ color: "#b91c1c" }}>
               {preview.outOfStockIssues?.[0]?.validationMessage ||
-                "Some items in your cart are out of stock or exceed available inventory."}
+                (isBuyNow ? "This specimen ran out of stock." : "Some items in your cart are out of stock or exceed available inventory.")}
             </p>
-            <a href="/cart" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
-              Return to Cart
+            <a href={isBuyNow && buyNowProductId ? `/product/${buyNowProductId}` : "/cart"} className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
+              {isBuyNow ? "Return to Plant Page" : "Return to Cart"}
             </a>
           </div>
         ) : (
@@ -581,7 +666,11 @@ export default function Checkout() {
                     <span className="gl-checkout-step-num">2</span>
                     <span>Review Items ({preview.itemCount})</span>
                   </h2>
-                  <a href="/cart" className="gl-cart-continue-link">Edit Cart</a>
+                  {isBuyNow ? (
+                    <a href={buyNowProductId ? `/product/${buyNowProductId}` : "/shop"} className="gl-cart-continue-link">Change Specimen</a>
+                  ) : (
+                    <a href="/cart" className="gl-cart-continue-link">Edit Cart</a>
+                  )}
                 </div>
 
                 <div className="gl-checkout-items-list">
@@ -598,6 +687,11 @@ export default function Checkout() {
                       />
                       <div className="gl-checkout-item-info">
                         <div className="gl-checkout-item-name">{item.product.name}</div>
+                        {item.product?.activeOffer && (
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#fef3c7", color: "#92400e", fontSize: "0.75rem", fontWeight: 700, padding: "2px 8px", borderRadius: "6px", margin: "2px 0 4px", border: "1px dashed #f59e0b" }}>
+                            <span>Offer: {item.product.activeOffer.title} ({item.product.activeOffer.discountPercentage}% OFF)</span>
+                          </div>
+                        )}
                         <div className="gl-checkout-item-meta">
                           Qty: {item.quantity} × {formatINR(item.product.effectivePrice)}
                         </div>
@@ -617,6 +711,31 @@ export default function Checkout() {
                 </div>
 
                 <div className="gl-checkout-pay-options">
+                  <label
+                    className={`gl-checkout-pay-option ${paymentMethod === "wallet" ? "selected" : ""} ${
+                      (preview.walletBalance || 0) < finalPayableTotal ? "disabled" : ""
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="wallet"
+                      checked={paymentMethod === "wallet"}
+                      onChange={() => (preview.walletBalance || 0) >= finalPayableTotal && setPaymentMethod("wallet")}
+                      disabled={submitting || (preview.walletBalance || 0) < finalPayableTotal}
+                    />
+                    <div>
+                      <div className="gl-checkout-pay-title">
+                        GreenLeaf Wallet ({formatINR(preview.walletBalance || 0)} available)
+                      </div>
+                      <div className="gl-checkout-pay-desc">
+                        {(preview.walletBalance || 0) >= finalPayableTotal
+                          ? "Instant 1-click checkout with your wallet balance. Zero gateway redirects."
+                          : `Insufficient balance (${formatINR(preview.walletBalance || 0)} available). Top up your wallet or choose another payment method.`}
+                      </div>
+                    </div>
+                  </label>
+
                   <label className={`gl-checkout-pay-option ${paymentMethod === "cod" ? "selected" : ""}`}>
                     <input
                       type="radio"
@@ -671,16 +790,23 @@ export default function Checkout() {
                     <strong>{formatINR(preview.subtotal)}</strong>
                   </div>
 
+                  {appliedCoupon && (
+                    <div className="gl-summary-row discount">
+                      <span>Coupon ({appliedCoupon.coupon.code})</span>
+                      <strong>-{formatINR(discountAmount)}</strong>
+                    </div>
+                  )}
+
                   <div className="gl-summary-row">
                     <span>Express Plant Courier</span>
-                    <strong className={preview.shipping === 0 ? "free-ship" : ""}>
-                      {preview.shipping === 0 ? "FREE" : formatINR(preview.shipping)}
+                    <strong className={calculatedShipping === 0 ? "free-ship" : ""}>
+                      {calculatedShipping === 0 ? "FREE" : formatINR(calculatedShipping)}
                     </strong>
                   </div>
 
                   <div className="gl-summary-row">
                     <span>GST (5% Botanical Tax)</span>
-                    <strong>{formatINR(preview.tax)}</strong>
+                    <strong>{formatINR(calculatedTax)}</strong>
                   </div>
 
                   <div className="gl-summary-total-row">
@@ -688,8 +814,75 @@ export default function Checkout() {
                       <span className="gl-total-label">Final Payable Amount</span>
                       <span className="gl-total-sublabel">Includes shipping &amp; 5% GST</span>
                     </div>
-                    <span className="gl-total-price">{formatINR(preview.total)}</span>
+                    <span className="gl-total-price">{formatINR(finalPayableTotal)}</span>
                   </div>
+                </div>
+
+                <div className="gl-checkout-coupon-box">
+                  <div className="gl-checkout-coupon-title">Apply Promotional Coupon</div>
+                  {appliedCoupon ? (
+                    <div className="gl-checkout-coupon-applied">
+                      <span className="gl-checkout-coupon-applied-text">
+                        {appliedCoupon.coupon.code} (-{formatINR(discountAmount)})
+                      </span>
+                      <button
+                        type="button"
+                        className="gl-checkout-coupon-remove-btn"
+                        onClick={handleRemoveCoupon}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="gl-checkout-coupon-form">
+                        <input
+                          type="text"
+                          placeholder="ENTER CODE"
+                          value={couponCode}
+                          onChange={(e) => setCouponCode(e.target.value)}
+                          className="gl-checkout-coupon-input"
+                        />
+                        <button
+                          type="button"
+                          className="gl-checkout-coupon-btn"
+                          onClick={handleApplyCoupon}
+                          disabled={couponLoading || !couponCode.trim()}
+                        >
+                          {couponLoading ? "..." : "Apply"}
+                        </button>
+                      </div>
+                      {couponError && (
+                        <div className="gl-checkout-coupon-error">{couponError}</div>
+                      )}
+                      {availableCoupons.length > 0 && (
+                        <div className="gl-checkout-avail-coupons">
+                          <div className="gl-checkout-avail-title">Available Offers:</div>
+                          <div className="gl-checkout-avail-list">
+                            {availableCoupons.map((c) => (
+                              <div key={c._id || c.code} className="gl-checkout-avail-card">
+                                <div className="gl-checkout-avail-info">
+                                  <div className="gl-checkout-avail-code">{c.code}</div>
+                                  <div className="gl-checkout-avail-desc">
+                                    {c.discountType === "percentage" ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`}
+                                    {c.minOrderAmount > 0 ? ` · Min ₹${c.minOrderAmount}` : " · No Min"}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="gl-checkout-avail-btn"
+                                  disabled={couponLoading}
+                                  onClick={() => applyCouponByCode(c.code)}
+                                >
+                                  Apply
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -699,9 +892,11 @@ export default function Checkout() {
                 >
                   {submitting
                     ? "Processing Order..."
+                    : paymentMethod === "wallet"
+                    ? `Pay ${formatINR(finalPayableTotal)} with Wallet`
                     : paymentMethod === "cod"
-                    ? `Place Order (${formatINR(preview.total)})`
-                    : `Pay ${formatINR(preview.total)} with Razorpay`}
+                    ? `Place Order (${formatINR(finalPayableTotal)})`
+                    : `Pay ${formatINR(finalPayableTotal)} with Razorpay`}
                 </button>
 
                 {addressForm && (

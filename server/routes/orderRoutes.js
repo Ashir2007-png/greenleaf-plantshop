@@ -26,6 +26,7 @@ router.use((_req, res, next) => {
 });
 
 router.get("/payment-config", getPaymentConfig);
+router.get("/checkout-preview", getCheckoutPreview);
 router.post("/checkout-preview", getCheckoutPreview);
 router.post("/", placeOrder);
 router.get("/", getMyOrders);

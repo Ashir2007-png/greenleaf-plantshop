@@ -24,7 +24,10 @@ export default function ProductDetails({ productId: propProductId }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [isInCart, setIsInCart] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
+  const [addingToCart, setAddingToCart] = useState(false);
+  const [buyingNow, setBuyingNow] = useState(false);
 
   const [isZooming, setIsZooming] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
@@ -165,9 +168,50 @@ export default function ProductDetails({ productId: propProductId }) {
     }
   }
 
+  useEffect(() => {
+    if (!token || !productId) return;
+    let active = true;
+
+    async function checkCartStatus() {
+      try {
+        const res = await fetch(CART_API, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (active) {
+            const inCart = (data.items || []).some(
+              (item) => String(item.product?._id || item.product) === String(productId)
+            );
+            setIsInCart(inCart);
+          }
+        }
+      } catch {}
+    }
+
+    checkCartStatus();
+
+    function onCountsUpdate(e) {
+      if (e.detail?.refreshCart || e.detail?.cartCount !== undefined) {
+        checkCartStatus();
+      }
+    }
+
+    window.addEventListener("greenleaf-counts-updated", onCountsUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("greenleaf-counts-updated", onCountsUpdate);
+    };
+  }, [token, productId]);
+
   async function handleAddToCart() {
     if (!token) {
-      window.location.href = "/login";
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      return;
+    }
+
+    if (isInCart) {
+      window.location.href = "/cart";
       return;
     }
 
@@ -176,6 +220,7 @@ export default function ProductDetails({ productId: propProductId }) {
       return;
     }
 
+    setAddingToCart(true);
     try {
       const res = await fetch(`${CART_API}/add`, {
         method: "POST",
@@ -188,6 +233,7 @@ export default function ProductDetails({ productId: propProductId }) {
 
       const data = await res.json();
       if (res.ok) {
+        setIsInCart(true);
         showToast(`Added ${quantity} ${product.name} to Cart!`);
         const wasWishlisted = isWishlisted;
         if (wasWishlisted) {
@@ -195,14 +241,35 @@ export default function ProductDetails({ productId: propProductId }) {
         }
         notifyCountsUpdated({
           ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
+          refreshCart: true,
           ...(wasWishlisted ? { refreshWishlist: true } : {}),
         });
       } else {
+        if (res.status === 400 && data.message?.includes("already in your cart")) {
+          setIsInCart(true);
+        }
         showToast(data.message || "Failed to add to cart");
       }
     } catch {
       showToast("Error adding item to cart");
+    } finally {
+      setAddingToCart(false);
     }
+  }
+
+  function handleBuyNow() {
+    if (!token) {
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      return;
+    }
+
+    if (product.stock <= 0) {
+      showToast("Specimen is currently sold out");
+      return;
+    }
+
+    setBuyingNow(true);
+    window.location.href = `/checkout?buyNow=1&productId=${product._id}&quantity=${quantity}`;
   }
 
   if (loading) {
@@ -332,6 +399,12 @@ export default function ProductDetails({ productId: propProductId }) {
             </span>
             <h1 className="gl-details-title">{product.name}</h1>
 
+            {product.activeOffer && (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#fef3c7", color: "#92400e", fontSize: "0.82rem", fontWeight: 700, padding: "5px 12px", borderRadius: "8px", margin: "6px 0 12px", border: "1px dashed #f59e0b" }}>
+                <span>Offer: {product.activeOffer.title} ({product.activeOffer.discountPercentage}% OFF)</span>
+              </div>
+            )}
+
             <div className="gl-details-pricing">
               <span className="gl-details-price">
                 ₹{finalPrice.toLocaleString()}
@@ -392,13 +465,14 @@ export default function ProductDetails({ productId: propProductId }) {
             <div className="gl-details-actions">
               {!isAdmin ? (
                 <>
-                  {product.stock > 0 && (
+                  {product.stock > 0 && !isInCart && (
                     <div className="gl-qty-control">
                       <button
                         type="button"
                         onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                        disabled={quantity <= 1}
+                        disabled={quantity <= 1 || addingToCart || buyingNow}
                         className="gl-qty-btn"
+                        aria-label="Decrease quantity"
                       >
                         –
                       </button>
@@ -408,38 +482,91 @@ export default function ProductDetails({ productId: propProductId }) {
                         onClick={() =>
                           setQuantity((q) => Math.min(maxBuyable, q + 1))
                         }
-                        disabled={quantity >= maxBuyable}
+                        disabled={quantity >= maxBuyable || addingToCart || buyingNow}
                         className="gl-qty-btn"
+                        aria-label="Increase quantity"
                       >
                         +
                       </button>
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={product.stock <= 0}
-                    onClick={handleAddToCart}
-                    className="gl-btn-add-cart"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ width: "18px", height: "18px" }}
-                      aria-hidden="true"
+                  {isInCart ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.location.href = "/cart";
+                      }}
+                      className="gl-btn-add-cart gl-btn-go-cart"
+                      title="Already in cart - view cart"
                     >
-                      <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                      <line x1="3" y1="6" x2="21" y2="6" />
-                      <path d="M16 10a4 4 0 0 1-8 0" />
-                    </svg>
-                    <span>
-                      {product.stock > 0 ? "Add to Botanical Cart" : "Out of Stock"}
-                    </span>
-                  </button>
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{ width: "18px", height: "18px" }}
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>Go to Cart</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={product.stock <= 0 || addingToCart || buyingNow}
+                      onClick={handleAddToCart}
+                      className="gl-btn-add-cart"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{ width: "18px", height: "18px" }}
+                        aria-hidden="true"
+                      >
+                        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                        <line x1="3" y1="6" x2="21" y2="6" />
+                        <path d="M16 10a4 4 0 0 1-8 0" />
+                      </svg>
+                      <span>
+                        {product.stock > 0
+                          ? addingToCart
+                            ? "Adding..."
+                            : "Add to Cart"
+                          : "Out of Stock"}
+                      </span>
+                    </button>
+                  )}
+
+                  {product.stock > 0 && (
+                    <button
+                      type="button"
+                      disabled={buyingNow || addingToCart}
+                      onClick={handleBuyNow}
+                      className="gl-btn-buy-now"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{ width: "18px", height: "18px" }}
+                        aria-hidden="true"
+                      >
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                      </svg>
+                      <span>{buyingNow ? "Proceeding..." : "Buy Now"}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

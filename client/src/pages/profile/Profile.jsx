@@ -758,6 +758,45 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                       <path d="m9 18 6-6-6-6" />
                     </svg>
                   </a>
+
+                  <a href="/wallet" className="profile-action-btn">
+                    <div className="profile-action-btn-left">
+                      <div className="profile-action-icon-box">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="2" y="5" width="20" height="14" rx="2" />
+                          <line x1="2" y1="10" x2="22" y2="10" />
+                        </svg>
+                      </div>
+                      <div className="profile-action-text">
+                        <span className="profile-action-title">
+                          GreenLeaf Wallet
+                        </span>
+                        <span className="profile-action-desc">
+                          Manage balance, instant refunds, top-ups & ledger history
+                        </span>
+                      </div>
+                    </div>
+                    <svg
+                      className="profile-action-chevron"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </a>
                   </>
                 ) : (
                   <a

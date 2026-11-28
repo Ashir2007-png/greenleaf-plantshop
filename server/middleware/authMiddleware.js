@@ -54,3 +54,5 @@ export function adminOnly(req, res, next) {
 
   next();
 }
+
+export const authenticate = protect;

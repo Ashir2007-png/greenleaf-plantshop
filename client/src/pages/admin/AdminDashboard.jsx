@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import "./AdminUsers.css";
 import "../../components/admin/AdminCatalog.css";
+import "../../components/admin/AdminOrders.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import AdminCategories from "../../components/admin/AdminCategories.jsx";
 import AdminProducts from "../../components/admin/AdminProducts.jsx";
 import AdminOrders from "../../components/admin/AdminOrders.jsx";
+import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
+import AdminOffers from "../../components/admin/AdminOffers.jsx";
+import { formatINR, formatOrderDate } from "../../utils/orders.js";
 
 import { ADMIN_API, API_BASE } from "../../config/api.js";
 
@@ -54,6 +58,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [message, setMessage] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const [selectedUserDetails, setSelectedUserDetails] = useState(null);
+  const [userDetailsLoading, setUserDetailsLoading] = useState(false);
+  const [userDetailsError, setUserDetailsError] = useState("");
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
   const [adminWelcomeName, setAdminWelcomeName] = useState("");
   const [adminUser, setAdminUser] = useState(() => {
@@ -315,6 +322,11 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             (u._id || u.id) === targetId ? { ...u, isBlocked: !user.isBlocked } : u
           )
         );
+        setSelectedUserDetails((prev) =>
+          prev && (prev.user?._id || prev.user?.id) === targetId
+            ? { ...prev, user: { ...prev.user, isBlocked: !user.isBlocked } }
+            : prev
+        );
         setMessage(data.message || "User status updated successfully.");
       } else {
         setMessage(data.message || "Failed to update user status.");
@@ -376,6 +388,29 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
   function handleRefresh() {
     setQuery((q) => ({ ...q, refreshKey: q.refreshKey + 1 }));
+  }
+
+  async function handleOpenUserDetails(userId) {
+    if (!token || !userId) return;
+    setUserDetailsLoading(true);
+    setUserDetailsError("");
+    setSelectedUserDetails(null);
+    try {
+      const res = await fetch(`${usersUrl}/${userId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to load user details");
+      }
+      setSelectedUserDetails(data);
+    } catch (err) {
+      setUserDetailsError(err.message || "Failed to load user details");
+    } finally {
+      setUserDetailsLoading(false);
+    }
   }
 
   function handleSignOut() {
@@ -517,6 +552,47 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               <path d="M16 10a4 4 0 0 1-8 0" />
             </svg>
             <span>Orders</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("coupons")}
+            className={`gl-admin-sidebar-item ${
+              activeTab === "coupons" ? "active" : ""
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+              <line x1="7" y1="7" x2="7.01" y2="7" />
+            </svg>
+            <span>Coupons</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("offers")}
+            className={`gl-admin-sidebar-item ${
+              activeTab === "offers" ? "active" : ""
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+            <span>Offers</span>
           </button>
         </nav>
 
@@ -714,6 +790,49 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               <span>Orders</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab("coupons")}
+              className={`gl-admin-nav-link ${
+                activeTab === "coupons" ? "active" : ""
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                <line x1="7" y1="7" x2="7.01" y2="7" />
+              </svg>
+              <span>Coupons</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("offers")}
+              className={`gl-admin-nav-link ${
+                activeTab === "offers" ? "active" : ""
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>Offers</span>
+            </button>
+
             <a href="/" className="gl-admin-nav-link">
               <svg
                 viewBox="0 0 24 24"
@@ -798,6 +917,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     ? "Product Management"
                     : activeTab === "orders"
                     ? "Order Management"
+                    : activeTab === "coupons"
+                    ? "Coupons & Discounts"
+                    : activeTab === "offers"
+                    ? "Promotional Offers"
                     : "Overview"}
                 </span>
               </div>
@@ -810,6 +933,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Product Catalog"
                   : activeTab === "orders"
                   ? "Orders & Fulfillment"
+                  : activeTab === "coupons"
+                  ? "Coupons & Discounts"
+                  : activeTab === "offers"
+                  ? "Promotional Offers"
                   : "Admin Overview"}
               </h1>
               <p className="gl-admin-page-subtitle">
@@ -821,6 +948,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Curate plant catalog items, manage inventory, pricing, and visual galleries."
                   : activeTab === "orders"
                   ? "Process customer orders, update fulfillment stages, and review return requests."
+                  : activeTab === "coupons"
+                  ? "Manage promotional coupon codes, discounts, usage limits, and validity periods."
+                  : activeTab === "offers"
+                  ? "Launch and curate plant-specific or category-wide promotional sales."
                   : "Overview of customer accounts, security status, and operational metrics."}
               </p>
             </div>
@@ -1161,7 +1292,68 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     <tbody>
                       {customerUsers.map((u) => (
                         <tr key={u._id || u.id}>
-                          <td style={{ fontWeight: 600 }}>{u.name}</td>
+                          <td>
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              {u.profileImage ? (
+                                <img
+                                  src={u.profileImage}
+                                  alt={u.name}
+                                  style={{
+                                    width: "36px",
+                                    height: "36px",
+                                    borderRadius: "50%",
+                                    objectFit: "cover",
+                                    border: "2px solid #a3e6be",
+                                    boxShadow: "0 2px 5px rgba(0, 0, 0, 0.08)",
+                                    flexShrink: 0,
+                                  }}
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                    if (e.currentTarget.nextSibling) {
+                                      e.currentTarget.nextSibling.style.display = "flex";
+                                    }
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                style={{
+                                  display: u.profileImage ? "none" : "flex",
+                                  width: "36px",
+                                  height: "36px",
+                                  borderRadius: "50%",
+                                  backgroundColor: "#16533c",
+                                  color: "#ffffff",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontWeight: 800,
+                                  fontSize: "14px",
+                                  flexShrink: 0,
+                                  border: "2px solid #a3e6be",
+                                  boxShadow: "0 2px 5px rgba(0, 0, 0, 0.08)",
+                                }}
+                              >
+                                {u.name ? u.name.trim()[0].toUpperCase() : "U"}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenUserDetails(u._id || u.id)}
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  padding: 0,
+                                  fontWeight: 700,
+                                  color: "#16533c",
+                                  cursor: "pointer",
+                                  textDecoration: "underline",
+                                  textAlign: "left",
+                                  fontSize: "inherit",
+                                }}
+                                title="Click to view full user details"
+                              >
+                                {u.name}
+                              </button>
+                            </div>
+                          </td>
                           <td style={{ color: "#4f695b" }}>{u.email}</td>
                           <td>
                             <span
@@ -1246,6 +1438,41 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                               </span>
                             ) : (
                               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenUserDetails(u._id || u.id)}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    padding: "6px 12px",
+                                    borderRadius: "8px",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    border: "1px solid #c7d2fe",
+                                    background: "#eef2ff",
+                                    color: "#3730a3",
+                                    transition: "all 0.15s ease",
+                                  }}
+                                  title="View Full Customer Profile & Activity"
+                                >
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    style={{ width: "13px", height: "13px" }}
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                  </svg>
+                                  <span>View Details</span>
+                                </button>
+
                                 <button
                                   type="button"
                                   disabled={actionLoadingId === (u._id || u.id)}
@@ -1364,6 +1591,14 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           <AdminOrders token={token} />
         )}
 
+        {activeTab === "coupons" && (
+          <AdminCoupons token={token} />
+        )}
+
+        {activeTab === "offers" && (
+          <AdminOffers token={token} />
+        )}
+
       </main>
       </div>
 
@@ -1412,6 +1647,302 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           </div>
         )}
       </Modal>
+
+      {(selectedUserDetails || userDetailsLoading || userDetailsError) && (
+        <div
+          className="gl-admin-order-modal-backdrop"
+          onClick={() => {
+            if (!userDetailsLoading) {
+              setSelectedUserDetails(null);
+              setUserDetailsError("");
+            }
+          }}
+        >
+          <div
+            className="gl-admin-order-modal"
+            style={{ maxWidth: "860px" }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Customer Profile & Activity Details"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="gl-admin-order-modal-head">
+              <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                {selectedUserDetails?.user?.profileImage ? (
+                  <img
+                    src={selectedUserDetails.user.profileImage}
+                    alt={selectedUserDetails.user.name}
+                    style={{
+                      width: "64px",
+                      height: "64px",
+                      borderRadius: "50%",
+                      objectFit: "cover",
+                      border: "3px solid #16533c",
+                      boxShadow: "0 4px 14px rgba(22, 83, 60, 0.2)",
+                      flexShrink: 0,
+                    }}
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                      if (e.currentTarget.nextSibling) {
+                        e.currentTarget.nextSibling.style.display = "flex";
+                      }
+                    }}
+                  />
+                ) : null}
+                <div
+                  style={{
+                    display: selectedUserDetails?.user?.profileImage ? "none" : "flex",
+                    width: "64px",
+                    height: "64px",
+                    borderRadius: "50%",
+                    backgroundColor: "#16533c",
+                    color: "#ffffff",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: "26px",
+                    flexShrink: 0,
+                    border: "3px solid #a3e6be",
+                    boxShadow: "0 4px 14px rgba(22, 83, 60, 0.2)",
+                  }}
+                >
+                  {selectedUserDetails?.user?.name ? selectedUserDetails.user.name.trim()[0].toUpperCase() : "U"}
+                </div>
+                <div>
+                  <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#0f2e21" }}>
+                    {selectedUserDetails?.user?.name || "Customer Profile Details"}
+                  </h3>
+                  <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                    {selectedUserDetails?.user?.email} · Joined {formatOrderDate(selectedUserDetails?.user?.createdAt, false)}
+                  </div>
+                  {selectedUserDetails?.user?.phone && (
+                    <div style={{ fontSize: "12px", color: "#166534", fontWeight: 600, marginTop: "2px" }}>
+                      Phone: {selectedUserDetails.user.phone}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                {selectedUserDetails?.user && (
+                  <span
+                    className="gl-admin-user-count-pill"
+                    style={{
+                      background: selectedUserDetails.user.isBlocked ? "#fee2e2" : "#daf5e5",
+                      color: selectedUserDetails.user.isBlocked ? "#b91c1c" : "#0f593b",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {selectedUserDetails.user.isBlocked ? "Blocked Account" : "Active Member"}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="gl-admin-secondary-btn"
+                  onClick={() => {
+                    setSelectedUserDetails(null);
+                    setUserDetailsError("");
+                  }}
+                  disabled={userDetailsLoading}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {userDetailsLoading && (
+              <div className="gl-admin-loading-state" style={{ padding: "40px 0" }}>
+                <div className="gl-admin-spinner" />
+                <p className="gl-admin-loading-text">Loading comprehensive customer record...</p>
+              </div>
+            )}
+
+            {userDetailsError && (
+              <div className="gl-admin-error-banner" style={{ margin: "20px 0" }}>
+                {userDetailsError}
+              </div>
+            )}
+
+            {selectedUserDetails && !userDetailsLoading && (
+              <div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                    gap: "12px",
+                    marginBottom: "18px",
+                  }}
+                >
+                  <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Lifetime Orders</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#16533c", marginTop: "4px" }}>{selectedUserDetails.stats?.totalOrders || 0}</div>
+                  </div>
+                  <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Total Spent</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#065f46", marginTop: "4px" }}>{formatINR(selectedUserDetails.stats?.totalSpent || 0)}</div>
+                  </div>
+                  <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Wallet Balance</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#0284c7", marginTop: "4px" }}>{formatINR(selectedUserDetails.stats?.walletBalance || 0)}</div>
+                  </div>
+                  <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Saved Addresses</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#7c3aed", marginTop: "4px" }}>{selectedUserDetails.stats?.addressesCount || 0}</div>
+                  </div>
+                </div>
+
+                <div className="gl-admin-order-modal-grid">
+                  <div className="gl-admin-order-box">
+                    <h4>Account Profile</h4>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <div><strong>Full Name:</strong> {selectedUserDetails.user.name}</div>
+                      <div><strong>Email Address:</strong> {selectedUserDetails.user.email}</div>
+                      <div><strong>Contact Phone:</strong> {selectedUserDetails.user.phone || "Not provided"}</div>
+                      <div><strong>Customer ID:</strong> <code>{selectedUserDetails.user._id}</code></div>
+                      <div><strong>Account Role:</strong> {selectedUserDetails.user.role === "admin" ? "Administrator" : "Customer"}</div>
+                      <div><strong>Auth Provider:</strong> {selectedUserDetails.user.googleId ? "Google Account (OAuth)" : "Email & Password"}</div>
+                      <div><strong>Profile Photo:</strong> {selectedUserDetails.user.profileImage ? "Custom Uploaded Avatar" : "Default Initial Avatar"}</div>
+                      <div><strong>Member Since:</strong> {formatOrderDate(selectedUserDetails.user.createdAt, true)}</div>
+                      <div style={{ marginTop: "10px" }}>
+                        <button
+                          type="button"
+                          disabled={actionLoadingId === selectedUserDetails.user._id}
+                          onClick={() => {
+                            promptToggleBlock(selectedUserDetails.user);
+                          }}
+                          style={{
+                            padding: "6px 14px",
+                            borderRadius: "8px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            border: "1px solid",
+                            background: selectedUserDetails.user.isBlocked ? "#ecfdf5" : "#fff5f5",
+                            borderColor: selectedUserDetails.user.isBlocked ? "#a7f3d0" : "#fca5a5",
+                            color: selectedUserDetails.user.isBlocked ? "#065f46" : "#dc2626",
+                          }}
+                        >
+                          {selectedUserDetails.user.isBlocked ? "Unblock Customer" : "Block Customer"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="gl-admin-order-box">
+                    <h4>Saved Delivery Addresses ({selectedUserDetails.addresses?.length || 0})</h4>
+                    {(!selectedUserDetails.addresses || selectedUserDetails.addresses.length === 0) ? (
+                      <p style={{ color: "#64748b", margin: 0 }}>No saved addresses found for this customer.</p>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "190px", overflowY: "auto" }}>
+                        {selectedUserDetails.addresses.map((addr) => (
+                          <div key={addr._id} style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <strong>{addr.fullName}</strong>
+                              {addr.isDefault && (
+                                <span style={{ fontSize: "10px", background: "#ecfdf5", color: "#065f46", padding: "1px 6px", borderRadius: "4px", fontWeight: 700 }}>
+                                  DEFAULT
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ color: "#475569", fontSize: "12px", marginTop: "2px" }}>
+                              {addr.addressLine1}{addr.addressLine2 ? `, ${addr.addressLine2}` : ""}, {addr.city}, {addr.state} - {addr.postalCode}
+                            </div>
+                            <div style={{ color: "#64748b", fontSize: "11.5px", marginTop: "2px" }}>Phone: {addr.phone}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="gl-admin-order-box" style={{ marginBottom: "18px" }}>
+                  <h4>Order History ({selectedUserDetails.orders?.length || 0})</h4>
+                  {(!selectedUserDetails.orders || selectedUserDetails.orders.length === 0) ? (
+                    <p style={{ color: "#64748b", margin: 0 }}>No orders have been placed by this customer yet.</p>
+                  ) : (
+                    <div style={{ maxHeight: "240px", overflowY: "auto" }}>
+                      <table className="gl-admin-table" style={{ fontSize: "12.5px" }}>
+                        <thead>
+                          <tr>
+                            <th>Order #</th>
+                            <th>Date</th>
+                            <th>Items</th>
+                            <th>Amount</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedUserDetails.orders.map((ord) => (
+                            <tr key={ord._id}>
+                              <td style={{ fontWeight: 700 }}>{ord.number}</td>
+                              <td style={{ color: "#64748b" }}>{formatOrderDate(ord.createdAt, false)}</td>
+                              <td>{ord.items?.map((it) => `${it.name} (${it.quantity})`).join(", ") || `${ord.items?.length || 0} items`}</td>
+                              <td style={{ fontWeight: 700, color: "#16533c" }}>{formatINR(ord.total)}</td>
+                              <td>
+                                <span style={{ textTransform: "uppercase", fontSize: "11px", fontWeight: 600 }}>
+                                  {ord.payment?.method || "—"} ({ord.payment?.status || "—"})
+                                </span>
+                              </td>
+                              <td>
+                                <span
+                                  className="gl-admin-user-count-pill"
+                                  style={{
+                                    fontSize: "11px",
+                                    background: ord.status === "Delivered" ? "#daf5e5" : ord.status === "Cancelled" ? "#fee2e2" : "#f1f5f9",
+                                    color: ord.status === "Delivered" ? "#0f593b" : ord.status === "Cancelled" ? "#b91c1c" : "#334155",
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {ord.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="gl-admin-order-box">
+                  <h4>Wallet Activity ({selectedUserDetails.wallet?.transactions?.length || 0})</h4>
+                  {(!selectedUserDetails.wallet?.transactions || selectedUserDetails.wallet.transactions.length === 0) ? (
+                    <p style={{ color: "#64748b", margin: 0 }}>No wallet transactions recorded for this customer.</p>
+                  ) : (
+                    <div style={{ maxHeight: "180px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {selectedUserDetails.wallet.transactions.map((tx, idx) => (
+                        <div
+                          key={tx._id || idx}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "6px 10px",
+                            background: "#ffffff",
+                            borderRadius: "6px",
+                            border: "1px solid #eef2ee",
+                            fontSize: "12px",
+                          }}
+                        >
+                          <div>
+                            <strong style={{ color: tx.type === "credit" ? "#166534" : "#b91c1c" }}>
+                              {tx.type === "credit" ? "+" : "-"}{formatINR(tx.amount)}
+                            </strong>{" "}
+                            <span style={{ color: "#475569" }}>· {tx.description || tx.source}</span>
+                          </div>
+                          <span style={{ color: "#94a3b8", fontSize: "11px" }}>
+                            {formatOrderDate(tx.createdAt, true)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showWelcomeNotification && (
         <div

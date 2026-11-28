@@ -31,6 +31,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState("all");
   const [search] = useState("");
   const [wishlist, setWishlist] = useState(new Set());
+  const [cartProductIds, setCartProductIds] = useState(new Set());
   const [toastMessage, setToastMessage] = useState("");
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
   const [welcomeName, setWelcomeName] = useState("");
@@ -361,6 +362,42 @@ export default function Home() {
     }
   }
 
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+
+    async function loadCartIds() {
+      try {
+        const res = await fetch(CART_API, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (active) {
+            const ids = new Set(
+              (data.items || []).map((item) => String(item.product?._id || item.product?.id || item.product))
+            );
+            setCartProductIds(ids);
+          }
+        }
+      } catch {}
+    }
+
+    loadCartIds();
+
+    function onCountsUpdate(e) {
+      if (e.detail?.refreshCart || e.detail?.cartCount !== undefined) {
+        loadCartIds();
+      }
+    }
+
+    window.addEventListener("greenleaf-counts-updated", onCountsUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("greenleaf-counts-updated", onCountsUpdate);
+    };
+  }, [token]);
+
   async function handleAddToCart(e, product) {
     if (e && e.stopPropagation) e.stopPropagation();
     if (!token) {
@@ -369,6 +406,11 @@ export default function Home() {
     }
 
     const productId = String(product._id || product.id);
+    if (cartProductIds.has(productId)) {
+      window.location.href = "/cart";
+      return;
+    }
+
     if (addingId === productId) return;
     setAddingId(productId);
     try {
@@ -383,6 +425,7 @@ export default function Home() {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        setCartProductIds((prev) => new Set([...prev, productId]));
         setToastMessage(data.message || `Added ${product.name} to cart!`);
 
         const wasWishlisted = wishlist.has(productId);
@@ -396,9 +439,13 @@ export default function Home() {
         });
         notifyCountsUpdated({
           ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
+          refreshCart: true,
           ...(wasWishlisted ? { refreshWishlist: true } : {}),
         });
       } else {
+        if (res.status === 400 && data.message?.includes("already in your cart")) {
+          setCartProductIds((prev) => new Set([...prev, productId]));
+        }
         setToastMessage(data.message || "Failed to add to cart");
       }
     } catch {
@@ -755,27 +802,53 @@ export default function Home() {
                       </div>
 
                       {!isAdmin && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleAddToCart(e, p)}
-                          disabled={addingId === productId}
-                          className="gl-add-btn"
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            style={{ width: "13px", height: "13px" }}
-                            aria-hidden="true"
+                        cartProductIds.has(productId) ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              window.location.href = "/cart";
+                            }}
+                            className="gl-add-btn in-cart"
+                            title="Already in cart - view cart"
                           >
-                            <line x1="12" y1="5" x2="12" y2="19" />
-                            <line x1="5" y1="12" x2="19" y2="12" />
-                          </svg>
-                          <span>Add</span>
-                        </button>
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              style={{ width: "13px", height: "13px" }}
+                              aria-hidden="true"
+                            >
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span>In Cart</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => handleAddToCart(e, p)}
+                            disabled={addingId === productId}
+                            className="gl-add-btn"
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              style={{ width: "13px", height: "13px" }}
+                              aria-hidden="true"
+                            >
+                              <line x1="12" y1="5" x2="12" y2="19" />
+                              <line x1="5" y1="12" x2="19" y2="12" />
+                            </svg>
+                            <span>Add</span>
+                          </button>
+                        )
                       )}
                     </div>
                   </div>

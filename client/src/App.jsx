@@ -21,6 +21,7 @@ const Wishlist = lazy(() => import("./pages/shop/Wishlist.jsx"));
 const Checkout = lazy(() => import("./pages/shop/Checkout.jsx"));
 const PaymentResult = lazy(() => import("./pages/shop/PaymentResult.jsx"));
 const Orders = lazy(() => import("./pages/shop/Orders.jsx"));
+const Wallet = lazy(() => import("./pages/shop/Wallet.jsx"));
 
 function PageLoader() {
   return (
@@ -170,6 +171,18 @@ function renderContent() {
     );
   }
 
+  if (path === "/wallet") {
+    if (authRedirect === "/admin") {
+      window.location.replace("/admin");
+      return null;
+    }
+    return (
+      <ProtectedRoute>
+        <Wallet />
+      </ProtectedRoute>
+    );
+  }
+
   if (path === "/profile") {
     return (
       <ProtectedRoute>
@@ -238,6 +251,22 @@ function renderContent() {
     return (
       <ProtectedRoute adminOnly={true}>
         <AdminDashboard initialTab="orders" />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path === "/admin/coupons") {
+    return (
+      <ProtectedRoute adminOnly={true}>
+        <AdminDashboard initialTab="coupons" />
+      </ProtectedRoute>
+    );
+  }
+
+  if (path === "/admin/offers") {
+    return (
+      <ProtectedRoute adminOnly={true}>
+        <AdminDashboard initialTab="offers" />
       </ProtectedRoute>
     );
   }

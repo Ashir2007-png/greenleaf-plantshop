@@ -7,13 +7,17 @@ import mongoose from "mongoose";
 import Address from "../models/Address.js";
 import Cart from "../models/Cart.js";
 import Category from "../models/Category.js";
+import Coupon from "../models/Coupon.js";
+import Offer from "../models/Offer.js";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
+import Wallet from "../models/Wallet.js";
 
 import adminRoutes from "../routes/adminRoutes.js";
 import cartRoutes from "../routes/cartRoutes.js";
 import orderRoutes from "../routes/orderRoutes.js";
+import walletRoutes from "../routes/walletRoutes.js";
 import wishlistRoutes from "../routes/wishlistRoutes.js";
 
 const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
@@ -111,7 +115,7 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   for (let attempt = 0; attempt < 2; attempt++) {
     const approved = await request(`${adminPath}/return`, { method: "PATCH", body: { decision: "approved" }, user: admin });
     assert.equal(approved.value.order.status, "Returned");
-    assert.equal(approved.value.order.payment.refundStatus, "manual");
+    assert.equal(approved.value.order.payment.refundStatus, "processed");
   }
   assert.equal(await stock(), 2);
 
@@ -228,13 +232,14 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
   process.env.RAZORPAY_KEY_ID = "rzp_test_integration";
   process.env.RAZORPAY_KEY_SECRET = "isolated-payment-test-secret";
   process.env.RAZORPAY_WEBHOOK_SECRET = "isolated-webhook-test-secret";
-  await Promise.all([Order.init(), User.init(), Product.init(), Category.init(), Cart.init(), Address.init()]);
+  await Promise.all([Order.init(), User.init(), Product.init(), Category.init(), Cart.init(), Address.init(), Offer.init(), Wallet.init(), Coupon.init()]);
 
   const app = express();
   app.use(express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer; } }));
   app.use("/cart", cartRoutes);
   app.use("/orders", orderRoutes);
   app.use("/admin", adminRoutes);
+  app.use("/wallet", walletRoutes);
   app.use("/wishlist", wishlistRoutes);
   const server = await new Promise((resolve, reject) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -428,4 +433,127 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
   await Product.updateOne({ _id: zeroProd._id }, { $set: { isDeleted: true } });
   const wishAfterDelete = await request("/wishlist");
   assert.equal(wishAfterDelete.value.count, 0);
+
+  // Promotional offers integration in Cart, Buy Now, and Order creation
+  const now = new Date();
+  await Offer.create({
+    title: "50% Off Indoor Flora",
+    offerType: "category",
+    category: category._id,
+    discountPercentage: 50,
+    startDate: new Date(now.getTime() - 3600_000),
+    endDate: new Date(now.getTime() + 86400_000),
+    isActive: true,
+  });
+
+  // Product price is 1200, normal discountPrice is 900.
+  // 50% category offer drops effectivePrice to 600 (better than 900).
+  const buyNowPreview = await request(`/orders/checkout-preview?buyNow=1&productId=${product.id}&quantity=1`);
+  assert.equal(buyNowPreview.status, 200);
+  assert.equal(buyNowPreview.value.items[0].product.effectivePrice, 600);
+  assert.equal(buyNowPreview.value.items[0].itemTotal, 600);
+  assert.equal(buyNowPreview.value.items[0].product.activeOffer.title, "50% Off Indoor Flora");
+
+  // Cart also reflects 600 effective price
+  await request("/cart/clear", { method: "DELETE" });
+  await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 1 } });
+  const cartRes = await request("/cart");
+  assert.equal(cartRes.status, 200);
+  assert.equal(cartRes.value.items[0].product.effectivePrice, 600);
+  assert.equal(cartRes.value.subtotal, 600);
+
+  // Place order with active offer: unitAmount must be 600
+  // Subtotal 600 + Rs 99 shipping + 5% GST on 600 (30) = 729 (72900 paise)
+  const offeredOrder = await request("/orders", {
+    method: "POST",
+    body: { addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID(), expectedTotal: 72900 },
+  });
+  assert.equal(offeredOrder.status, 201);
+  assert.equal(offeredOrder.value.order.items[0].unitAmount, 600);
+  assert.equal(offeredOrder.value.order.total, 729);
+
+  // Edge case: product with existing discount better than promotional offer
+  const clearanceProduct = await Product.create({
+    name: "Clearance Fern",
+    category: category._id,
+    description: "Deeply discounted",
+    price: 1000,
+    discountPrice: 400, // 60% off (better than 50% category offer)
+    stock: 5,
+    images: ["fern.jpg"],
+  });
+  const clearancePreview = await request(`/orders/checkout-preview?buyNow=1&productId=${clearanceProduct.id}&quantity=1`);
+  assert.equal(clearancePreview.status, 200);
+  assert.equal(clearancePreview.value.items[0].product.effectivePrice, 400);
+  assert.equal(clearancePreview.value.items[0].product.activeOffer, null);
+
+  // Edge case: coupon minOrderAmount evaluates against post-offer subtotal
+  // Re-add product (price 1200 with 50% category offer => 600) to cart
+  await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 1 } });
+
+  await Coupon.create({
+    code: "MIN800OFF",
+    description: "Requires 800 minimum",
+    discountType: "flat",
+    discountValue: 100,
+    minOrderAmount: 800,
+    startDate: new Date(now.getTime() - 3600_000),
+    expiryDate: new Date(now.getTime() + 86400_000),
+    isActive: true,
+  });
+
+  const belowMinOrder = await request("/orders", {
+    method: "POST",
+    body: {
+      addressId: address.id,
+      paymentMethod: "cod",
+      checkoutKey: randomUUID(),
+      couponCode: "MIN800OFF",
+    },
+  });
+  assert.equal(belowMinOrder.status, 400);
+  assert.match(belowMinOrder.value.message, /Minimum order amount of ₹800\.00 required/i);
+
+  // Valid coupon combined with active promotional offer
+  await Coupon.create({
+    code: "FLORA50",
+    description: "Flat 50 off",
+    discountType: "flat",
+    discountValue: 50,
+    minOrderAmount: 500,
+    startDate: new Date(now.getTime() - 3600_000),
+    expiryDate: new Date(now.getTime() + 86400_000),
+    isActive: true,
+  });
+
+  // Cart subtotal: 600. Coupon discount: 50 => discountedSubtotal: 550.
+  // Standard shipping: 99. Tax: 550 * 0.05 = 27.50 (2750 paise).
+  // Total: 550 + 99 + 27.50 = 676.50 (67650 paise).
+  const combinedCouponOrder = await request("/orders", {
+    method: "POST",
+    body: {
+      addressId: address.id,
+      paymentMethod: "cod",
+      checkoutKey: randomUUID(),
+      couponCode: "FLORA50",
+      expectedTotal: 67650,
+    },
+  });
+  assert.equal(combinedCouponOrder.status, 201);
+  assert.equal(combinedCouponOrder.value.order.items[0].unitAmount, 600);
+  assert.equal(combinedCouponOrder.value.order.coupon.code, "FLORA50");
+  assert.equal(combinedCouponOrder.value.order.coupon.discount, 50);
+  assert.equal(combinedCouponOrder.value.order.total, 676.5);
+
+  // Direct wallet topup endpoint security
+  const origEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  const blockedTopup = await request("/wallet/topup", { method: "POST", body: { amount: 1000 } });
+  assert.equal(blockedTopup.status, 403);
+  assert.match(blockedTopup.value.message, /disabled in production/i);
+
+  const adminTopup = await request("/wallet/topup", { user: admin, method: "POST", body: { amount: 1000 } });
+  assert.equal(adminTopup.status, 200);
+  assert.equal(adminTopup.value.balance, 1000);
+  process.env.NODE_ENV = origEnv;
 });

@@ -16,10 +16,12 @@ import {
   confirmPaidOrder,
   createOrderFromCart,
   ensureGatewayOrderOnPendingOrder,
+  readBuyNowTotals,
   reconcileRazorpayRefund,
   sanitizeOrderForResponse,
 } from "../utils/orderService.js";
 import { buildInvoicePdfBuffer } from "../utils/invoicePdf.js";
+import { getOrCreateWallet } from "../utils/walletService.js";
 
 function handleOrderError(res, err, fallbackMessage) {
   if (err instanceof OrderError) {
@@ -45,9 +47,20 @@ export async function getCheckoutPreview(req, res) {
       return res.status(403).json({ message: "Administrators cannot place customer orders" });
     }
 
-    const [{ totals }, addresses] = await Promise.all([
-      readCheckoutCart(req.user._id, null),
+    const { productId, quantity, buyNow } = { ...req.query, ...req.body };
+    const isDirectBuy = Boolean(buyNow && productId && isObjectId(productId));
+
+    let totalsPromise;
+    if (isDirectBuy) {
+      totalsPromise = readBuyNowTotals(productId, quantity);
+    } else {
+      totalsPromise = readCheckoutCart(req.user._id, null).then((r) => r.totals);
+    }
+
+    const [totals, addresses, wallet] = await Promise.all([
+      totalsPromise,
       Address.find({ userId: req.user._id }).sort({ isDefault: -1, createdAt: -1 }).lean(),
+      getOrCreateWallet(req.user._id),
     ]);
 
     const enabled = razorpayAvailable();
@@ -55,11 +68,13 @@ export async function getCheckoutPreview(req, res) {
       ...totals,
       taxRate: TAX_RATE,
       addresses,
+      walletBalance: wallet.balance,
       razorpayEnabled: enabled,
       keyId: enabled ? process.env.RAZORPAY_KEY_ID : null,
+      isBuyNow: isDirectBuy,
     });
-  } catch {
-    return res.status(500).json({ message: "Could not load checkout details" });
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.message || "Could not load checkout details" });
   }
 }
 
@@ -69,13 +84,26 @@ export async function placeOrder(req, res) {
       return res.status(403).json({ message: "Administrators cannot place customer orders" });
     }
 
-    const { addressId, paymentMethod, checkoutKey, expectedTotal } = req.body ?? {};
+    const {
+      addressId,
+      paymentMethod,
+      checkoutKey,
+      expectedTotal,
+      couponCode,
+      buyNow,
+      productId,
+      quantity,
+    } = req.body ?? {};
     const result = await createOrderFromCart({
       user: req.user,
       addressId,
       paymentMethod,
       checkoutKey,
       expectedTotal,
+      couponCode,
+      buyNow: Boolean(buyNow),
+      productId,
+      quantity,
     });
 
     if (result.paymentInitError) {
@@ -91,6 +119,8 @@ export async function placeOrder(req, res) {
         ? "Existing order retrieved"
         : result.order.payment.method === "cod"
         ? "Order placed and confirmed!"
+        : result.order.payment.method === "wallet"
+        ? "Order paid via GreenLeaf Wallet and confirmed!"
         : "Order created. Complete Razorpay payment to confirm.",
       ...result,
     });

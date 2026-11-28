@@ -5,16 +5,23 @@ export const FREE_SHIPPING_THRESHOLD = 999;
 export const STANDARD_SHIPPING_FEE = 99;
 export const TAX_RATE = 0.05;
 
-export function calculateOrderBreakdown(subtotal) {
+export function calculateOrderBreakdown(subtotal, discount = 0) {
   const subPaise = Math.max(0, Math.round((Number(subtotal) || 0) * 100));
+  const discountPaise = Math.min(
+    subPaise,
+    Math.max(0, Math.round((Number(discount) || 0) * 100))
+  );
+  const discountedSubPaise = subPaise - discountPaise;
   const shippingPaise =
-    subPaise === 0 || subPaise >= FREE_SHIPPING_THRESHOLD * 100
+    discountedSubPaise === 0 || discountedSubPaise >= FREE_SHIPPING_THRESHOLD * 100
       ? 0
       : STANDARD_SHIPPING_FEE * 100;
-  const taxPaise = Math.round(subPaise * TAX_RATE);
-  const totalPaise = subPaise + shippingPaise + taxPaise;
+  const taxPaise = Math.round(discountedSubPaise * TAX_RATE);
+  const totalPaise = discountedSubPaise + shippingPaise + taxPaise;
   return {
     subtotal: subPaise / 100,
+    discount: discountPaise / 100,
+    discountedSubtotal: discountedSubPaise / 100,
     shipping: shippingPaise / 100,
     tax: taxPaise / 100,
     taxRate: TAX_RATE,
@@ -56,6 +63,34 @@ export function effectivePrice(product) {
   return product.discountPrice > 0 && product.discountPrice < product.price
     ? product.discountPrice
     : product.price;
+}
+
+export function applyOfferToProduct(product, offer = null) {
+  if (!product) return { effectivePrice: 0, activeOffer: null };
+  const basePrice = Math.max(0, numericValue(product.price) || 0);
+  const baseEffective = Math.max(0, numericValue(effectivePrice(product)) || 0);
+  if (!offer || typeof offer.discountPercentage !== "number" || offer.discountPercentage <= 0 || basePrice <= 0) {
+    return {
+      effectivePrice: baseEffective,
+      activeOffer: null,
+    };
+  }
+  const discountPct = Math.max(0, Math.min(100, numericValue(offer.discountPercentage) || 0));
+  const offerPrice = Math.max(0, Math.round(basePrice * (1 - discountPct / 100)));
+  const finalEffective = Math.max(0, Math.min(baseEffective, offerPrice));
+  const isOfferApplied = offerPrice <= baseEffective;
+  const activeOffer = isOfferApplied
+    ? {
+        _id: offer._id,
+        title: offer.title,
+        discountPercentage: offer.discountPercentage,
+        offerType: offer.offerType,
+      }
+    : null;
+  return {
+    effectivePrice: finalEffective,
+    activeOffer,
+  };
 }
 
 export function queryText(value) {

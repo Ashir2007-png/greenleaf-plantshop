@@ -767,6 +767,10 @@
   transform: scale(1.02);
 }
 
+.gl-product-add-cart-btn.added:hover {
+  background: #15803d;
+}
+
 
 .gl-product-skeleton {
   background: #ffffff;

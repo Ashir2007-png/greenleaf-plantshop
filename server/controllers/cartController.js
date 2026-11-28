@@ -6,12 +6,17 @@ import {
   MAX_QUANTITY_PER_ITEM,
   FREE_SHIPPING_THRESHOLD,
   STANDARD_SHIPPING_FEE,
+  applyOfferToProduct,
   calculateOrderBreakdown,
   effectivePrice,
   isObjectId,
   isProductVisible,
   numericValue,
 } from "../utils/catalog.js";
+import {
+  getBestActiveOfferForProduct,
+  getBestActiveOffersForProducts,
+} from "./offerController.js";
 
 const cartProducts = {
   path: "items.product",
@@ -20,11 +25,15 @@ const cartProducts = {
   transform: (product, id) => product ?? { _id: id, name: "Unavailable product", stock: 0 },
 };
 
-function calculateCartTotals(cart) {
-  const items = cart.items.map(({ product, quantity }) => {
+async function calculateCartTotals(cart, session = null) {
+  const products = (cart?.items || []).map((item) => item.product).filter(Boolean);
+  const offerMap = await getBestActiveOffersForProducts(products, session);
+
+  const items = (cart?.items || []).map(({ product, quantity }) => {
     const isAvailable = isProductVisible(product);
     const hasSufficientStock = isAvailable && product.stock >= quantity;
-    const unitPrice = effectivePrice(product);
+    const offer = product?._id ? offerMap.get(String(product._id)) : null;
+    const { effectivePrice: unitPrice, activeOffer } = applyOfferToProduct(product, offer);
     const validPrice = Number.isFinite(unitPrice) && unitPrice >= 0;
     let validationMessage = null;
 
@@ -43,14 +52,15 @@ function calculateCartTotals(cart) {
         _id: product._id,
         name: product.name,
         price: product.price,
-        discountPrice: product.discountPrice,
+        discountPrice: unitPrice < product.price ? unitPrice : product.discountPrice,
         effectivePrice: validPrice && isAvailable ? unitPrice : null,
+        activeOffer,
         stock: product.stock,
         images: product.images,
         category: product.category ? { _id: product.category._id, name: product.category.name } : null,
       },
       quantity,
-      itemTotal: validPrice && isAvailable ? Math.round(unitPrice * 100) * quantity / 100 : null,
+      itemTotal: validPrice && isAvailable ? (Math.round(unitPrice * 100) * quantity) / 100 : null,
       isAvailable,
       hasSufficientStock,
       validationMessage,
@@ -95,12 +105,13 @@ function respondToCartError(res, error, message) {
 
 async function readCart(user) {
   const cart = await Cart.findOne({ user }).populate(cartProducts);
-  return calculateCartTotals(cart ?? { items: [] });
+  return await calculateCartTotals(cart ?? { items: [] });
 }
 
 export async function readCheckoutCart(user, session) {
   const cart = await Cart.findOne({ user }).session(session).populate(cartProducts);
-  return { cart, totals: calculateCartTotals(cart ?? { items: [] }) };
+  const totals = await calculateCartTotals(cart ?? { items: [] }, session);
+  return { cart, totals };
 }
 
 async function changeCart(user, mutate, create = false) {
@@ -124,7 +135,11 @@ async function purchasableProduct(productId) {
   if (!isProductVisible(product)) {
     throw new CartError(400, "This product is currently unavailable");
   }
-  const price = effectivePrice(product);
+  const offer = await getBestActiveOfferForProduct(
+    product._id,
+    product.category?._id || product.category
+  );
+  const { effectivePrice: price } = applyOfferToProduct(product, offer);
   if (!Number.isFinite(price) || price < 0) {
     throw new CartError(400, "Price is currently unavailable");
   }
@@ -149,11 +164,11 @@ export async function addCartProduct(user, productId, quantity = 1) {
   const product = await changeCart(user, async (cart) => {
     const product = await purchasableProduct(productId);
     const item = cart.items.find((entry) => entry.product.equals(product._id));
-    const requested = (item?.quantity ?? 0) + amount;
-    validateQuantity(product, requested);
-
-    if (item) item.quantity = requested;
-    else cart.items.push({ product: product._id, quantity: amount });
+    if (item) {
+      throw new CartError(400, `${product.name} is already in your cart`);
+    }
+    validateQuantity(product, amount);
+    cart.items.push({ product: product._id, quantity: amount });
 
     return product;
   }, true);
@@ -249,7 +264,7 @@ export async function clearCart(req, res) {
       return res.status(403).json({ message: "Administrators do not have a shopping cart" });
     }
     await Cart.updateOne({ user: req.user._id }, { $set: { items: [] }, $inc: { __v: 1 } });
-    return res.json({ message: "Cart cleared", ...calculateCartTotals({ items: [] }) });
+    return res.json({ message: "Cart cleared", ...await calculateCartTotals({ items: [] }) });
   } catch {
     return res.status(500).json({ message: "Could not clear cart" });
   }

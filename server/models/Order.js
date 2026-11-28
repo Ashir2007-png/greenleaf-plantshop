@@ -14,6 +14,7 @@ export const nextFulfillmentStatus = {
   Confirmed: "Shipped",
   Shipped: "Out for Delivery",
   "Out for Delivery": "Delivered",
+  Delivered: "Returned",
 };
 
 const itemSchema = new mongoose.Schema(
@@ -56,6 +57,11 @@ const orderSchema = new mongoose.Schema(
     },
     items: { type: [itemSchema], required: true },
     subtotal: { type: Number, required: true, min: 0 },
+    discount: { type: Number, required: true, min: 0, default: 0 },
+    coupon: {
+      code: { type: String, default: "" },
+      discount: { type: Number, default: 0, min: 0 },
+    },
     shipping: { type: Number, required: true, min: 0 },
     tax: { type: Number, required: true, min: 0, default: 0 },
     total: { type: Number, required: true, min: 0 },
@@ -72,7 +78,7 @@ const orderSchema = new mongoose.Schema(
       decidedAt: Date,
     },
     payment: {
-      method: { type: String, enum: ["cod", "razorpay"], required: true },
+      method: { type: String, enum: ["cod", "razorpay", "wallet"], required: true },
       status: { type: String, enum: ["unpaid", "pending", "paid", "failed", "void", "refunded"], required: true },
       gatewayOrderId: String,
       gatewayPaymentId: String,

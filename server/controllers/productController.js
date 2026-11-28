@@ -3,6 +3,7 @@ import Category from "../models/Category.js";
 import cloudinary from "../config/cloudinary.js";
 import { saveBase64ImageLocally } from "../utils/localUpload.js";
 import {
+  applyOfferToProduct,
   catalogSearch,
   isObjectId,
   isProductVisible,
@@ -10,6 +11,10 @@ import {
   queryText,
   visibleProducts,
 } from "../utils/catalog.js";
+import {
+  getBestActiveOfferForProduct,
+  getBestActiveOffersForProducts,
+} from "./offerController.js";
 
 let cachedCategoriesData = null;
 let cachedCategoriesTime = 0;
@@ -519,7 +524,18 @@ export async function getPublicProducts(req, res) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requestedPage, totalPages);
 
-    const products = results.map((product) => ({ ...product, category: categoryMap.get(String(product.category)) }));
+    const categoryMapped = results.map((product) => ({ ...product, category: categoryMap.get(String(product.category)) }));
+    const offerMap = await getBestActiveOffersForProducts(categoryMapped);
+    const products = categoryMapped.map((product) => {
+      const offer = offerMap.get(String(product._id));
+      const { effectivePrice: resolvedPrice, activeOffer } = applyOfferToProduct(product, offer);
+      return {
+        ...product,
+        activeOffer,
+        effectivePrice: resolvedPrice,
+        discountPrice: resolvedPrice < product.price ? resolvedPrice : product.discountPrice,
+      };
+    });
 
     const responsePayload = { products, total, page, totalPages, limit, availableCategories };
     publicProductsCache.set(cacheKey, { time: now, data: responsePayload });
@@ -557,6 +573,14 @@ export async function getPublicProductDetails(req, res) {
 
     if (!isProductVisible(product)) {
       return res.status(404).json({ message: "Product is currently unavailable or does not exist" });
+    }
+
+    const offer = await getBestActiveOfferForProduct(product._id, product.category?._id || product.category);
+    const { effectivePrice: resolvedPrice, activeOffer } = applyOfferToProduct(product, offer);
+    product.activeOffer = activeOffer;
+    product.effectivePrice = resolvedPrice;
+    if (resolvedPrice < product.price) {
+      product.discountPrice = resolvedPrice;
     }
 
     const relatedProducts = await Product.find({
