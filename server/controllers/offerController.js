@@ -104,7 +104,7 @@ export async function createOffer(req, res) {
 export async function updateOffer(req, res) {
   try {
     const { id } = req.params;
-    const { title, discountPercentage, endDate, product, category } = req.body;
+    const { title, discountPercentage, endDate, product, category, offerType } = req.body;
 
     const offer = await Offer.findOne({ _id: id, isDeleted: false });
     if (!offer) {
@@ -129,8 +129,29 @@ export async function updateOffer(req, res) {
       offer.endDate = end;
     }
 
-    if (offer.offerType === "product" && product) offer.product = product;
-    if (offer.offerType === "category" && category) offer.category = category;
+    const previousType = offer.offerType;
+    const targetType = offerType || previousType;
+    if (["product", "category", "referral"].includes(targetType)) {
+      offer.offerType = targetType;
+      if (targetType === "product") {
+        const prodId = product || (previousType === "product" ? offer.product : undefined);
+        if (!prodId) {
+          return res.status(400).json({ message: "Product is required for product offer" });
+        }
+        offer.product = prodId;
+        offer.set("category", undefined);
+      } else if (targetType === "category") {
+        const catId = category || (previousType === "category" ? offer.category : undefined);
+        if (!catId) {
+          return res.status(400).json({ message: "Category is required for category offer" });
+        }
+        offer.category = catId;
+        offer.set("product", undefined);
+      } else if (targetType === "referral") {
+        offer.set("product", undefined);
+        offer.set("category", undefined);
+      }
+    }
 
     await offer.save();
     invalidateCatalogCache();

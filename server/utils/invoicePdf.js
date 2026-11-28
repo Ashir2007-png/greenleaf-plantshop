@@ -73,7 +73,11 @@ export function buildInvoicePdfBuffer(order) {
     });
 
     const paymentLabel =
-      order.payment?.method === "razorpay" ? "Online (Razorpay)" : "Cash on Delivery";
+      order.payment?.method === "razorpay"
+        ? "Online (Razorpay)"
+        : order.payment?.method === "wallet"
+        ? "GreenLeaf Wallet"
+        : "Cash on Delivery";
     const paymentStatus = String(order.payment?.status || "pending").toUpperCase();
     const metaLines = [
       `Order ID: ${order.number}`,
@@ -137,6 +141,16 @@ export function buildInvoicePdfBuffer(order) {
 
     const rows = [
       ["Subtotal", formatMoney(order.subtotal)],
+      ...(Number(order.discount || order.coupon?.discount || 0) > 0
+        ? [
+            [
+              order.coupon?.code
+                ? `Coupon Discount (${order.coupon.code})`
+                : "Coupon Discount",
+              `-${formatMoney(order.discount || order.coupon?.discount)}`,
+            ],
+          ]
+        : []),
       ["Express Shipping", Number(order.shipping || 0) === 0 ? "FREE" : formatMoney(order.shipping)],
       ["Tax (5% GST)", formatMoney(order.tax || 0)],
     ];

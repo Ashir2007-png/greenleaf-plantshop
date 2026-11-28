@@ -24,6 +24,23 @@ export default function Register() {
     return Boolean(existingToken);
   });
 
+  function getSafeRedirectUrl() {
+    if (typeof window === "undefined") return "/";
+    const params = new URLSearchParams(window.location.search);
+    const redirect = params.get("redirect");
+    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+      return redirect;
+    }
+    return "/";
+  }
+
+  const redirectParam = typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("redirect")
+    : null;
+  const loginUrl = redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+    ? `/login?redirect=${encodeURIComponent(redirectParam)}`
+    : "/login";
+
   useEffect(() => {
     const existingToken =
       localStorage.getItem("greenleafToken") ||
@@ -32,7 +49,7 @@ export default function Register() {
       sessionStorage.getItem("token");
 
     if (existingToken) {
-      let target = "/";
+      let target = getSafeRedirectUrl();
       try {
         const raw =
           localStorage.getItem("greenleafUser") ||
@@ -52,7 +69,7 @@ export default function Register() {
         sessionStorage.getItem("token");
 
       if (existingToken) {
-        let target = "/";
+        let target = getSafeRedirectUrl();
         try {
           const raw =
             localStorage.getItem("greenleafUser") ||
@@ -385,7 +402,7 @@ export default function Register() {
           setIsSuccess(true);
           setMessage("Account authenticated with Google! Entering sanctuary...");
           setTimeout(() => {
-            window.location.replace(data.user?.role === "admin" ? "/admin" : "/");
+            window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
           }, 500);
         },
         onError: (err) => {
@@ -486,7 +503,7 @@ export default function Register() {
                   Your email has been verified. Welcome to our curated botanical sanctuary.
                 </p>
                 <a
-                  href="/login"
+                  href={loginUrl}
                   className="login-submit-btn"
                   style={{ textDecoration: "none", marginTop: "20px" }}
                 >
@@ -1260,7 +1277,7 @@ export default function Register() {
                 <div className="login-register-box">
                   <span className="login-register-text">
                     Already have a sanctuary account?
-                    <a href="/login" className="login-register-link">
+                    <a href={loginUrl} className="login-register-link">
                       Sign in
                     </a>
                   </span>
@@ -1288,7 +1305,7 @@ export default function Register() {
           setIsSuccess(true);
           setMessage("Account authenticated with Google! Entering sanctuary...");
           setTimeout(() => {
-            window.location.replace(data.user?.role === "admin" ? "/admin" : "/");
+            window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
           }, 500);
         }}
         onError={(err) => {

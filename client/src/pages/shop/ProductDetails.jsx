@@ -258,8 +258,9 @@ export default function ProductDetails({ productId: propProductId }) {
   }
 
   function handleBuyNow() {
+    const buyNowCheckoutUrl = `/checkout?buyNow=1&productId=${product._id}&quantity=${quantity}`;
     if (!token) {
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      window.location.href = `/login?redirect=${encodeURIComponent(buyNowCheckoutUrl)}`;
       return;
     }
 
@@ -269,7 +270,7 @@ export default function ProductDetails({ productId: propProductId }) {
     }
 
     setBuyingNow(true);
-    window.location.href = `/checkout?buyNow=1&productId=${product._id}&quantity=${quantity}`;
+    window.location.href = buyNowCheckoutUrl;
   }
 
   if (loading) {

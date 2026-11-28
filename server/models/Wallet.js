@@ -26,6 +26,10 @@ const transactionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Order",
     },
+    gatewayPaymentId: {
+      type: String,
+      trim: true,
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -61,5 +65,6 @@ const walletSchema = new mongoose.Schema(
 );
 
 walletSchema.index({ "transactions.createdAt": -1 });
+walletSchema.index({ "transactions.gatewayPaymentId": 1 }, { unique: true, sparse: true });
 
 export default mongoose.model("Wallet", walletSchema);

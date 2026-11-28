@@ -320,7 +320,11 @@ export default function Orders({ orderId = null }) {
                     <span>Placed on {formatOrderDate(order.createdAt, true)}</span>
                     <span>·</span>
                     <span>
-                      {order.payment?.method === "razorpay" ? "Razorpay Online" : "Cash on Delivery"}
+                      {order.payment?.method === "razorpay"
+                        ? "Razorpay Online"
+                        : order.payment?.method === "wallet"
+                        ? "GreenLeaf Wallet"
+                        : "Cash on Delivery"}
                     </span>
                   </div>
                 </div>
@@ -557,7 +561,11 @@ export default function Orders({ orderId = null }) {
                       <div className="gl-order-meta-line">
                         <span>Payment Method</span>
                         <strong>
-                          {order.payment?.method === "razorpay" ? "Online (Razorpay)" : "Cash on Delivery"}
+                          {order.payment?.method === "razorpay"
+                            ? "Online (Razorpay)"
+                            : order.payment?.method === "wallet"
+                            ? "GreenLeaf Wallet"
+                            : "Cash on Delivery"}
                         </strong>
                       </div>
                       <div className="gl-order-meta-line">
@@ -841,7 +849,11 @@ export default function Orders({ orderId = null }) {
 
                     <div className="gl-order-badges">
                       <span className={`gl-pay-chip ${listPayStatus}`}>
-                        {ord.payment?.method === "razorpay" ? "Razorpay" : "COD"} ·{" "}
+                        {ord.payment?.method === "razorpay"
+                          ? "Razorpay"
+                          : ord.payment?.method === "wallet"
+                          ? "Wallet"
+                          : "COD"} ·{" "}
                         {listPayStatus.toUpperCase()}
                       </span>
                       {ord.returnRequest?.status && (

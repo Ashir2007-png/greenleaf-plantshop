@@ -34,6 +34,7 @@ export async function creditWallet({
   source = "refund",
   description = "",
   orderId = null,
+  gatewayPaymentId = null,
   session = null,
 }) {
   const numericAmount = Math.round(Number(amount) * 100) / 100;
@@ -41,7 +42,19 @@ export async function creditWallet({
     throw new Error("Invalid credit amount");
   }
 
-  await getOrCreateWallet(userId, session);
+  if (gatewayPaymentId) {
+    let query = Wallet.findOne({ "transactions.gatewayPaymentId": gatewayPaymentId });
+    if (session) query = query.session(session);
+    const existingCredited = await query;
+    if (existingCredited) {
+      return existingCredited;
+    }
+  }
+
+  const wallet = await getOrCreateWallet(userId, session);
+  if (gatewayPaymentId && wallet.transactions?.some((t) => t.gatewayPaymentId === gatewayPaymentId)) {
+    return wallet;
+  }
 
   const transaction = {
     amount: numericAmount,
@@ -49,11 +62,15 @@ export async function creditWallet({
     source,
     description: description || `Wallet credited with ₹${numericAmount.toFixed(2)}`,
     orderId: orderId ? new mongoose.Types.ObjectId(String(orderId)) : undefined,
+    gatewayPaymentId: gatewayPaymentId || undefined,
     createdAt: new Date(),
   };
 
   const updatedWallet = await Wallet.findOneAndUpdate(
-    { user: userId },
+    {
+      user: userId,
+      ...(gatewayPaymentId ? { "transactions.gatewayPaymentId": { $ne: gatewayPaymentId } } : {}),
+    },
     {
       $inc: { balance: numericAmount, __v: 1 },
       $push: { transactions: { $each: [transaction], $position: 0 } },
@@ -61,7 +78,7 @@ export async function creditWallet({
     { returnDocument: "after", session }
   );
 
-  return updatedWallet;
+  return updatedWallet || wallet;
 }
 
 export async function debitWallet({

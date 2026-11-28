@@ -114,13 +114,16 @@ export async function placeOrder(req, res) {
       });
     }
 
+    const isConfirmed = result.order?.status === "Confirmed" || result.order?.payment?.status === "paid";
     return res.status(result.idempotent ? 200 : 201).json({
       message: result.idempotent
         ? "Existing order retrieved"
-        : result.order.payment.method === "cod"
+        : isConfirmed
+        ? result.order.payment?.method === "wallet"
+          ? "Order paid via GreenLeaf Wallet and confirmed!"
+          : "Order placed and confirmed!"
+        : result.order.payment?.method === "cod"
         ? "Order placed and confirmed!"
-        : result.order.payment.method === "wallet"
-        ? "Order paid via GreenLeaf Wallet and confirmed!"
         : "Order created. Complete Razorpay payment to confirm.",
       ...result,
     });

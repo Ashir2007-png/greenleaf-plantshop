@@ -11,6 +11,7 @@
     "server:start": "npm --prefix server start",
     "server:test": "npm --prefix server test",
     "server:test:orders": "npm --prefix server run test:orders",
+    "server:test:fixes": "npm --prefix server run test:fixes",
     "test": "npm run server:test && npm run client:test"
   }
 }

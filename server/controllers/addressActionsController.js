@@ -50,7 +50,7 @@ export async function editAddress(req, res) {
         });
       }
 
-      if (field === "fullName" && !/^[a-zA-Z\s.-]{2,100}$/.test(value.trim())) {
+      if (field === "fullName" && !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(value.trim())) {
         return res.status(400).json({
           message: "Enter a valid full name (letters only, min 2 characters)",
         });
@@ -70,7 +70,7 @@ export async function editAddress(req, res) {
 
       if (
         (field === "city" || field === "state" || field === "country") &&
-        !/^[a-zA-Z\s.-]{2,100}$/.test(value.trim())
+        !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(value.trim())
       ) {
         return res.status(400).json({
           message: `Enter a valid ${field} (letters only)`,

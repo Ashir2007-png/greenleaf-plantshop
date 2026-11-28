@@ -153,32 +153,11 @@ export default function Wallet() {
         return;
       }
 
-      const res = await fetch(`${WALLET_API}/topup`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ amount }),
+      setFeedbackDialog({
+        title: "Top-Up Unavailable",
+        subtitle: orderData.message || "Online payment gateway is currently unavailable for top-up",
+        type: "danger",
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setBalance(data.balance);
-        setTransactions(data.transactions || []);
-        setShowTopupModal(false);
-        setTopupAmount("");
-        setFeedbackDialog({
-          title: "Funds Added",
-          subtitle: `₹${amount.toFixed(2)} credited to your wallet`,
-          type: "safe",
-        });
-      } else {
-        setFeedbackDialog({
-          title: "Top-Up Failed",
-          subtitle: data.message || "Top-up failed",
-          type: "danger",
-        });
-      }
     } catch {
       setFeedbackDialog({
         title: "Network Error",

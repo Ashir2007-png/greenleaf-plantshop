@@ -48,8 +48,15 @@ export async function forgotPassword(req, res) {
       { upsert: true }
     );
 
+    const clientOrigin = (
+      process.env.CLIENT_ORIGIN ||
+      process.env.SHOP_ORIGIN ||
+      req.get("origin") ||
+      "http://localhost:5173"
+    ).replace(/\/+$/, "");
+
     const resetLink =
-      "http://localhost:5173/reset-password" +
+      `${clientOrigin}/reset-password` +
       "?userId=" +
       user._id +
       "&token=" +

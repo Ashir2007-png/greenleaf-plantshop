@@ -28,6 +28,23 @@ export default function Login() {
     return "";
   }
 
+  function getSafeRedirectUrl() {
+    if (typeof window === "undefined") return "/";
+    const params = new URLSearchParams(window.location.search);
+    const redirect = params.get("redirect");
+    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+      return redirect;
+    }
+    return "/";
+  }
+
+  const redirectParam = typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("redirect")
+    : null;
+  const registerUrl = redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+    ? `/register?redirect=${encodeURIComponent(redirectParam)}`
+    : "/register";
+
   const emailError = getEmailError(email, emailTouched);
 
   const [checkingAuth] = useState(() => {
@@ -47,7 +64,7 @@ export default function Login() {
       sessionStorage.getItem("token");
 
     if (existingToken) {
-      let target = "/";
+      let target = getSafeRedirectUrl();
       try {
         const raw =
           localStorage.getItem("greenleafUser") ||
@@ -71,7 +88,7 @@ export default function Login() {
       if (existingToken) {
         setEmail("");
         setPassword("");
-        let target = "/";
+        let target = getSafeRedirectUrl();
         try {
           const raw =
             localStorage.getItem("greenleafUser") ||
@@ -132,9 +149,10 @@ export default function Login() {
       return;
     }
 
+    const targetUrl = getSafeRedirectUrl();
     setMessage(`Welcome back, ${data.user?.name || "Member"}! Entering Sanctuary...`);
     setTimeout(() => {
-      window.location.replace("/");
+      window.location.replace(targetUrl);
     }, 500);
   }
 
@@ -513,7 +531,7 @@ export default function Login() {
             <div className="login-register-box">
               <span className="login-register-text">
                 Don't have an account?
-                <a href="/register" className="login-register-link">
+                <a href={registerUrl} className="login-register-link">
                   Create an account
                 </a>
               </span>

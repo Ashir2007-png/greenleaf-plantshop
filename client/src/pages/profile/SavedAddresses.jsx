@@ -253,21 +253,21 @@ export default function SavedAddresses() {
     Boolean(addressForm) &&
     Boolean(addressForm.fullName?.trim()) &&
     !/\d/.test(addressForm.fullName) &&
-    /^[a-zA-Z\s.-]{2,}$/.test(addressForm.fullName.trim()) &&
+    /^[\p{L}\p{M}\s.-]{2,}$/u.test(addressForm.fullName.trim()) &&
     Boolean(addressForm.phone?.trim()) &&
     !getPhoneError(addressForm.phone, true) &&
     Boolean(addressForm.addressLine1?.trim()) &&
     Boolean(addressForm.city?.trim()) &&
     !/\d/.test(addressForm.city) &&
-    /^[a-zA-Z\s.-]{2,}$/.test(addressForm.city.trim()) &&
+    /^[\p{L}\p{M}\s.-]{2,}$/u.test(addressForm.city.trim()) &&
     Boolean(addressForm.state?.trim()) &&
     !/\d/.test(addressForm.state) &&
-    /^[a-zA-Z\s.-]{2,}$/.test(addressForm.state.trim()) &&
+    /^[\p{L}\p{M}\s.-]{2,}$/u.test(addressForm.state.trim()) &&
     Boolean(addressForm.postalCode?.trim()) &&
     !/[a-zA-Z]/.test(addressForm.postalCode) &&
     Boolean(addressForm.country?.trim()) &&
     !/\d/.test(addressForm.country) &&
-    /^[a-zA-Z\s.-]{2,}$/.test(addressForm.country.trim()) &&
+    /^[\p{L}\p{M}\s.-]{2,}$/u.test(addressForm.country.trim()) &&
     pincodeStatus === "valid";
 
   async function handleSave(event) {
@@ -283,7 +283,7 @@ export default function SavedAddresses() {
         setMessage("Please enter recipient full name.");
       } else if (/\d/.test(addressForm.fullName)) {
         setMessage("Numbers are not allowed in name.");
-      } else if (!/^[a-zA-Z\s.-]{2,}$/.test(addressForm.fullName.trim())) {
+      } else if (!/^[\p{L}\p{M}\s.-]{2,}$/u.test(addressForm.fullName.trim())) {
         setMessage("Please enter a valid full name (letters only, min 2 characters).");
       } else if (phoneErr) {
         setMessage(phoneErr);

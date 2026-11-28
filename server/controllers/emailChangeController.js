@@ -76,8 +76,15 @@ export async function requestEmailChange(req, res) {
       { upsert: true }
     );
 
+    const clientOrigin = (
+      process.env.CLIENT_ORIGIN ||
+      process.env.SHOP_ORIGIN ||
+      req.get("origin") ||
+      "http://localhost:5173"
+    ).replace(/\/+$/, "");
+
     const verifyLink =
-      "http://localhost:5173/verify-email" +
+      `${clientOrigin}/verify-email` +
       "?userId=" + user._id +
       "&token=" + token;
 

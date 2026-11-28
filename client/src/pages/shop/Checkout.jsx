@@ -85,6 +85,13 @@ export default function Checkout() {
   }, [loadCheckout]);
 
   const cartIdentity = useMemo(() => {
+    if (isBuyNow && buyNowProductId) {
+      return JSON.stringify({
+        isBuyNow: true,
+        productId: buyNowProductId,
+        quantity: buyNowQuantity,
+      });
+    }
     if (!preview?.items?.length) return "";
     return JSON.stringify({
       isBuyNow,
@@ -191,7 +198,7 @@ export default function Checkout() {
       country: addressForm.country.trim() || "India",
     };
 
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.fullName)) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(payload.fullName)) {
       setAddressError("Enter a valid recipient name (letters only, min 2 characters)");
       return;
     }
@@ -211,11 +218,11 @@ export default function Checkout() {
       setAddressError("Enter a valid 5 or 6 digit PIN code");
       return;
     }
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.city) || !/^[a-zA-Z\s.-]{2,100}$/.test(payload.state)) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(payload.city) || !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(payload.state)) {
       setAddressError("Enter valid city and state names (letters only)");
       return;
     }
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(payload.country)) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(payload.country)) {
       setAddressError("Enter a valid country name (letters only)");
       return;
     }
@@ -322,7 +329,13 @@ export default function Checkout() {
       sessionStorage.removeItem("greenleafCheckoutIdempotency");
       const order = data.order;
 
-      if (paymentMethod === "cod" || paymentMethod === "wallet") {
+      if (
+        order.status === "Confirmed" ||
+        order.payment?.status === "paid" ||
+        paymentMethod === "cod" ||
+        paymentMethod === "wallet" ||
+        finalPayableTotalPaise === 0
+      ) {
         window.location.assign(`/payment/success?orderId=${order._id}`);
         return;
       }
@@ -361,7 +374,6 @@ export default function Checkout() {
         return;
       }
       setError(err.message || "Could not complete checkout");
-      sessionStorage.removeItem("greenleafCheckoutIdempotency");
       await loadCheckout({ preserveError: true });
       setSubmitting(false);
     }

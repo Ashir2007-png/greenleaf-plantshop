@@ -6,100 +6,69 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 export async function googleAuth(req, res) {
   try {
-    const { credential, accessToken, googleUser: incomingUser, isDemo } =
-      req.body || {};
+    const { credential } = req.body || {};
 
-    if (!credential && !accessToken && !incomingUser && !isDemo) {
+    if (!credential || typeof credential !== "string" || !credential.trim()) {
       return res.status(400).json({
-        message: "Google authorization token is required.",
+        message: "Google identity token (credential) is strictly required.",
       });
     }
 
-    let googleUser = null;
+    const googleClientId = process.env.GOOGLE_CLIENT_ID;
+    if (!googleClientId) {
+      return res.status(500).json({
+        message: "Google Client ID is not configured on the server.",
+      });
+    }
 
-    if (credential) {
+    let payload = null;
+    const client = new OAuth2Client(googleClientId);
+
+    try {
+      const ticket = await client.verifyIdToken({
+        idToken: credential.trim(),
+        audience: googleClientId,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      // Fallback verification using Google tokeninfo endpoint with strict audience verification
       try {
-        const ticket = await client.verifyIdToken({
-          idToken: credential,
-          audience: process.env.GOOGLE_CLIENT_ID || undefined,
-        });
-        const payload = ticket.getPayload();
-        googleUser = {
-          sub: payload.sub,
-          email: payload.email?.toLowerCase(),
-          name: payload.name,
-          picture: payload.picture,
-          email_verified: payload.email_verified,
-        };
-      } catch {
         const resp = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${credential}`
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential.trim())}`
         );
         const data = await resp.json();
-        if (data.error || !data.email) {
+        if (data.error || !data.email || data.aud !== googleClientId) {
           return res.status(401).json({
             message: "Invalid or expired Google authentication credential.",
           });
         }
-        googleUser = {
-          sub: data.sub,
-          email: data.email?.toLowerCase(),
-          name: data.name,
-          picture: data.picture,
-          email_verified:
-            data.email_verified === "true" || data.email_verified === true,
-        };
-      }
-    } else if (accessToken) {
-      const resp = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.email) {
+        payload = data;
+      } catch {
         return res.status(401).json({
-          message: "Failed to fetch Google profile. Access token may be invalid.",
+          message: "Failed to verify Google identity credential with authentication provider.",
         });
       }
-      googleUser = {
-        sub: data.sub,
-        email: data.email?.toLowerCase(),
-        name: data.name,
-        picture: data.picture,
-        email_verified: data.email_verified,
-      };
-    } else if (incomingUser && typeof incomingUser.email === "string") {
-      const cleanEmail = incomingUser.email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes("@")) {
-        return res.status(400).json({ message: "Invalid Google email address." });
-      }
-      googleUser = {
-        sub: incomingUser.sub || `g-${Date.now()}`,
-        email: cleanEmail,
-        name: (incomingUser.name || "Botanical Member").trim(),
-        picture: incomingUser.picture || "",
-        email_verified: true,
-      };
-    } else if (isDemo) {
-      googleUser = {
-        sub: "google-demo-user-1001",
-        email: "demo.botanist@greenleafplants.com",
-        name: "Eleanor Vance (Google Verified)",
-        picture: "",
-        email_verified: true,
-      };
     }
 
-    if (!googleUser || !googleUser.email) {
+    if (!payload?.email) {
       return res.status(400).json({
         message: "Could not retrieve email from Google account.",
       });
     }
 
-    if (!googleUser.email_verified) {
+    const isEmailVerified = payload.email_verified === true || payload.email_verified === "true";
+    if (!isEmailVerified) {
       return res.status(400).json({
         message: "Your Google email address has not been verified by Google.",
       });
     }
+
+    const googleUser = {
+      sub: payload.sub,
+      email: payload.email.toLowerCase().trim(),
+      name: payload.name || "Botanical Member",
+      picture: payload.picture || "",
+    };
 
     let user = await User.findOne({ email: googleUser.email });
 
@@ -107,6 +76,12 @@ export async function googleAuth(req, res) {
       if (user.isBlocked) {
         return res.status(403).json({
           message: "This account has been blocked by sanctuary administration.",
+        });
+      }
+
+      if (user.googleId && user.googleId !== googleUser.sub) {
+        return res.status(403).json({
+          message: "This account is already linked to a different Google account.",
         });
       }
 
@@ -124,10 +99,10 @@ export async function googleAuth(req, res) {
       }
     } else {
       user = await User.create({
-        name: googleUser.name || "Botanical Member",
+        name: googleUser.name,
         email: googleUser.email,
         googleId: googleUser.sub,
-        profileImage: googleUser.picture || "",
+        profileImage: googleUser.picture,
         role: "customer",
       });
     }

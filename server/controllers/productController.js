@@ -486,15 +486,78 @@ export async function getPublicProducts(req, res) {
       sortOptions = { name: ["name-asc", "name_asc"].includes(sort) ? 1 : -1, ...sortOptions };
     }
 
+    const nowDate = new Date();
     const pipeline = [
       { $match: filter },
-      { $set: {
-        effectivePrice: { $cond: [
-          { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
-          "$discountPrice",
-          "$price",
-        ] },
-      } },
+      {
+        $lookup: {
+          from: "offers",
+          let: { prodId: "$_id", catId: "$category" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$isActive", true] },
+                    { $eq: ["$isDeleted", false] },
+                    { $lte: ["$startDate", nowDate] },
+                    { $gte: ["$endDate", nowDate] },
+                    {
+                      $or: [
+                        { $and: [{ $eq: ["$offerType", "product"] }, { $eq: ["$product", "$$prodId"] }] },
+                        { $and: [{ $eq: ["$offerType", "category"] }, { $eq: ["$category", "$$catId"] }] },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            { $sort: { discountPercentage: -1 } },
+            { $limit: 1 },
+          ],
+          as: "matchedOffer",
+        },
+      },
+      {
+        $set: {
+          baseEffectivePrice: {
+            $cond: [
+              { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
+              "$discountPrice",
+              "$price",
+            ],
+          },
+          offerDiscountPct: {
+            $ifNull: [{ $arrayElemAt: ["$matchedOffer.discountPercentage", 0] }, 0],
+          },
+        },
+      },
+      {
+        $set: {
+          offerPrice: {
+            $round: [
+              {
+                $multiply: [
+                  "$price",
+                  { $subtract: [1, { $divide: ["$offerDiscountPct", 100] }] },
+                ],
+              },
+              0,
+            ],
+          },
+        },
+      },
+      {
+        $set: {
+          effectivePrice: {
+            $cond: [
+              { $gt: ["$offerDiscountPct", 0] },
+              { $min: ["$baseEffectivePrice", "$offerPrice"] },
+              "$baseEffectivePrice",
+            ],
+          },
+        },
+      },
     ];
 
     const priceRange = {};

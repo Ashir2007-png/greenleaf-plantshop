@@ -1,3 +1,4 @@
+import Wallet from "../models/Wallet.js";
 import { getOrCreateWallet, creditWallet } from "../utils/walletService.js";
 import {
   razorpayAvailable,
@@ -95,16 +96,50 @@ export async function verifyTopupPayment(req, res) {
       return res.status(400).json({ message: "Payment verification failed: invalid signature" });
     }
 
+    // Replay attack protection: check if this paymentId was already credited anywhere
+    const existingWallet = await Wallet.findOne({
+      "transactions.gatewayPaymentId": paymentId,
+    });
+    if (existingWallet) {
+      if (existingWallet.user.toString() !== userId.toString()) {
+        return res.status(400).json({ message: "This payment has already been credited to another account" });
+      }
+      return res.json({
+        success: true,
+        message: `₹${numericAmount.toFixed(2)} previously added to your wallet!`,
+        balance: existingWallet.balance,
+        transactions: existingWallet.transactions,
+        alreadyProcessed: true,
+      });
+    }
+
+    // Verify actual captured amount directly against Razorpay payment entity if gateway is configured
+    let verifiedAmount = numericAmount;
+    if (razorpayAvailable()) {
+      const paymentEntity = await razorpay(`payments/${paymentId}`);
+      if (!paymentEntity || paymentEntity.status !== "captured") {
+        return res.status(400).json({ message: "Payment has not been captured by Razorpay" });
+      }
+      if (paymentEntity.order_id && paymentEntity.order_id !== orderId) {
+        return res.status(400).json({ message: "Payment does not match the specified order" });
+      }
+      verifiedAmount = Math.round(paymentEntity.amount) / 100;
+      if (verifiedAmount <= 0) {
+        return res.status(400).json({ message: "Invalid payment amount from gateway" });
+      }
+    }
+
     const updated = await creditWallet({
       userId,
-      amount: numericAmount,
+      amount: verifiedAmount,
       source: "wallet_topup",
-      description: `Added ₹${numericAmount.toFixed(2)} via Razorpay (${paymentId})`,
+      description: `Added ₹${verifiedAmount.toFixed(2)} via Razorpay (${paymentId})`,
+      gatewayPaymentId: paymentId,
     });
 
     return res.json({
       success: true,
-      message: `₹${numericAmount.toFixed(2)} successfully added to your wallet!`,
+      message: `₹${verifiedAmount.toFixed(2)} successfully added to your wallet!`,
       balance: updated.balance,
       transactions: updated.transactions,
     });
@@ -126,6 +161,12 @@ export async function topupWallet(req, res) {
       });
     }
 
+    if (req.user?.role !== "admin") {
+      return res.status(403).json({
+        message: "Direct wallet top-up without online payment is only permitted for sanctuary administrators.",
+      });
+    }
+
     const amount = Number(req.body.amount);
     if (!amount || amount <= 0 || amount > 50000) {
       return res.status(400).json({ message: "Enter a valid top-up amount between ₹1 and ₹50,000" });
@@ -135,7 +176,7 @@ export async function topupWallet(req, res) {
       userId,
       amount,
       source: "wallet_topup",
-      description: `Added ₹${amount.toFixed(2)} to GreenLeaf Wallet (${req.user?.role === "admin" ? "Admin Credit" : "Direct Test"})`,
+      description: `Added ₹${amount.toFixed(2)} to GreenLeaf Wallet (Admin Credit)`,
     });
 
     return res.json({

@@ -55,6 +55,12 @@ export async function processRazorpayRefund(orderId, actorId, actorRole = "syste
   if (!order || order.payment?.method !== "razorpay" || order.payment?.status !== "paid") {
     return order;
   }
+  if (order.total <= 0) {
+    order.payment.refundStatus = "processed";
+    order.payment.status = "refunded";
+    await order.save();
+    return order;
+  }
   if (order.payment.refundStatus === "processed" && order.payment.gatewayRefundId) {
     return order;
   }
@@ -71,14 +77,15 @@ export async function processRazorpayRefund(orderId, actorId, actorRole = "syste
   }
 
   try {
-    const refund = order.payment.gatewayRefundId
+    const shouldIssueNewRefund = !order.payment.gatewayRefundId || order.payment.refundStatus === "failed";
+    const refund = !shouldIssueNewRefund
       ? await razorpay(`refunds/${order.payment.gatewayRefundId}`)
       : await razorpay(`payments/${order.payment.gatewayPaymentId}/refund`, {
         body: {
           amount: Math.round(order.total * 100),
           notes: { orderNumber: order.number },
         },
-        idempotencyKey: `refund-${order._id}`,
+        idempotencyKey: `refund-${order._id}-${order.payment.gatewayRefundId ? Date.now() : "initial"}`,
       });
     if (refund.payment_id !== order.payment.gatewayPaymentId || refund.amount !== Math.round(order.total * 100)) {
       throw new OrderError(502, "Razorpay returned refund details for a different payment or amount");
@@ -105,13 +112,16 @@ export async function reconcileRazorpayRefund(refund, actorId, actorRole = "syst
   if (!order) return null;
   if (refund.amount !== Math.round(order.total * 100) ||
       !["Cancelled", "Returned"].includes(order.status) || !order.payment.refundStatus ||
-      (order.payment.gatewayRefundId && order.payment.gatewayRefundId !== refund.id)) return order;
+      (order.payment.gatewayRefundId && order.payment.gatewayRefundId !== refund.id && order.payment.refundStatus !== "failed")) return order;
 
-  const allowed = status === "processing" ? ["pending", "processing", "manual"] : ["pending", "processing", "failed", "manual"];
+  const allowed = ["pending", "processing", "failed", "manual"];
   const updated = await Order.findOneAndUpdate({
     _id: order._id,
-    "payment.refundStatus": { $in: allowed.filter((value) => value !== status) },
-    $or: [{ "payment.gatewayRefundId": { $exists: false } }, { "payment.gatewayRefundId": refund.id }],
+    "payment.refundStatus": { $in: allowed },
+    $or: [
+      { "payment.refundStatus": { $ne: status } },
+      { "payment.gatewayRefundId": { $ne: refund.id } },
+    ],
   }, {
     $set: {
       "payment.gatewayRefundId": refund.id,
@@ -338,11 +348,12 @@ export async function createOrderFromCart({
         unitAmount: entry.product.effectivePrice,
       }));
 
+      const isZeroPayable = breakdown.totalPaise === 0;
       const isCod = paymentMethod === "cod";
       const isWallet = paymentMethod === "wallet";
-      const isConfirmedImmediately = isCod || isWallet;
+      const isConfirmedImmediately = isCod || isWallet || isZeroPayable;
 
-      if (isWallet) {
+      if (isWallet && !isZeroPayable) {
         await debitWallet({
           userId: user._id,
           amount: breakdown.total,
@@ -372,7 +383,22 @@ export async function createOrderFromCart({
         stockModified = true;
       }
 
-      const history = isWallet
+      const history = isZeroPayable
+        ? [
+            {
+              event: "order_created",
+              details: "Order placed with ₹0 payable (covered by promotion)",
+              actor: user._id,
+              actorRole: "user",
+            },
+            {
+              event: "stock_deducted",
+              details: "Product inventory reduced upon zero-payable order confirmation",
+              actor: user._id,
+              actorRole: "system",
+            },
+          ]
+        : isWallet
         ? [
             {
               event: "order_created",
@@ -447,8 +473,8 @@ export async function createOrderFromCart({
             stockHeld: isConfirmedImmediately,
             payment: {
               method: paymentMethod,
-              status: isWallet ? "paid" : isCod ? "unpaid" : "pending",
-              ...(isWallet ? { paidAt: new Date() } : {}),
+              status: (isWallet || isZeroPayable) ? "paid" : isCod ? "unpaid" : "pending",
+              ...((isWallet || isZeroPayable) ? { paidAt: new Date() } : {}),
             },
             history,
           },
@@ -502,6 +528,43 @@ export async function createOrderFromCart({
 }
 
 export async function ensureGatewayOrderOnPendingOrder(order, wasIdempotent = false) {
+  if (order.total <= 0) {
+    if (order.status === "Pending") {
+      if (!order.stockHeld) {
+        for (const item of order.items) {
+          const stockUpdate = await Product.updateOne(
+            {
+              _id: item.product,
+              isDeleted: { $ne: true },
+              isPublished: true,
+              isBlocked: { $ne: true },
+              stock: { $gte: item.quantity },
+            },
+            { $inc: { stock: -item.quantity, __v: 1 } }
+          );
+          if (stockUpdate.modifiedCount !== 1) {
+            order.status = "Cancelled";
+            order.cancelledAt = new Date();
+            order.cancellationReason = `${item.name} went out of stock`;
+            await order.save();
+            throw new OrderError(409, `Insufficient stock for ${item.name}`);
+          }
+        }
+        order.stockHeld = true;
+        invalidateCatalogCache();
+      }
+      order.status = "Confirmed";
+      order.payment.status = "paid";
+      order.payment.paidAt = new Date();
+      await order.save();
+    }
+    return {
+      order: sanitizeOrderForResponse(order),
+      idempotent: wasIdempotent,
+      razorpay: null,
+    };
+  }
+
   if (order.payment.gatewayOrderId) {
     return {
       order: sanitizeOrderForResponse(order),
@@ -722,6 +785,15 @@ export async function confirmPaidOrder({
         actorRole: "system",
       });
       await conflictOrder.save();
+      if (conflictOrder.coupon?.code) {
+        await Coupon.updateOne(
+          { code: conflictOrder.coupon.code.toUpperCase(), "usedBy.orderId": conflictOrder._id },
+          {
+            $inc: { usedCount: -1, __v: 1 },
+            $pull: { usedBy: { orderId: conflictOrder._id } },
+          }
+        );
+      }
       await processRazorpayRefund(conflictOrder._id, actorId, "system");
     }
     throw new OrderError(
@@ -802,7 +874,27 @@ export async function cancelOrderWithStockRestore({
       order.cancelledAt = new Date();
       order.cancellationReason = cleanReason || (actorRole === "admin" ? "Cancelled by administrator" : "Cancelled by customer");
 
-      if (order.payment.method === "wallet" && order.payment.status === "paid") {
+      if (order.coupon?.code) {
+        await Coupon.updateOne(
+          { code: order.coupon.code.toUpperCase(), "usedBy.orderId": order._id },
+          {
+            $inc: { usedCount: -1, __v: 1 },
+            $pull: { usedBy: { orderId: order._id } },
+          },
+          { session }
+        );
+      }
+
+      if (order.total <= 0) {
+        order.payment.status = "refunded";
+        order.payment.refundStatus = "processed";
+        order.history.push({
+          event: "refund_processed",
+          details: "No payment refund required for ₹0 zero-payable order",
+          actor: actorId,
+          actorRole,
+        });
+      } else if (order.payment.method === "wallet" && order.payment.status === "paid") {
         await creditWallet({
           userId: order.user,
           amount: order.total,
@@ -955,7 +1047,16 @@ export async function decideReturnRequest({
       order.returnRequest.adminNote = cleanNote;
 
       if (order.payment.status === "paid" || order.payment.method === "cod") {
-        if (order.payment.method === "wallet" || order.payment.method === "cod") {
+        if (order.total <= 0) {
+          order.payment.status = "refunded";
+          order.payment.refundStatus = "processed";
+          order.history.push({
+            event: "refund_processed",
+            details: "No payment refund required for ₹0 zero-payable order",
+            actor: adminId,
+            actorRole: "admin",
+          });
+        } else if (order.payment.method === "wallet" || order.payment.method === "cod") {
           await creditWallet({
             userId: order.user,
             amount: order.total,

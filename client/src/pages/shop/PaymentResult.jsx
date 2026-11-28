@@ -223,7 +223,11 @@ export default function PaymentResult({ mode = "success" }) {
               <div className="gl-payres-meta-box">
                 <span className="gl-payres-meta-label">Payment Method</span>
                 <span className="gl-payres-meta-val">
-                  {order.payment?.method === "razorpay" ? "Razorpay Online" : "Cash on Delivery"}
+                  {order.payment?.method === "razorpay"
+                    ? "Razorpay Online"
+                    : order.payment?.method === "wallet"
+                    ? "GreenLeaf Wallet"
+                    : "Cash on Delivery"}
                 </span>
               </div>
               <div className="gl-payres-meta-box">

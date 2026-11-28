@@ -11,7 +11,7 @@ export default function AdminOffers() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [_totalPages, setTotalPages] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
   const [availableProducts, setAvailableProducts] = useState([]);
   const [availableCategories, setAvailableCategories] = useState([]);
@@ -400,6 +400,42 @@ export default function AdminOffers() {
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="gl-admin-pagination-footer">
+          <span className="gl-admin-pagination-info">
+            Page {Math.min(page, totalPages)} of {totalPages}
+          </span>
+          <div className="gl-admin-pagination-controls">
+            <button
+              type="button"
+              className="gl-admin-page-nav-btn"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+              <button
+                key={num}
+                type="button"
+                className={`gl-admin-page-num-btn ${page === num ? "active" : ""}`}
+                onClick={() => setPage(num)}
+              >
+                {num}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="gl-admin-page-nav-btn"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {showModal && (
         <div className="gl-admin-modal-overlay" onClick={() => setShowModal(false)}>

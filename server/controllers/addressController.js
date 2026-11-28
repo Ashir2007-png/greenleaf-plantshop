@@ -43,7 +43,7 @@ export async function addAddress(req, res) {
       }
     }
 
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(req.body.fullName.trim())) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(req.body.fullName.trim())) {
       return res.status(400).json({
         message: "Enter a valid full name (letters only, min 2 characters)",
       });
@@ -61,19 +61,19 @@ export async function addAddress(req, res) {
       });
     }
 
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(req.body.city.trim())) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(req.body.city.trim())) {
       return res.status(400).json({
         message: "Enter a valid city (letters only)",
       });
     }
 
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(req.body.state.trim())) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(req.body.state.trim())) {
       return res.status(400).json({
         message: "Enter a valid state (letters only)",
       });
     }
 
-    if (!/^[a-zA-Z\s.-]{2,100}$/.test(req.body.country.trim())) {
+    if (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(req.body.country.trim())) {
       return res.status(400).json({
         message: "Enter a valid country (letters only)",
       });

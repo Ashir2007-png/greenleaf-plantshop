@@ -433,7 +433,11 @@ export default function AdminOrders({ token }) {
                   </td>
                   <td>
                     <span className="gl-admin-cat-chip">
-                      {ord.payment?.method === "razorpay" ? "Razorpay" : "COD"} ·{" "}
+                      {ord.payment?.method === "razorpay"
+                        ? "Razorpay"
+                        : ord.payment?.method === "wallet"
+                        ? "Wallet"
+                        : "COD"} ·{" "}
                       {(ord.payment?.status || "unpaid").toUpperCase()}
                     </span>
                   </td>
@@ -573,8 +577,15 @@ export default function AdminOrders({ token }) {
               <div className="gl-admin-order-box">
                 <h4>Payment &amp; Totals</h4>
                 <div>
-                  Method: <strong>{selectedOrder.payment?.method === "razorpay" ? "Razorpay" : "COD"}</strong> ·{" "}
-                  <strong>{(selectedOrder.payment?.status || "").toUpperCase()}</strong>
+                  Method:{" "}
+                  <strong>
+                    {selectedOrder.payment?.method === "razorpay"
+                      ? "Razorpay"
+                      : selectedOrder.payment?.method === "wallet"
+                      ? "GreenLeaf Wallet"
+                      : "COD"}
+                  </strong>{" "}
+                  · <strong>{(selectedOrder.payment?.status || "").toUpperCase()}</strong>
                 </div>
                 {selectedOrder.payment?.gatewayPaymentId && (
                   <div>Payment ID: <code>{selectedOrder.payment.gatewayPaymentId}</code></div>
