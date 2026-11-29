@@ -103,14 +103,20 @@ export async function googleAuth(req, res) {
         });
       }
 
-      if (user.googleId && user.googleId !== googleUser.sub) {
-        return res.status(403).json({
-          message: "This account is already linked to a different Google account.",
+      if (googleUser.sub) {
+        const otherUser = await User.findOne({
+          googleId: googleUser.sub,
+          _id: { $ne: user._id },
         });
+        if (otherUser) {
+          return res.status(403).json({
+            message: "This Google account is already linked to another profile.",
+          });
+        }
       }
 
       let needsSave = false;
-      if (!user.googleId) {
+      if (user.googleId !== googleUser.sub) {
         user.googleId = googleUser.sub;
         needsSave = true;
       }
@@ -122,6 +128,15 @@ export async function googleAuth(req, res) {
         await user.save();
       }
     } else {
+      if (googleUser.sub) {
+        const otherUser = await User.findOne({ googleId: googleUser.sub });
+        if (otherUser) {
+          return res.status(403).json({
+            message: "This Google account is already linked to another profile.",
+          });
+        }
+      }
+
       user = await User.create({
         name: googleUser.name,
         email: googleUser.email,
