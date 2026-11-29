@@ -161,7 +161,7 @@ export default function Login() {
     const clientId =
       import.meta.env.VITE_GOOGLE_CLIENT_ID || window.VITE_GOOGLE_CLIENT_ID;
 
-    if (clientId && window.google?.accounts?.oauth2) {
+    if (clientId && (window.google?.accounts?.oauth2 || window.google?.accounts?.id)) {
       triggerGoogleSignIn({
         onStart: () => setLoading(true),
         onSuccess: (data) => {

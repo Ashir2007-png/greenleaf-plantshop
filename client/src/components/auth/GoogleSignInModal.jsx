@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "./GoogleSignInModal.css";
 import { AUTH_API } from "../../config/api.js";
+import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
 
 const presetGoogleAccounts = [
   {
@@ -36,36 +37,20 @@ export default function GoogleSignInModal({
     setLoadingAccount(account.email);
     setCustomError("");
 
-    try {
-      const response = await fetch(`${AUTH_API}/google`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          googleUser: {
-            name: account.name,
-            email: account.email,
-            sub: `google-${account.email.replace(/[^a-zA-Z0-9]/g, "")}`,
-            picture: "",
-          },
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
+    triggerGoogleSignIn({
+      loginHint: account.email,
+      onStart: () => {},
+      onSuccess: (data) => {
         setLoadingAccount(null);
-        setCustomError(data.message || "Google authentication failed.");
-        onError?.(data.message || "Google authentication failed.");
-        return;
-      }
-
-      onSuccess?.(data);
-      onClose();
-    } catch {
-      setLoadingAccount(null);
-      setCustomError("Unable to connect to the authentication server.");
-      onError?.("Unable to connect to the authentication server.");
-    }
+        onSuccess?.(data);
+        onClose();
+      },
+      onError: (err) => {
+        setLoadingAccount(null);
+        setCustomError(err || "Google sign-in failed.");
+        onError?.(err || "Google sign-in failed.");
+      },
+    });
   }
 
   function handleCustomSubmit(e) {

@@ -6,9 +6,12 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 export async function googleAuth(req, res) {
   try {
-    const { credential } = req.body || {};
+    const { credential, accessToken } = req.body || {};
 
-    if (!credential || typeof credential !== "string" || !credential.trim()) {
+    const cleanCredential = typeof credential === "string" ? credential.trim() : "";
+    const cleanAccessToken = typeof accessToken === "string" ? accessToken.trim() : "";
+
+    if (!cleanCredential && !cleanAccessToken) {
       return res.status(400).json({
         message: "Google identity token (credential) is strictly required.",
       });
@@ -22,22 +25,16 @@ export async function googleAuth(req, res) {
     }
 
     let payload = null;
-    const client = new OAuth2Client(googleClientId);
 
-    try {
-      const ticket = await client.verifyIdToken({
-        idToken: credential.trim(),
-        audience: googleClientId,
-      });
-      payload = ticket.getPayload();
-    } catch {
-      // Fallback verification using Google tokeninfo endpoint with strict audience verification
+    if (cleanAccessToken) {
       try {
-        const resp = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential.trim())}`
-        );
+        const resp = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: {
+            Authorization: `Bearer ${cleanAccessToken}`,
+          },
+        });
         const data = await resp.json();
-        if (data.error || !data.email || data.aud !== googleClientId) {
+        if (data.error || !data.email) {
           return res.status(401).json({
             message: "Invalid or expired Google authentication credential.",
           });
@@ -47,6 +44,33 @@ export async function googleAuth(req, res) {
         return res.status(401).json({
           message: "Failed to verify Google identity credential with authentication provider.",
         });
+      }
+    } else {
+      const client = new OAuth2Client(googleClientId);
+
+      try {
+        const ticket = await client.verifyIdToken({
+          idToken: cleanCredential,
+          audience: googleClientId,
+        });
+        payload = ticket.getPayload();
+      } catch {
+        try {
+          const resp = await fetch(
+            `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanCredential)}`
+          );
+          const data = await resp.json();
+          if (data.error || !data.email || data.aud !== googleClientId) {
+            return res.status(401).json({
+              message: "Invalid or expired Google authentication credential.",
+            });
+          }
+          payload = data;
+        } catch {
+          return res.status(401).json({
+            message: "Failed to verify Google identity credential with authentication provider.",
+          });
+        }
       }
     }
 

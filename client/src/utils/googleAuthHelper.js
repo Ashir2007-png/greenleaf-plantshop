@@ -1,12 +1,17 @@
 import { AUTH_API } from "../config/api.js";
 
-export function triggerGoogleSignIn({ onStart, onSuccess, onError }) {
+export function triggerGoogleSignIn({ loginHint, onStart, onSuccess, onError }) {
   const googleClientId =
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
     window.VITE_GOOGLE_CLIENT_ID ||
     "";
 
-  if (googleClientId && window.google?.accounts?.oauth2) {
+  if (!googleClientId) {
+    onError?.("Google Client ID is not configured on the application.");
+    return;
+  }
+
+  if (window.google?.accounts?.oauth2) {
     try {
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
         client_id: googleClientId,
@@ -43,28 +48,53 @@ export function triggerGoogleSignIn({ onStart, onSuccess, onError }) {
         },
       });
 
-      tokenClient.requestAccessToken({ prompt: "select_account" });
+      tokenClient.requestAccessToken({
+        prompt: "select_account",
+        ...(loginHint ? { hint: loginHint } : {}),
+      });
       return;
     } catch (err) {
-      console.warn("Google OAuth2 Client error:", err);
+      onError?.(err?.message || "Google OAuth client error.");
+      return;
     }
   }
 
-  onStart?.();
-  fetch(`${AUTH_API}/google`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ isDemo: true }),
-  })
-    .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-    .then(({ ok, data }) => {
-      if (ok) {
-        onSuccess?.(data);
-      } else {
-        onError?.(data.message || "Google authentication failed.");
-      }
-    })
-    .catch(() => {
-      onError?.("Could not connect to the sanctuary server.");
-    });
+  if (window.google?.accounts?.id) {
+    try {
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (response?.credential) {
+            onStart?.();
+            try {
+              const res = await fetch(`${AUTH_API}/google`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  credential: response.credential,
+                }),
+              });
+              const data = await res.json();
+              if (res.ok) {
+                onSuccess?.(data);
+              } else {
+                onError?.(data.message || "Google authentication failed.");
+              }
+            } catch {
+              onError?.("Unable to connect to the authentication server.");
+            }
+          }
+        },
+      });
+      window.google.accounts.id.prompt();
+      return;
+    } catch (err) {
+      onError?.(err?.message || "Google identity prompt failed.");
+      return;
+    }
+  }
+
+  onError?.(
+    "Google Sign-In is unavailable or blocked by your browser extensions. Please try again or use your password."
+  );
 }
