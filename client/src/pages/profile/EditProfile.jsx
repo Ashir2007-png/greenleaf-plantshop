@@ -340,7 +340,7 @@ export default function EditProfile() {
                             className="gl-quick-link-icon"
                             viewBox="0 0 24 24"
                             fill="none"
-                            stroke="#16533c"
+                            stroke="#214c34"
                             strokeWidth="2.2"
                           >
                             <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -348,7 +348,7 @@ export default function EditProfile() {
                             <rect x="14" y="14" width="7" height="7" rx="1" />
                             <rect x="3" y="14" width="7" height="7" rx="1" />
                           </svg>
-                          <span style={{ color: "#16533c", fontWeight: 700 }}>
+                          <span style={{ color: "#214c34", fontWeight: 700 }}>
                             Admin Console
                           </span>
                         </div>
@@ -356,7 +356,7 @@ export default function EditProfile() {
                           className="gl-quick-link-arrow"
                           viewBox="0 0 24 24"
                           fill="none"
-                          stroke="#16533c"
+                          stroke="#214c34"
                           strokeWidth="2.2"
                         >
                           <path d="m9 18 6-6-6-6" />

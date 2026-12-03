@@ -8,13 +8,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #f1f7f3;
+  background: #f5f8f1;
   border: 1px solid #d4e7db;
   padding: 5px 14px;
   border-radius: 9999px;
   margin: 0 auto 16px auto;
   font-size: 13px;
-  color: #123b2b;
+  color: #173c2a;
   max-width: fit-content;
 }
 
@@ -27,7 +27,7 @@
 
 .gl-otp-chip-email {
   font-weight: 700;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-otp-edit-btn {
@@ -87,7 +87,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: #10b981;
+  background-color: #66855f;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
   animation: glPulse 1.8s infinite;
 }
@@ -136,8 +136,8 @@
   height: 58px;
   border-radius: 10px;
   border: 1.5px solid #d4e3d9;
-  background-color: #fbfdfc;
-  color: #123b2b;
+  background-color: #fafcf9;
+  color: #173c2a;
   font-family: "Playfair Display", Georgia, serif;
   font-size: 24px;
   font-weight: 700;
@@ -149,7 +149,7 @@
 
 .gl-otp-digit-box:focus {
   outline: none;
-  border-color: #16533c;
+  border-color: #214c34;
   background-color: #ffffff;
   box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.14);
   transform: translateY(-2px);
@@ -176,7 +176,7 @@
   border: none;
   padding: 0;
   font-size: 13px;
-  color: #16533c;
+  color: #214c34;
   font-weight: 700;
   cursor: pointer;
   text-decoration: underline;
@@ -203,8 +203,8 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #e5f6ec 0%, #c4ebd4 100%);
-  color: #123b2b;
+  background: linear-gradient(135deg, #e3efdf 0%, #c8dcb9 100%);
+  color: #173c2a;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -215,7 +215,7 @@
 .gl-success-check-circle svg {
   width: 32px;
   height: 32px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-password-hints {
@@ -223,7 +223,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  background: #f8faf9;
+  background: #f5f8f1;
   border: 1px solid #e2ece6;
   border-radius: 8px;
   padding: 10px 12px;
@@ -234,13 +234,13 @@
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: #64748b;
+  color: #64776a;
   font-weight: 500;
   transition: color 0.15s ease;
 }
 
 .gl-password-hint-item.is-valid {
-  color: #15803d;
+  color: #214c34;
   font-weight: 600;
 }
 

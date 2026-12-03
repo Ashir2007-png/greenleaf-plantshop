@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  background-color: #f7faf8;
+  background-color: #f5f6f0;
   font-family: inherit;
   color: #1a4331;
 }
@@ -14,7 +14,7 @@
   width: 42px;
   height: 42px;
   border: 3.5px solid #d4e7db;
-  border-top-color: #123b2b;
+  border-top-color: #173c2a;
   border-radius: 50%;
   animation: glGuardSpin 0.7s linear infinite;
 }

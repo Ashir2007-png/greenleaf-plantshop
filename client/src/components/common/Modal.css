@@ -51,8 +51,8 @@
 }
 
 .gl-reusable-modal-icon-bubble.type-safe {
-  background: #dcfce7;
-  color: #16a34a;
+  background: #e3efdf;
+  color: #47764d;
 }
 
 .gl-reusable-modal-icon-bubble.type-info {
@@ -79,14 +79,14 @@
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #0f2e21;
+  color: #183f2b;
   letter-spacing: -0.01em;
 }
 
 .gl-reusable-modal-subtitle {
   margin: 4px 0 0 0;
   font-size: 13px;
-  color: #61786c;
+  color: #64776a;
   line-height: 1.45;
 }
 
@@ -108,7 +108,7 @@
 
 .gl-reusable-modal-close-btn:hover:not(:disabled) {
   background: #f1f5f3;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-reusable-modal-close-btn:disabled {
@@ -137,7 +137,7 @@
   justify-content: flex-end;
   gap: 12px;
   border-top: 1px solid #f0f4f2;
-  background: #fafcfb;
+  background: #fafcf9;
 }
 
 .gl-reusable-modal-btn-cancel {
@@ -188,11 +188,11 @@
 }
 
 .gl-reusable-modal-btn-confirm.type-safe {
-  background: #16a34a;
+  background: #47764d;
 }
 
 .gl-reusable-modal-btn-confirm.type-safe:hover:not(:disabled) {
-  background: #15803d;
+  background: #214c34;
 }
 
 .gl-reusable-modal-btn-confirm.type-info {

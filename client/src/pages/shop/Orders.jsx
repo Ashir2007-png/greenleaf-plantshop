@@ -425,9 +425,9 @@ export default function Orders({ orderId = null }) {
           {feedback && (
             <div
               style={{
-                background: "#ecfdf5",
-                border: "1px solid #a7f3d0",
-                color: "#065f46",
+                background: "#edf3e9",
+                border: "1px solid #c1d4b8",
+                color: "#47764d",
                 padding: "12px 14px",
                 borderRadius: "10px",
                 marginBottom: "16px",
@@ -543,7 +543,7 @@ export default function Orders({ orderId = null }) {
               <section className="gl-order-panel">
                 <h2 className="gl-order-panel-title">
                   <span>Order Tracking</span>
-                  <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#5d7568" }}>
+                  <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#64776a" }}>
                     {order.deliveredAt
                       ? `Delivered ${formatOrderDate(order.deliveredAt)}`
                       : order.cancelledAt
@@ -603,8 +603,8 @@ export default function Orders({ orderId = null }) {
                       marginTop: "14px",
                       padding: "12px 14px",
                       borderRadius: "10px",
-                      background: "#f8fafc",
-                      border: "1px solid #e2e8f0",
+                      background: "#f5f6f0",
+                      border: "1px solid #e2e9df",
                       fontSize: "13.5px",
                     }}
                   >
@@ -623,7 +623,7 @@ export default function Orders({ orderId = null }) {
                       </div>
                     )}
                     {order.returnRequest.adminNote && (
-                      <div style={{ marginTop: "4px", color: "#475569" }}>
+                      <div style={{ marginTop: "4px", color: "#64776a" }}>
                         Admin Note: {order.returnRequest.adminNote}
                       </div>
                     )}
@@ -742,7 +742,7 @@ export default function Orders({ orderId = null }) {
                         <strong>{formatINR(order.subtotal)}</strong>
                       </div>
                       {Number(order.discount || order.coupon?.discount || 0) > 0 && (
-                        <div className="gl-summary-row discount" style={{ color: "#15803d" }}>
+                        <div className="gl-summary-row discount" style={{ color: "#214c34" }}>
                           <span>Discount{order.coupon?.code ? ` (${order.coupon.code})` : ""}</span>
                           <strong>-{formatINR(order.discount || order.coupon?.discount)}</strong>
                         </div>
@@ -762,7 +762,7 @@ export default function Orders({ orderId = null }) {
                         <span className="gl-total-price">{formatINR(order.total)}</span>
                       </div>
                       {getOrderRefundedAmount(order) > 0 && (
-                        <div className="gl-summary-row" style={{ color: "#15803d" }}>
+                        <div className="gl-summary-row" style={{ color: "#214c34" }}>
                           <span>Total Refunded</span>
                           <strong>{formatINR(getOrderRefundedAmount(order))}</strong>
                         </div>
@@ -1031,9 +1031,9 @@ export default function Orders({ orderId = null }) {
         {feedback && (
           <div
             style={{
-              background: "#ecfdf5",
-              border: "1px solid #a7f3d0",
-              color: "#065f46",
+              background: "#edf3e9",
+              border: "1px solid #c1d4b8",
+              color: "#47764d",
               padding: "12px 14px",
               borderRadius: "10px",
               marginBottom: "16px",
@@ -1050,7 +1050,7 @@ export default function Orders({ orderId = null }) {
         ) : error && orders.length === 0 ? (
           <div className="gl-order-panel" style={{ textAlign: "center", padding: "40px 20px" }}>
             <h2 style={{ marginTop: 0 }}>Could Not Load Orders</h2>
-            <p style={{ color: "#5d7568" }}>{error}</p>
+            <p style={{ color: "#64776a" }}>{error}</p>
             <button
               type="button"
               onClick={() => loadOrdersList()}
@@ -1063,7 +1063,7 @@ export default function Orders({ orderId = null }) {
         ) : orders.length === 0 ? (
           <div className="gl-order-panel" style={{ textAlign: "center", padding: "40px 20px" }}>
             <h2 style={{ marginTop: 0 }}>No Orders Found</h2>
-            <p style={{ color: "#5d7568" }}>
+            <p style={{ color: "#64776a" }}>
               {activeSearch || statusFilter !== "all"
                 ? "Try adjusting your search query or status filter."
                 : "You haven't placed any orders yet."}
@@ -1118,7 +1118,7 @@ export default function Orders({ orderId = null }) {
                         </div>
                       ))}
                       {ord.items.length > 3 && (
-                        <div style={{ color: "#5d7568", fontSize: "12.5px" }}>
+                        <div style={{ color: "#64776a", fontSize: "12.5px" }}>
                           +{ord.items.length - 3} more item(s)
                         </div>
                       )}

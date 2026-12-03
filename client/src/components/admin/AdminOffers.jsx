@@ -290,7 +290,7 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
         </div>
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Active Now</div>
-          <div className="gl-admin-stat-value" style={{ color: "#2e7d32" }}>
+          <div className="gl-admin-stat-value" style={{ color: "#47764d" }}>
             {activeOffers}
           </div>
         </div>
@@ -364,7 +364,7 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
               </tr>
             ) : offers.length === 0 ? (
               <tr>
-                <td colSpan="7" style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>
+                <td colSpan="7" style={{ textAlign: "center", padding: "40px", color: "#718177" }}>
                   No botanical offers currently created. Click "Create Offer" to launch discounts.
                 </td>
               </tr>
@@ -390,7 +390,7 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
                     </td>
                     <td>{targetName}</td>
                     <td>
-                      <strong style={{ color: "#2e7d32" }}>{o.discountPercentage}% OFF</strong>
+                      <strong style={{ color: "#47764d" }}>{o.discountPercentage}% OFF</strong>
                     </td>
                     <td>
                       <span style={{ color: isExpired ? "#dc2626" : "inherit" }}>

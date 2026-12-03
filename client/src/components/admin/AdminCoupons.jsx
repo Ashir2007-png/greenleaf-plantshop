@@ -246,7 +246,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
         </div>
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Active Now</div>
-          <div className="gl-admin-stat-value" style={{ color: "#2e7d32" }}>
+          <div className="gl-admin-stat-value" style={{ color: "#47764d" }}>
             {activeCount}
           </div>
         </div>
@@ -315,7 +315,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
               </tr>
             ) : coupons.length === 0 ? (
               <tr>
-                <td colSpan="7" style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>
+                <td colSpan="7" style={{ textAlign: "center", padding: "40px", color: "#718177" }}>
                   No coupons found. Click "Create Coupon" to launch your first promotional discount.
                 </td>
               </tr>
@@ -327,7 +327,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                     <td>
                       <span className="gl-admin-code-badge">{c.code}</span>
                       {c.description && (
-                        <div style={{ fontSize: "0.78rem", color: "#6b7280", marginTop: "3px" }}>
+                        <div style={{ fontSize: "0.78rem", color: "#718177", marginTop: "3px" }}>
                           {c.description}
                         </div>
                       )}
@@ -339,7 +339,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                           : `₹${c.discountValue} FLAT`}
                       </strong>
                       {c.discountType === "percentage" && c.maxDiscountAmount > 0 && (
-                        <span style={{ fontSize: "0.75rem", color: "#6b7280", display: "block" }}>
+                        <span style={{ fontSize: "0.75rem", color: "#718177", display: "block" }}>
                           Up to ₹{c.maxDiscountAmount}
                         </span>
                       )}

@@ -1,7 +1,7 @@
 .gl-orders-page {
   min-height: 100vh;
-  background: #f7faf8;
-  color: #173827;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
 }
 
 .gl-orders-main {
@@ -16,30 +16,30 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #5d7568;
+  color: #64776a;
   margin-bottom: 18px;
   flex-wrap: wrap;
 }
 
 .gl-cart-bc-link {
-  color: #2d6a4f;
+  color: #47764d;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
 }
 
 .gl-cart-bc-link:hover {
-  color: #123c26;
+  color: #173b28;
   text-decoration: underline;
 }
 
 .gl-cart-bc-sep {
-  color: #94a3b8;
+  color: #8b9b8d;
   font-size: 12px;
 }
 
 .gl-cart-bc-current {
-  color: #173827;
+  color: #173c2a;
   font-weight: 700;
 }
 
@@ -70,14 +70,14 @@
   margin: 0;
   font-size: 26px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
   letter-spacing: -0.3px;
 }
 
 .gl-orders-sub {
   margin: 6px 0 0;
   font-size: 13.5px;
-  color: #5d7568;
+  color: #64776a;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -115,13 +115,13 @@
   border: 1px solid #cde0d5;
   border-radius: 10px;
   font-size: 14px;
-  color: #173827;
+  color: #173c2a;
   background: #f9fcfa;
 }
 
 .gl-orders-search-input:focus {
   outline: none;
-  border-color: #16533c;
+  border-color: #214c34;
   background: #ffffff;
 }
 
@@ -134,7 +134,7 @@
 .gl-orders-pill {
   padding: 6px 13px;
   border-radius: 999px;
-  border: 1px solid #d5e5dc;
+  border: 1px solid #dce7dc;
   background: #ffffff;
   color: #2e4d3b;
   font-size: 12.5px;
@@ -144,13 +144,13 @@
 }
 
 .gl-orders-pill:hover {
-  border-color: #16533c;
+  border-color: #214c34;
 }
 
 .gl-orders-pill.active {
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
-  border-color: #16533c;
+  border-color: #214c34;
 }
 
 .gl-orders-list {
@@ -180,12 +180,12 @@
 .gl-order-num {
   font-size: 16px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
 }
 
 .gl-order-date {
   font-size: 12.5px;
-  color: #5d7568;
+  color: #64776a;
   margin-left: 10px;
 }
 
@@ -206,10 +206,10 @@
 }
 
 .gl-status-pending { background: #fef3c7; color: #92400e; }
-.gl-status-confirmed { background: #dcfce7; color: #166534; }
+.gl-status-confirmed { background: #e3efdf; color: #214c34; }
 .gl-status-shipped { background: #e0f2fe; color: #075985; }
 .gl-status-out-for-delivery { background: #ede9fe; color: #5b21b6; }
-.gl-status-delivered { background: #d1fae5; color: #065f46; }
+.gl-status-delivered { background: #d1fae5; color: #47764d; }
 .gl-status-cancelled { background: #fee2e2; color: #991b1b; }
 .gl-status-returned { background: #f3e8ff; color: #6b21a8; }
 
@@ -218,13 +218,13 @@
   font-weight: 700;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #f1f5f9;
+  background: #edf3e9;
   color: #334155;
 }
 
 .gl-pay-chip.paid {
-  background: #dcfce7;
-  color: #166534;
+  background: #e3efdf;
+  color: #214c34;
 }
 
 .gl-pay-chip.failed {
@@ -264,7 +264,7 @@
 .gl-order-total-amt {
   font-size: 17px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
   margin-right: 6px;
 }
 
@@ -281,13 +281,13 @@
   text-decoration: none;
   border: 1px solid #c3dfd0;
   background: #ffffff;
-  color: #16533c;
+  color: #214c34;
   transition: all 0.15s ease;
 }
 
 .gl-order-btn:hover:not(:disabled) {
-  background: #f2f9f5;
-  border-color: #16533c;
+  background: #f5f8f1;
+  border-color: #214c34;
 }
 
 .gl-order-btn:disabled {
@@ -296,14 +296,14 @@
 }
 
 .gl-order-btn.primary {
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
-  border-color: #16533c;
+  border-color: #214c34;
 }
 
 .gl-order-btn.primary:hover:not(:disabled) {
-  background: #0f3d2b;
-  border-color: #0f3d2b;
+  background: #173b28;
+  border-color: #173b28;
 }
 
 .gl-order-btn.danger {
@@ -345,7 +345,7 @@
   border-bottom: 1px solid #eef5f0;
   font-size: 16.5px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -371,7 +371,7 @@
 
 .gl-tracker-line-fill {
   height: 100%;
-  background: #16533c;
+  background: #214c34;
   border-radius: 999px;
   transition: width 0.3s ease;
 }
@@ -394,9 +394,9 @@
   height: 32px;
   margin: 0 auto 8px;
   border-radius: 50%;
-  border: 2px solid #cbd5e1;
+  border: 2px solid #dce7dc;
   background: #ffffff;
-  color: #64748b;
+  color: #64776a;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -406,24 +406,24 @@
 }
 
 .gl-tracker-step.done .gl-tracker-dot {
-  background: #16533c;
-  border-color: #16533c;
+  background: #214c34;
+  border-color: #214c34;
   color: #ffffff;
 }
 
 .gl-tracker-step.current .gl-tracker-dot {
-  border-color: #16533c;
+  border-color: #214c34;
   box-shadow: 0 0 0 5px rgba(22, 83, 60, 0.14);
 }
 
 .gl-tracker-label {
   font-size: 12px;
   font-weight: 700;
-  color: #64748b;
+  color: #64776a;
 }
 
 .gl-tracker-step.done .gl-tracker-label {
-  color: #123c26;
+  color: #173b28;
 }
 
 .gl-checkout-items-list {
@@ -454,7 +454,7 @@
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid #dce9e1;
-  background: #f4f8f5;
+  background: #fafcf9;
 }
 
 .gl-checkout-item-thumb {
@@ -478,19 +478,19 @@
   display: inline-block;
   font-weight: 700;
   font-size: 15px;
-  color: #123c26;
+  color: #173b28;
   text-decoration: none;
   margin-bottom: 4px;
 }
 
 .gl-checkout-item-name:hover {
-  color: #16533c;
+  color: #214c34;
   text-decoration: underline;
 }
 
 .gl-checkout-item-meta {
   font-size: 13px;
-  color: #5d7568;
+  color: #64776a;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -502,8 +502,8 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: 6px;
-  background: #eef6f1;
-  color: #16533c;
+  background: #f5f8f1;
+  color: #214c34;
   font-size: 12px;
   font-weight: 700;
 }
@@ -511,7 +511,7 @@
 .gl-checkout-item-total {
   font-weight: 800;
   font-size: 15.5px;
-  color: #123c26;
+  color: #173b28;
   white-space: nowrap;
 }
 
@@ -526,16 +526,16 @@
   justify-content: space-between;
   align-items: center;
   font-size: 13.5px;
-  color: #4f695b;
+  color: #64776a;
 }
 
 .gl-summary-row strong {
-  color: #173827;
+  color: #173c2a;
   font-weight: 700;
 }
 
 .gl-summary-row strong.free-ship {
-  color: #15803d;
+  color: #214c34;
 }
 
 .gl-summary-total-row {
@@ -550,13 +550,13 @@
 .gl-total-label {
   font-size: 15px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
 }
 
 .gl-total-price {
   font-size: 21px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
 }
 
 .gl-order-meta-divider {
@@ -567,7 +567,7 @@
   flex-direction: column;
   gap: 8px;
   font-size: 13px;
-  color: #475569;
+  color: #64776a;
 }
 
 .gl-order-meta-line {
@@ -581,8 +581,8 @@
 .gl-order-code-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #edf3e9;
+  color: #173c2a;
   padding: 2px 7px;
   border-radius: 6px;
 }
@@ -596,7 +596,7 @@
 .gl-order-address-name {
   font-size: 15px;
   font-weight: 800;
-  color: #123c26;
+  color: #173b28;
   margin-bottom: 4px;
 }
 
@@ -607,11 +607,11 @@
   margin-top: 8px;
   padding: 5px 10px;
   border-radius: 8px;
-  background: #f2f9f5;
+  background: #f5f8f1;
   border: 1px solid #d5e6dc;
   font-size: 12.5px;
   font-weight: 700;
-  color: #16533c;
+  color: #214c34;
 }
 
 .gl-history-list {
@@ -646,19 +646,19 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #16533c;
+  background: #214c34;
   border: 2px solid #ffffff;
   box-shadow: 0 0 0 2px #c8dfd1;
 }
 
 .gl-history-event {
   font-weight: 700;
-  color: #123c26;
+  color: #173b28;
 }
 
 .gl-history-meta {
   font-size: 11.5px;
-  color: #64748b;
+  color: #64776a;
   margin-top: 2px;
 }
 
@@ -668,7 +668,7 @@
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #dce7dc;
   font-family: inherit;
   font-size: 13.5px;
   min-height: 82px;
@@ -761,7 +761,7 @@
 }
 .gl-return-item-status, .gl-return-request-items {
   margin-top: 5px;
-  color: #5d7568;
+  color: #64776a;
   font-size: 12px;
 }
 .gl-return-item-button {
@@ -770,7 +770,7 @@
   border: 1px solid #b9cdbd;
   border-radius: 7px;
   background: #fff;
-  color: #16533c;
+  color: #214c34;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -784,16 +784,16 @@
 }
 .gl-return-item-reason {
   margin-top: 9px;
-  color: #5d7568;
+  color: #64776a;
   font-size: 12px;
   line-height: 1.4;
 }
 .gl-return-item-button:hover:not(:disabled) {
-  background: #eef6f1;
+  background: #f5f8f1;
   border-color: #78a58a;
 }
 .gl-return-item-button:focus-visible {
-  outline: 2px solid #16533c;
+  outline: 2px solid #214c34;
   outline-offset: 2px;
 }
 .gl-return-item-button:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -812,8 +812,8 @@
 .gl-return-history-entry {
   margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e2e9df;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #f5f6f0;
   line-height: 1.6;
 }

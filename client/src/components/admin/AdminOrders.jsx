@@ -314,7 +314,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
         </div>
         <div className="gl-admin-order-stat">
           <span className="gl-admin-order-stat-label">Confirmed (Ready to Ship)</span>
-          <span className="gl-admin-order-stat-val" style={{ color: "#15803d" }}>
+          <span className="gl-admin-order-stat-val" style={{ color: "#214c34" }}>
             {stats.confirmedOrders}
           </span>
         </div>
@@ -389,9 +389,9 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
       {toast && (
         <div
           style={{
-            background: "#ecfdf5",
-            border: "1px solid #a7f3d0",
-            color: "#065f46",
+            background: "#edf3e9",
+            border: "1px solid #c1d4b8",
+            color: "#47764d",
             padding: "10px 14px",
             borderRadius: "10px",
             fontWeight: 600,
@@ -468,19 +468,19 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
               {orders.map((ord) => (
                 <tr key={ord._id}>
                   <td>
-                    <div style={{ fontWeight: 800, color: "#0f2e21" }}>{ord.number}</div>
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>
+                    <div style={{ fontWeight: 800, color: "#183f2b" }}>{ord.number}</div>
+                    <div style={{ fontSize: "12px", color: "#64776a" }}>
                       {ord.items?.length || 0} item(s)
                     </div>
                   </td>
-                  <td style={{ fontSize: "13px", color: "#475569" }}>
+                  <td style={{ fontSize: "13px", color: "#64776a" }}>
                     {formatOrderDate(ord.createdAt, true)}
                   </td>
                   <td>
                     <div style={{ fontWeight: 700, fontSize: "13.5px" }}>
                       {ord.customer?.name || ord.address?.fullName || "Customer"}
                     </div>
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>
+                    <div style={{ fontSize: "12px", color: "#64776a" }}>
                       {ord.customer?.email || ord.address?.phone}
                     </div>
                   </td>
@@ -574,10 +574,10 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
           >
             <div className="gl-admin-order-modal-head">
               <div>
-                <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#0f2e21" }}>
+                <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#183f2b" }}>
                   Order {selectedOrder.number}
                 </h3>
-                <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                <div style={{ fontSize: "12.5px", color: "#64776a" }}>
                   Placed {formatOrderDate(selectedOrder.createdAt, true)}
                 </div>
               </div>
@@ -677,7 +677,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
                 <div style={{ marginTop: "8px", borderTop: "1px solid #dce9e1", paddingTop: "6px" }}>
                   <div>Subtotal: {formatINR(selectedOrder.subtotal)}</div>
                   {Number(selectedOrder.discount || selectedOrder.coupon?.discount || 0) > 0 && (
-                    <div style={{ color: "#15803d", fontWeight: 600 }}>
+                    <div style={{ color: "#214c34", fontWeight: 600 }}>
                       Discount{selectedOrder.coupon?.code ? ` (${selectedOrder.coupon.code})` : ""}: -{formatINR(selectedOrder.discount || selectedOrder.coupon?.discount)}
                     </div>
                   )}
@@ -688,7 +688,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
                     Total: {formatINR(selectedOrder.total)}
                   </div>
                   {getOrderRefundedAmount(selectedOrder) > 0 && (
-                    <div style={{ color: "#15803d", fontWeight: 700, marginTop: "4px" }}>
+                    <div style={{ color: "#214c34", fontWeight: 700, marginTop: "4px" }}>
                       Total Refunded: {formatINR(getOrderRefundedAmount(selectedOrder))}
                     </div>
                   )}
@@ -749,7 +749,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
                 className="gl-admin-order-box"
                 style={{
                   marginBottom: "16px",
-                  background: selectedOrder.returnRequest.status === "requested" ? "#fffbeb" : "#f8fafc",
+                  background: selectedOrder.returnRequest.status === "requested" ? "#fffbeb" : "#f5f6f0",
                 }}
               >
                 <h4>Return Request ({selectedOrder.returnRequest.status.toUpperCase()})</h4>
@@ -809,7 +809,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
                 .map((h, i) => (
                   <div key={i} style={{ padding: "5px 0", borderBottom: "1px solid #ebf2ee" }}>
                     <strong>{h.details || h.event}</strong>{" "}
-                    <span style={{ color: "#64748b", fontSize: "12px" }}>
+                    <span style={{ color: "#64776a", fontSize: "12px" }}>
                       ({formatOrderDate(h.date, true)} · {h.actorRole || "system"})
                     </span>
                   </div>

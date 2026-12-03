@@ -1,14 +1,14 @@
 .gl-addresses-page {
   min-height: 100vh;
-  background-color: #f7faf8;
-  color: #123b2b;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
   display: flex;
   flex-direction: column;
 }
 
 .gl-addresses-hero {
-  background: linear-gradient(180deg, #edf6f0 0%, #f7faf8 100%);
-  border-bottom: 1px solid #e2ece5;
+  background: linear-gradient(180deg, #edf3e9 0%, #f5f6f0 100%);
+  border-bottom: 1px solid #e2e9df;
   padding: 44px 24px 36px;
 }
 
@@ -33,7 +33,7 @@
 }
 
 .gl-addresses-breadcrumb a:hover {
-  color: #16533c;
+  color: #214c34;
 }
 
 .gl-addresses-breadcrumb-sep {
@@ -56,8 +56,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background-color: #dcf2e4;
-  color: #16533c;
+  background-color: #e3efdf;
+  color: #214c34;
   padding: 5px 12px;
   border-radius: 999px;
   font-size: 12px;
@@ -71,7 +71,7 @@
 .gl-addresses-badge svg {
   width: 14px;
   height: 14px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-addresses-title {
@@ -100,7 +100,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  background: linear-gradient(135deg, #184c37 0%, #0d3021 100%);
+  background: linear-gradient(135deg, #214c34 0%, #173c2a 100%);
   color: #ffffff;
   border: 1px solid #144431;
   border-radius: 12px;
@@ -116,7 +116,7 @@
 }
 
 .gl-btn-primary-add:hover:not(:disabled) {
-  background: linear-gradient(135deg, #133f2d 0%, #082117 100%);
+  background: linear-gradient(135deg, #173b28 0%, #0f3724 100%);
   transform: translateY(-1.5px);
   box-shadow: 0 8px 22px rgba(18, 59, 43, 0.28);
 }
@@ -150,7 +150,7 @@
 }
 
 .gl-btn-secondary-back:hover {
-  background-color: #f1f6f3;
+  background-color: #f5f8f1;
   color: #103828;
   border-color: #afc5b6;
 }
@@ -173,7 +173,7 @@
 
 .gl-trust-card {
   background-color: #ffffff;
-  border: 1px solid #e1ebe4;
+  border: 1px solid #e2e9df;
   border-radius: 14px;
   padding: 16px 18px;
   display: flex;
@@ -187,7 +187,7 @@
   height: 42px;
   border-radius: 10px;
   background-color: #edf7f1;
-  color: #16533c;
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -197,7 +197,7 @@
 .gl-trust-icon-box svg {
   width: 20px;
   height: 20px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-trust-content {
@@ -208,7 +208,7 @@
 .gl-trust-title {
   font-size: 13.5px;
   font-weight: 700;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-trust-sub {
@@ -252,7 +252,7 @@
 
 .gl-address-item-card.is-default {
   border-color: #185a3d;
-  background: linear-gradient(180deg, #f7fbf8 0%, #ffffff 100%);
+  background: linear-gradient(180deg, #f5f8f1 0%, #ffffff 100%);
   box-shadow: 0 8px 28px rgba(22, 83, 60, 0.1);
 }
 
@@ -274,8 +274,8 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #e4f5ea 0%, #cdeed8 100%);
-  color: #16533c;
+  background: linear-gradient(135deg, #e3efdf 0%, #d6e6ce 100%);
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -299,7 +299,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background-color: #16533c;
+  background-color: #214c34;
   color: #ffffff;
   padding: 5px 11px;
   border-radius: 999px;
@@ -332,7 +332,7 @@
 .gl-address-phone-line svg {
   width: 15px;
   height: 15px;
-  stroke: #16533c;
+  stroke: #214c34;
   flex-shrink: 0;
 }
 
@@ -348,7 +348,7 @@
 
 .gl-address-street-main {
   font-weight: 600;
-  color: #123b2b;
+  color: #173c2a;
   margin-bottom: 2px;
 }
 
@@ -394,7 +394,7 @@
 }
 
 .gl-btn-card-action:hover:not(:disabled) {
-  background-color: #f1f7f3;
+  background-color: #f5f8f1;
   color: #103828;
   border-color: #adc5b5;
 }
@@ -421,8 +421,8 @@
   align-items: center;
   gap: 5px;
   background: transparent;
-  color: #16533c;
-  border: 1px dashed #16533c;
+  color: #214c34;
+  border: 1px dashed #214c34;
   border-radius: 8px;
   padding: 7px 12px;
   font-size: 12px;
@@ -433,7 +433,7 @@
 }
 
 .gl-btn-make-default:hover:not(:disabled) {
-  background-color: #16533c;
+  background-color: #214c34;
   color: #ffffff;
   border-style: solid;
 }
@@ -448,7 +448,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #16533c;
+  color: #214c34;
   font-size: 12px;
   font-weight: 700;
 }
@@ -456,11 +456,11 @@
 .gl-address-default-indicator svg {
   width: 14px;
   height: 14px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-add-address-card-tile {
-  background: linear-gradient(180deg, #fbfdfc 0%, #f4f8f5 100%);
+  background: linear-gradient(180deg, #fafcf9 0%, #fafcf9 100%);
   border: 2px dashed #cde0d4;
   border-radius: 18px;
   padding: 36px 24px;
@@ -476,8 +476,8 @@
 }
 
 .gl-add-address-card-tile:hover {
-  background: linear-gradient(180deg, #f4faf6 0%, #ebf5ee 100%);
-  border-color: #16533c;
+  background: linear-gradient(180deg, #f5f8f1 0%, #f5f6f0 100%);
+  border-color: #214c34;
   box-shadow: 0 8px 24px rgba(18, 59, 43, 0.08);
   transform: translateY(-2px);
 }
@@ -486,8 +486,8 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #e1f5e8 0%, #c9ecd4 100%);
-  color: #16533c;
+  background: linear-gradient(135deg, #e3efdf 0%, #d6e6ce 100%);
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -503,7 +503,7 @@
 .gl-add-tile-icon-box svg {
   width: 24px;
   height: 24px;
-  stroke: #16533c;
+  stroke: #214c34;
   stroke-width: 2.5;
 }
 
@@ -511,7 +511,7 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 19px;
   font-weight: 600;
-  color: #123b2b;
+  color: #173c2a;
   margin: 0 0 6px 0;
 }
 
@@ -546,8 +546,8 @@
   width: 50px;
   height: 50px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #e2f6e9 0%, #cbeece 100%);
-  color: #16533c;
+  background: linear-gradient(135deg, #e3efdf 0%, #d6e6ce 100%);
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -558,7 +558,7 @@
 .gl-form-header-icon svg {
   width: 24px;
   height: 24px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-form-header-title {
@@ -623,11 +623,11 @@
   width: 100%;
   height: 48px;
   padding: 0 14px 0 42px;
-  background-color: #fbfcfa;
+  background-color: #fafcf9;
   border: 1px solid #cbdad0;
   border-radius: 11px;
   font-size: 14px;
-  color: #123b2b;
+  color: #173c2a;
   font-family: inherit;
   transition: all 0.2s ease;
   box-sizing: border-box;
@@ -636,7 +636,7 @@
 .gl-address-input:focus {
   outline: none;
   background-color: #ffffff;
-  border-color: #16533c;
+  border-color: #214c34;
   box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.12);
 }
 
@@ -665,7 +665,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: linear-gradient(135deg, #184c37 0%, #0d3021 100%);
+  background: linear-gradient(135deg, #214c34 0%, #173c2a 100%);
   color: #ffffff;
   border: 1px solid #144431;
   border-radius: 12px;
@@ -679,7 +679,7 @@
 }
 
 .gl-form-save-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #133f2d 0%, #082117 100%);
+  background: linear-gradient(135deg, #173b28 0%, #0f3724 100%);
   transform: translateY(-1.5px);
   box-shadow: 0 8px 22px rgba(18, 59, 43, 0.26);
 }
@@ -706,8 +706,8 @@
 }
 
 .gl-form-cancel-btn:hover:not(:disabled) {
-  background-color: #f1f6f3;
-  color: #123b2b;
+  background-color: #f5f8f1;
+  color: #173c2a;
   border-color: #b0c6b7;
 }
 
@@ -715,7 +715,7 @@
   max-width: 620px;
   margin: 32px auto;
   background-color: #ffffff;
-  border: 1px solid #dce8e0;
+  border: 1px solid #dce7dc;
   border-radius: 24px;
   padding: 48px 36px;
   text-align: center;
@@ -727,7 +727,7 @@
   height: 68px;
   border-radius: 50%;
   background: linear-gradient(135deg, #dcf4e5 0%, #c4ebd0 100%);
-  color: #16533c;
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -738,7 +738,7 @@
 .gl-logged-out-icon-box svg {
   width: 32px;
   height: 32px;
-  stroke: #16533c;
+  stroke: #214c34;
 }
 
 .gl-logged-out-title {
@@ -833,7 +833,7 @@
   width: 12px;
   height: 12px;
   border: 2px solid rgba(22, 83, 60, 0.2);
-  border-top-color: #16533c;
+  border-top-color: #214c34;
   border-radius: 50%;
   animation: gl-spin 0.6s linear infinite;
   display: inline-block;

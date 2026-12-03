@@ -237,7 +237,7 @@ export default function PaymentResult({ mode = "success" }) {
             </div>
 
             {order.payment?.gatewayPaymentId && (
-              <p style={{ fontSize: "13px", color: "#4f695b", marginTop: 0 }}>
+              <p style={{ fontSize: "13px", color: "#64776a", marginTop: 0 }}>
                 Razorpay Transaction ID: <strong>{order.payment.gatewayPaymentId}</strong>
               </p>
             )}
@@ -256,7 +256,7 @@ export default function PaymentResult({ mode = "success" }) {
               ))}
               <div
                 className="gl-payres-item-row"
-                style={{ color: "#5d7568", borderTop: "1px solid #e2e8f0", marginTop: "6px", paddingTop: "8px" }}
+                style={{ color: "#64776a", borderTop: "1px solid #e2e9df", marginTop: "6px", paddingTop: "8px" }}
               >
                 <span>Subtotal</span>
                 <span>
@@ -270,16 +270,16 @@ export default function PaymentResult({ mode = "success" }) {
                 </span>
               </div>
               {Number(order.discount || order.coupon?.discount || 0) > 0 && (
-                <div className="gl-payres-item-row" style={{ color: "#15803d", fontWeight: 600 }}>
+                <div className="gl-payres-item-row" style={{ color: "#214c34", fontWeight: 600 }}>
                   <span>Discount{order.coupon?.code ? ` (${order.coupon.code})` : ""}</span>
                   <span>-{formatINR(order.discount || order.coupon?.discount)}</span>
                 </div>
               )}
-              <div className="gl-payres-item-row" style={{ color: "#5d7568" }}>
+              <div className="gl-payres-item-row" style={{ color: "#64776a" }}>
                 <span>Shipping</span>
                 <span>{Number(order.shipping || 0) === 0 ? "FREE" : formatINR(order.shipping)}</span>
               </div>
-              <div className="gl-payres-item-row" style={{ color: "#5d7568" }}>
+              <div className="gl-payres-item-row" style={{ color: "#64776a" }}>
                 <span>GST (5%)</span>
                 <span>{formatINR(order.tax || 0)}</span>
               </div>

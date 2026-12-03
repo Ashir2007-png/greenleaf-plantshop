@@ -16,21 +16,21 @@
   margin: 0;
   font-size: 24px;
   font-weight: 800;
-  color: #0f2e21;
+  color: #183f2b;
   letter-spacing: -0.02em;
 }
 
 .gl-admin-page-sub {
   margin: 4px 0 0 0;
   font-size: 14px;
-  color: #61786c;
+  color: #64776a;
 }
 
 .gl-admin-primary-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background-color: #16533c;
+  background-color: #214c34;
   color: #ffffff;
   border: none;
   padding: 10px 18px;
@@ -44,7 +44,7 @@
 }
 
 .gl-admin-primary-btn:hover:not(:disabled) {
-  background-color: #0f3d2b;
+  background-color: #173b28;
   transform: translateY(-1px);
 }
 
@@ -53,8 +53,8 @@
   align-items: center;
   gap: 6px;
   background-color: #ffffff;
-  color: #16533c;
-  border: 1px solid #c8d8ce;
+  color: #214c34;
+  border: 1px solid #dce7dc;
   padding: 8px 16px;
   border-radius: 8px;
   font-size: 13.5px;
@@ -66,7 +66,7 @@
 
 .gl-admin-secondary-btn:hover:not(:disabled) {
   background-color: #f1f7f4;
-  border-color: #a3c2b0;
+  border-color: #829c6d;
 }
 
 .gl-admin-filter-bar {
@@ -77,7 +77,7 @@
   background: #ffffff;
   padding: 14px 18px;
   border-radius: 14px;
-  border: 1px solid #e2ebe5;
+  border: 1px solid #e2e9df;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 }
 
@@ -101,12 +101,12 @@
 .gl-admin-search-input {
   width: 100%;
   padding: 9px 36px 9px 38px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   border-radius: 8px;
   font-size: 13.5px;
   font-family: inherit;
-  background: #fafcfb;
-  color: #123b2b;
+  background: #fafcf9;
+  color: #173c2a;
   transition: all 0.15s ease;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .gl-admin-search-btn {
-  background-color: #16533c;
+  background-color: #214c34;
   color: #ffffff;
   border: none;
   padding: 9px 14px;
@@ -142,11 +142,11 @@
 
 .gl-admin-select-filter {
   padding: 9px 12px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   border-radius: 8px;
   font-size: 13.5px;
   color: #1a4331;
-  background: #fafcfb;
+  background: #fafcf9;
   font-family: inherit;
   cursor: pointer;
 }
@@ -193,15 +193,15 @@
 }
 
 .gl-admin-pill-btn.active {
-  background: #16533c;
-  border-color: #16533c;
+  background: #214c34;
+  border-color: #214c34;
   color: #ffffff;
 }
 
 .gl-admin-table-card {
   background: #ffffff;
   border-radius: 14px;
-  border: 1px solid #e2ebe5;
+  border: 1px solid #e2e9df;
   overflow: hidden;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
 }
@@ -214,7 +214,7 @@
 }
 
 .gl-admin-table th {
-  background: #f8faf9;
+  background: #f5f8f1;
   padding: 14px 18px;
   font-weight: 700;
   color: #496354;
@@ -232,7 +232,7 @@
 }
 
 .gl-admin-table tr:hover td {
-  background-color: #fbfdfc;
+  background-color: #fafcf9;
 }
 
 .gl-admin-table tr.row-soft-deleted td {
@@ -251,12 +251,12 @@
   width: 44px;
   height: 44px;
   border-radius: 8px;
-  background: #e8f2ec;
+  background: #e3efdf;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  color: #16533c;
+  color: #214c34;
   overflow: hidden;
   flex-shrink: 0;
   border: 1px solid #d8e5dd;
@@ -276,12 +276,12 @@
 
 .gl-admin-item-title {
   font-weight: 700;
-  color: #0f2e21;
+  color: #183f2b;
 }
 
 .gl-admin-item-sub {
   font-size: 12px;
-  color: #728c7e;
+  color: #718177;
 }
 
 .gl-admin-table-desc {
@@ -296,7 +296,7 @@
 
 .gl-admin-cat-chip {
   background: #e8f4ed;
-  color: #16533c;
+  color: #214c34;
   padding: 4px 10px;
   border-radius: 6px;
   font-weight: 600;
@@ -320,7 +320,7 @@
 
 .gl-admin-price-discount {
   font-weight: 800;
-  color: #16533c;
+  color: #214c34;
   font-size: 14.5px;
 }
 
@@ -332,7 +332,7 @@
 
 .gl-admin-price-normal {
   font-weight: 700;
-  color: #123b2b;
+  color: #173c2a;
   font-size: 14px;
 }
 
@@ -345,7 +345,7 @@
 
 .gl-admin-stock-badge.stock-good {
   background: #e6f7ec;
-  color: #166534;
+  color: #214c34;
 }
 
 .gl-admin-stock-badge.stock-low {
@@ -366,13 +366,13 @@
 }
 
 .gl-admin-status-badge.badge-active {
-  background: #dcfce7;
-  color: #15803d;
+  background: #e3efdf;
+  color: #214c34;
 }
 
 .gl-admin-status-badge.badge-draft {
-  background: #f1f5f9;
-  color: #64748b;
+  background: #edf3e9;
+  color: #64776a;
 }
 
 .gl-admin-status-badge.badge-deleted {
@@ -407,7 +407,7 @@
 
 .gl-admin-action-btn.btn-edit {
   background: #f1f7f4;
-  color: #16533c;
+  color: #214c34;
   border-color: #d8e5dd;
 }
 
@@ -427,24 +427,24 @@
 
 .gl-admin-action-btn.btn-restore {
   background: #f0fdf4;
-  color: #16a34a;
+  color: #47764d;
   border-color: #bbf7d0;
 }
 
 .gl-admin-action-btn.btn-restore:hover {
-  background: #dcfce7;
+  background: #e3efdf;
 }
 
 .gl-admin-action-btn.btn-publish {
   background: #f0fdf4;
-  color: #15803d;
+  color: #214c34;
   border-color: #bbf7d0;
 }
 
 .gl-admin-action-btn.btn-unpublish {
-  background: #f8fafc;
-  color: #64748b;
-  border-color: #cbd5e1;
+  background: #f5f6f0;
+  color: #64776a;
+  border-color: #dce7dc;
 }
 
 .gl-admin-pagination-footer {
@@ -453,12 +453,12 @@
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid #edf2ee;
-  background: #fafcfb;
+  background: #fafcf9;
 }
 
 .gl-admin-pagination-info {
   font-size: 13px;
-  color: #64748b;
+  color: #64776a;
 }
 
 .gl-admin-pagination-controls {
@@ -469,12 +469,12 @@
 
 .gl-admin-page-nav-btn {
   padding: 6px 12px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   background: #ffffff;
   border-radius: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #2e4d3d;
+  color: #294b35;
   cursor: pointer;
   font-family: inherit;
 }
@@ -488,11 +488,11 @@
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   background: #ffffff;
   font-size: 13px;
   font-weight: 600;
-  color: #2e4d3d;
+  color: #294b35;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -500,8 +500,8 @@
 }
 
 .gl-admin-page-num-btn.active {
-  background: #16533c;
-  border-color: #16533c;
+  background: #214c34;
+  border-color: #214c34;
   color: #ffffff;
 }
 
@@ -526,13 +526,13 @@
 .gl-admin-empty-card h3 {
   margin: 0;
   font-size: 18px;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-admin-empty-card p {
   margin: 0;
   font-size: 13.5px;
-  color: #61786c;
+  color: #64776a;
   max-width: 400px;
 }
 
@@ -565,11 +565,11 @@
 .gl-form-select {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   border-radius: 8px;
   font-size: 13.5px;
   font-family: inherit;
-  color: #123b2b;
+  color: #173c2a;
   background: #ffffff;
   box-sizing: border-box;
 }
@@ -578,7 +578,7 @@
 .gl-form-textarea:focus,
 .gl-form-select:focus {
   outline: none;
-  border-color: #16533c;
+  border-color: #214c34;
   box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.12);
 }
 
@@ -611,7 +611,7 @@
   border-radius: 10px;
   padding: 16px;
   text-align: center;
-  background: #fafcfb;
+  background: #fafcf9;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -622,7 +622,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
   border: none;
   padding: 8px 16px;
@@ -651,7 +651,7 @@
   height: 74px;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
 }
 
 .gl-admin-thumb-item img {
@@ -681,7 +681,7 @@
   position: absolute;
   bottom: 3px;
   left: 3px;
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
   font-size: 9.5px;
   padding: 1px 5px;
@@ -699,7 +699,7 @@
 .gl-admin-crop-canvas-wrap {
   width: 360px;
   height: 360px;
-  border: 1px solid #d4e0d8;
+  border: 1px solid #dce7dc;
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
@@ -728,7 +728,7 @@
 }
 
 .gl-admin-crop-control-row input[type="range"] {
-  accent-color: #16533c;
+  accent-color: #214c34;
 }
 
 .gl-admin-highlight-input-row {
@@ -745,7 +745,7 @@
 
 .gl-admin-highlight-pill {
   background: #e8f4ed;
-  color: #16533c;
+  color: #214c34;
   border: 1px solid #cce5d6;
   padding: 4px 10px;
   border-radius: 9999px;
@@ -759,7 +759,7 @@
 .gl-admin-highlight-pill button {
   background: none;
   border: none;
-  color: #16533c;
+  color: #214c34;
   cursor: pointer;
   font-size: 11px;
   padding: 0;

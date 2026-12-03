@@ -1,15 +1,15 @@
 .gl-home-page {
   min-height: 100vh;
   width: 100%;
-  background-color: #ffffff;
-  color: #123b2b;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
 }
 
 .gl-top-bar {
-  background-color: #082216;
-  color: #c1ecd4;
+  background-color: #0f3724;
+  color: #c8dcb9;
   text-align: center;
   padding: 9px 20px;
   font-size: 12px;
@@ -24,12 +24,12 @@
 .gl-top-bar svg {
   width: 14px;
   height: 14px;
-  color: #6ee7b7;
+  color: #a9c79c;
 }
 
 .gl-header {
   background-color: #ffffff;
-  border-bottom: 1px solid #e9f0ec;
+  border-bottom: 1px solid #e2e9df;
   position: sticky;
   top: 0;
   z-index: 100;
@@ -74,7 +74,7 @@
   left: 14px;
   width: 16px;
   height: 16px;
-  color: #728c7e;
+  color: #718177;
   pointer-events: none;
 }
 
@@ -82,19 +82,19 @@
   width: 100%;
   height: 38px;
   padding: 0 16px 0 38px;
-  background-color: #f3f7f4;
-  border: 1px solid #d5e4db;
+  background-color: #fafcf9;
+  border: 1px solid #dce7dc;
   border-radius: 9999px;
   font-size: 13px;
   font-family: inherit;
-  color: #123b2b;
+  color: #173c2a;
   outline: none;
   transition: all 0.2s ease;
 }
 
 .gl-search-input:focus {
   background-color: #ffffff;
-  border-color: #16533c;
+  border-color: #214c34;
   box-shadow: 0 0 0 3px rgba(22, 83, 60, 0.1);
 }
 
@@ -105,7 +105,7 @@
 }
 
 .gl-nav-link {
-  color: #40574c;
+  color: #64776a;
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
@@ -114,20 +114,20 @@
 
 .gl-nav-link:hover,
 .gl-nav-link.active {
-  color: #0a2418;
+  color: #173c2a;
 }
 
 .gl-cart-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: #f0f7f3;
-  border: 1px solid #d5e5dc;
+  background: #f5f8f1;
+  border: 1px solid #dce7dc;
   padding: 6px 14px;
   border-radius: 9999px;
   font-size: 13px;
   font-weight: 600;
-  color: #16533c;
+  color: #214c34;
   text-decoration: none;
   transition: all 0.15s ease;
   cursor: pointer;
@@ -135,7 +135,7 @@
 
 .gl-cart-btn:hover {
   background: #e4f0e8;
-  border-color: #bcd9c9;
+  border-color: #aac5a7;
 }
 
 .gl-cart-btn svg {
@@ -144,7 +144,7 @@
 }
 
 .gl-cart-badge {
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
   font-size: 10.5px;
   font-weight: 700;
@@ -161,7 +161,7 @@
 .gl-btn-login {
   font-size: 13.5px;
   font-weight: 600;
-  color: #16533c;
+  color: #214c34;
   text-decoration: none;
   padding: 6px 10px;
 }
@@ -169,7 +169,7 @@
 .gl-btn-register {
   font-size: 13px;
   font-weight: 700;
-  background: #0a2418;
+  background: #173c2a;
   color: #ffffff;
   text-decoration: none;
   padding: 8px 18px;
@@ -178,15 +178,15 @@
 }
 
 .gl-btn-register:hover {
-  background: #16533c;
+  background: #214c34;
 }
 
 .gl-btn-admin-nav {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #0a2418;
-  color: #c1ecd4;
+  background: #173c2a;
+  color: #c8dcb9;
   text-decoration: none;
   font-size: 12.5px;
   font-weight: 700;
@@ -214,8 +214,8 @@
   align-items: center;
   gap: 8px;
   padding: 4px 12px 4px 5px;
-  background-color: #f0f7f3;
-  border: 1px solid #d5e5dc;
+  background-color: #f5f8f1;
+  border: 1px solid #dce7dc;
   border-radius: 9999px;
   text-decoration: none;
   transition: all 0.2s ease;
@@ -223,7 +223,7 @@
 
 .gl-user-nav-chip:hover {
   background-color: #e4f0e8;
-  border-color: #bcd9c9;
+  border-color: #aac5a7;
   transform: translateY(-1px);
 }
 
@@ -231,7 +231,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #16533c;
+  background: #214c34;
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -240,7 +240,7 @@
   font-weight: 700;
   overflow: hidden;
   flex-shrink: 0;
-  border: 1px solid #bcd9c9;
+  border: 1px solid #aac5a7;
 }
 
 .gl-user-avatar-img {
@@ -253,7 +253,7 @@
 .gl-user-nav-name {
   font-size: 13px;
   font-weight: 600;
-  color: #123b2b;
+  color: #173c2a;
   max-width: 110px;
   white-space: nowrap;
   overflow: hidden;
@@ -288,14 +288,14 @@
   font-weight: 700;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: #8be3ab;
+  color: #c8dcb9;
   margin-bottom: 16px;
 }
 
 .gl-topper-brand-icon {
   width: 14px;
   height: 14px;
-  color: #8be3ab;
+  color: #c8dcb9;
 }
 
 .gl-topper-quote {
@@ -348,7 +348,7 @@
 .gl-topper-truck-text span {
   display: block;
   font-size: 11.5px;
-  color: #c1ecd4;
+  color: #c8dcb9;
   opacity: 0.9;
 }
 
@@ -370,9 +370,9 @@
 .gl-eyebrow {
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #1b6b4a;
+  color: #78936f;
   margin-bottom: 6px;
   display: block;
 }
@@ -381,14 +381,14 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 32px;
   font-weight: 600;
-  color: #0a2418;
+  color: #183f2b;
   margin: 0 0 6px 0;
   line-height: 1.2;
 }
 
 .gl-section-sub {
   font-size: 14.5px;
-  color: #5c7468;
+  color: #64776a;
   margin: 0;
   line-height: 1.5;
 }
@@ -399,14 +399,14 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: #16533c;
+  color: #214c34;
   text-decoration: none;
   transition: all 0.15s ease;
 }
 
 .gl-view-all-link:hover {
   transform: translateX(3px);
-  color: #082216;
+  color: #0f3724;
 }
 
 .gl-category-grid {
@@ -421,7 +421,7 @@
   background: #ffffff;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid #e4ede7;
+  border: 1px solid #e2e9df;
   transition: all 0.25s ease;
   text-decoration: none;
   color: inherit;
@@ -430,7 +430,7 @@
 .gl-category-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 16px 36px rgba(18, 59, 43, 0.08);
-  border-color: #bad3c5;
+  border-color: #aac5a7;
 }
 
 .gl-category-img-box {
@@ -465,7 +465,7 @@
   border-radius: 9999px;
   font-size: 10.5px;
   font-weight: 700;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-category-body {
@@ -476,14 +476,14 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 17.5px;
   font-weight: 600;
-  color: #0a2418;
+  color: #173c2a;
   margin: 0 0 6px 0;
 }
 
 .gl-category-desc {
   font-size: 12.5px;
   line-height: 1.5;
-  color: #5c7468;
+  color: #64776a;
   margin: 0;
 }
 
@@ -504,16 +504,16 @@
   background-position: center right;
   background-size: cover;
   background-repeat: no-repeat;
-  box-shadow: 0 16px 40px -10px rgba(10, 36, 24, 0.1);
-  border: 1px solid rgba(220, 235, 226, 0.85);
+  box-shadow: 0 18px 55px rgba(30, 60, 39, 0.09);
+  border: 1px solid #e2e9df;
 }
 
 .gl-hero-overlay {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.92) 32%, rgba(255, 255, 255, 0.5) 56%, rgba(255, 255, 255, 0.1) 75%, transparent 100%),
-    linear-gradient(180deg, transparent 65%, #ffffff 100%);
+    linear-gradient(90deg, rgba(245, 246, 240, 0.96) 0%, rgba(245, 246, 240, 0.92) 34%, rgba(245, 246, 240, 0.55) 58%, rgba(245, 246, 240, 0.12) 76%, transparent 100%),
+    linear-gradient(180deg, transparent 65%, #f5f6f0 100%);
   pointer-events: none;
 }
 
@@ -528,20 +528,21 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #7eedb9;
-  color: #064e3b;
+  background: #edf3e9;
+  border: 1px solid #d6e4ce;
+  color: #62836a;
   padding: 6px 14px;
   border-radius: 9999px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   margin-bottom: 22px;
 }
 
 .gl-hero-pill svg {
   width: 14px;
   height: 14px;
-  color: #064e3b;
+  color: #62836a;
 }
 
 .gl-hero-title {
@@ -549,21 +550,21 @@
   font-size: 52px;
   font-weight: 700;
   line-height: 1.15;
-  color: #072e1c;
+  color: #183f2b;
   margin: 0 0 16px 0;
   letter-spacing: -0.02em;
 }
 
 .gl-hero-title em {
   font-style: italic;
-  font-weight: 600;
-  color: #0d5c3a;
+  font-weight: 500;
+  color: #829c6d;
 }
 
 .gl-hero-desc {
   font-size: 15.5px;
   line-height: 1.6;
-  color: #4b5563;
+  color: #64776a;
   margin: 0 0 28px 0;
   max-width: 480px;
 }
@@ -580,19 +581,19 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #082d1b;
+  background: #214c34;
   color: #ffffff;
   padding: 13px 24px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 14.5px;
   font-weight: 600;
   text-decoration: none;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(8, 45, 27, 0.2);
+  box-shadow: 0 4px 14px rgba(33, 76, 52, 0.22);
 }
 
 .gl-hero-btn-primary:hover {
-  background: #0d4229;
+  background: #173b28;
   transform: translateY(-1px);
 }
 
@@ -600,21 +601,21 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  color: #0b3d26;
-  border: 1px solid #d1d5db;
+  background: #fafcf9;
+  color: #214c34;
+  border: 1px solid #dce7dc;
   padding: 13px 22px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 14.5px;
   font-weight: 600;
   text-decoration: none;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 6px rgba(30, 60, 39, 0.04);
 }
 
 .gl-hero-btn-secondary:hover {
-  background: #f9fafb;
-  border-color: #9ca3af;
+  background: #fafcf9;
+  border-color: #8b9b8d;
   transform: translateY(-1px);
 }
 
@@ -641,7 +642,7 @@
 .gl-feature-icon {
   width: 22px;
   height: 22px;
-  color: #059669;
+  color: #47764d;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -657,14 +658,14 @@
   display: block;
   font-size: 12px;
   font-weight: 700;
-  color: #111827;
+  color: #173c2a;
   line-height: 1.3;
 }
 
 .gl-feature-text span {
   display: block;
   font-size: 11px;
-  color: #6b7280;
+  color: #718177;
   line-height: 1.3;
   margin-top: 1px;
 }
@@ -677,7 +678,7 @@
   }
   .gl-hero-overlay {
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.88) 70%, #ffffff 100%);
+      linear-gradient(180deg, rgba(245, 246, 240, 0.94) 0%, rgba(245, 246, 240, 0.88) 70%, #f5f6f0 100%);
   }
   .gl-hero-content {
     padding: 32px 20px;
@@ -703,7 +704,7 @@
 
 .gl-filter-tab {
   background: #ffffff;
-  border: 1px solid #d5e5dc;
+  border: 1px solid #dce7dc;
   padding: 6px 15px;
   border-radius: 9999px;
   font-size: 12.5px;
@@ -714,14 +715,14 @@
 }
 
 .gl-filter-tab:hover {
-  border-color: #16533c;
-  color: #0a2418;
+  border-color: #214c34;
+  color: #173c2a;
 }
 
 .gl-filter-tab.active {
-  background: #0a2418;
+  background: #173c2a;
   color: #ffffff;
-  border-color: #0a2418;
+  border-color: #173c2a;
 }
 
 .gl-products-grid {
@@ -733,7 +734,7 @@
 
 .gl-home-page .gl-product-card {
   background: #ffffff;
-  border: 1px solid #e4ede7;
+  border: 1px solid #e2e9df;
   border-radius: 16px;
   overflow: hidden;
   display: flex;
@@ -746,14 +747,14 @@
 .gl-home-page .gl-product-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 16px 36px rgba(18, 59, 43, 0.08);
-  border-color: #bad3c5;
+  border-color: #aac5a7;
 }
 
 .gl-product-img-box {
   position: relative;
   height: 220px;
   width: 100%;
-  background: #f3f7f4;
+  background: #fafcf9;
   overflow: hidden;
 }
 
@@ -781,7 +782,7 @@
   border-radius: 9999px;
   font-size: 10px;
   font-weight: 700;
-  color: #16533c;
+  color: #214c34;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -838,8 +839,8 @@
 .gl-trait-pill {
   font-size: 10px;
   font-weight: 600;
-  color: #40574c;
-  background: #f0f7f3;
+  color: #64776a;
+  background: #f5f8f1;
   border: 1px solid #dce8e1;
   padding: 2px 7px;
   border-radius: 6px;
@@ -849,14 +850,14 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 16.5px;
   font-weight: 600;
-  color: #0a2418;
+  color: #173c2a;
   margin: 0 0 2px 0;
 }
 
 .gl-product-latin {
   font-size: 11.5px;
   font-style: italic;
-  color: #728c7e;
+  color: #718177;
   margin: 0 0 8px 0;
 }
 
@@ -882,7 +883,7 @@
 .gl-rating-val {
   font-size: 11.5px;
   font-weight: 700;
-  color: #123b2b;
+  color: #173c2a;
 }
 
 .gl-rating-count {
@@ -896,7 +897,7 @@
   justify-content: space-between;
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid #f0f5f2;
+  border-top: 1px solid #e7ede6;
 }
 
 .gl-view-product-link {
@@ -905,7 +906,7 @@
   gap: 5px;
   font-size: 12.5px;
   font-weight: 700;
-  color: #16533c;
+  color: #214c34;
   transition: transform 0.2s ease, color 0.2s ease;
 }
 
@@ -924,12 +925,12 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 17.5px;
   font-weight: 700;
-  color: #0a2418;
+  color: #173c2a;
 }
 
 .gl-price-original {
   font-size: 12px;
-  color: #9bb0a5;
+  color: #8b9b8d;
   text-decoration: line-through;
 }
 
@@ -937,7 +938,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: #0a2418;
+  background: #173c2a;
   color: #ffffff;
   border: none;
   padding: 7px 15px;
@@ -949,21 +950,21 @@
 }
 
 .gl-add-btn:hover {
-  background: #16533c;
+  background: #214c34;
   transform: translateY(-1px);
 }
 
 .gl-add-btn.in-cart {
-  background: #16a34a;
+  background: #47764d;
   color: #ffffff;
 }
 
 .gl-add-btn.in-cart:hover {
-  background: #15803d;
+  background: #214c34;
 }
 
 .gl-why-section {
-  background-color: #0a2418;
+  background-color: #173c2a;
   color: #ffffff;
   padding: 72px 24px;
   position: relative;
@@ -984,7 +985,7 @@
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #8be3ab;
+  color: #c8dcb9;
   margin-bottom: 8px;
   display: block;
 }
@@ -1001,7 +1002,7 @@
 .gl-why-desc {
   font-size: 14.5px;
   line-height: 1.6;
-  color: #c1ecd4;
+  color: #c8dcb9;
   margin: 0;
   opacity: 0.9;
 }
@@ -1035,7 +1036,7 @@
   border-radius: 12px;
   background: rgba(193, 236, 212, 0.15);
   border: 1px solid rgba(193, 236, 212, 0.25);
-  color: #8be3ab;
+  color: #c8dcb9;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1058,15 +1059,16 @@
 .gl-why-card-text {
   font-size: 13px;
   line-height: 1.6;
-  color: #c1ecd4;
+  color: #c8dcb9;
   margin: 0;
   opacity: 0.88;
 }
 
 .gl-testimonials-section {
-  background-color: #fcfdfc;
+  background-color: #f5f8f1;
   padding: 72px 24px;
-  border-bottom: 1px solid #eef3f0;
+  border-top: 1px solid #e2e9df;
+  border-bottom: 1px solid #e2e9df;
 }
 
 .gl-testimonials-header {
@@ -1085,7 +1087,7 @@
 
 .gl-testimonial-card {
   background: #ffffff;
-  border: 1px solid #e2ebe5;
+  border: 1px solid #e2e9df;
   border-radius: 18px;
   padding: 26px;
   box-shadow: 0 4px 20px rgba(18, 59, 43, 0.04);
@@ -1112,7 +1114,7 @@
   font-size: 16.5px;
   font-weight: 600;
   line-height: 1.4;
-  color: #0a2418;
+  color: #173c2a;
   margin: 0 0 10px 0;
 }
 
@@ -1128,15 +1130,15 @@
   align-items: center;
   gap: 12px;
   padding-top: 14px;
-  border-top: 1px solid #f0f5f2;
+  border-top: 1px solid #e7ede6;
 }
 
 .gl-test-avatar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #dcfce7;
-  color: #166534;
+  background: #e3efdf;
+  color: #214c34;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1148,21 +1150,21 @@
 .gl-test-name {
   font-size: 13px;
   font-weight: 700;
-  color: #0a2418;
+  color: #173c2a;
   display: block;
 }
 
 .gl-test-location {
   font-size: 11.5px;
-  color: #728c7e;
+  color: #718177;
   display: block;
 }
 
 .gl-footer {
-  background-color: #f7faf8;
-  border-top: 1px solid #e2ebe5;
+  background-color: #f5f6f0;
+  border-top: 1px solid #e2e9df;
   padding: 60px 24px 30px 24px;
-  color: #5c7468;
+  color: #64776a;
 }
 
 .gl-footer-inner {
@@ -1177,7 +1179,7 @@
 .gl-footer-desc {
   font-size: 13px;
   line-height: 1.6;
-  color: #5c7468;
+  color: #64776a;
   margin: 16px 0 0 0;
   max-width: 380px;
 }
@@ -1186,7 +1188,7 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 16px;
   font-weight: 600;
-  color: #0a2418;
+  color: #173c2a;
   margin: 0 0 16px 0;
 }
 
@@ -1201,13 +1203,13 @@
 
 .gl-footer-link {
   font-size: 13px;
-  color: #5c7468;
+  color: #64776a;
   text-decoration: none;
   transition: color 0.15s ease;
 }
 
 .gl-footer-link:hover {
-  color: #0a2418;
+  color: #173c2a;
 }
 
 .gl-footer-contact-item {
@@ -1215,14 +1217,14 @@
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: #5c7468;
+  color: #64776a;
   margin-bottom: 10px;
 }
 
 .gl-footer-contact-item svg {
   width: 15px;
   height: 15px;
-  color: #16533c;
+  color: #214c34;
   flex-shrink: 0;
 }
 
@@ -1242,15 +1244,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #16533c;
+  color: #214c34;
   text-decoration: none;
   transition: all 0.15s ease;
 }
 
 .gl-social-icon:hover {
-  background: #0a2418;
+  background: #173c2a;
   color: #ffffff;
-  border-color: #0a2418;
+  border-color: #173c2a;
 }
 
 .gl-social-icon svg {
@@ -1277,7 +1279,7 @@
   position: fixed;
   bottom: 24px;
   right: 24px;
-  background: #0a2418;
+  background: #173c2a;
   color: #ffffff;
   padding: 12px 20px;
   border-radius: 9999px;
@@ -1295,7 +1297,7 @@
 .gl-toast svg {
   width: 16px;
   height: 16px;
-  color: #8be3ab;
+  color: #c8dcb9;
 }
 
 @keyframes gl-slide-toast {
@@ -1352,7 +1354,7 @@
   gap: 12px;
   padding: 10px 14px 10px 12px;
   background: #ffffff;
-  border: 1px solid #dce8e0;
+  border: 1px solid #dce7dc;
   border-radius: 12px;
   box-shadow: 0 10px 30px -4px rgba(10, 36, 24, 0.14), 0 2px 6px rgba(0, 0, 0, 0.04);
   animation: glNotifSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1386,7 +1388,7 @@
 .gl-welcome-notif-title {
   font-size: 13.5px;
   font-weight: 600;
-  color: #0a2418;
+  color: #173c2a;
   line-height: 1.3;
 }
 
@@ -1402,7 +1404,7 @@
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: #7d9688;
+  color: #788c7e;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1412,8 +1414,8 @@
 }
 
 .gl-welcome-notif-close:hover {
-  background: #f0f5f2;
-  color: #0a2418;
+  background: #e7ede6;
+  color: #173c2a;
 }
 
 .gl-welcome-notif-close svg {

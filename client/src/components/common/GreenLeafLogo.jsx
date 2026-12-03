@@ -16,7 +16,7 @@ export default function GreenLeafLogo({
       <g transform="translate(2, 2)">
         <path
           d="M 12 22 L 32 22 L 29 38 C 28.5 40 27 41 25 41 L 19 41 C 17 41 15.5 40 15 38 Z"
-          fill={isDark ? "#2d6a4f" : "#16533c"}
+          fill={isDark ? "#47764d" : "#214c34"}
         />
         <rect
           x="9"
@@ -24,11 +24,11 @@ export default function GreenLeafLogo({
           width="26"
           height="5"
           rx="2.5"
-          fill={isDark ? "#8be3ab" : "#1b6348"}
+          fill={isDark ? "#c8dcb9" : "#1b6348"}
         />
         <path
           d="M 22 5 L 22 18"
-          stroke={isDark ? "#8be3ab" : "#16a34a"}
+          stroke={isDark ? "#c8dcb9" : "#47764d"}
           strokeWidth="2.5"
           strokeLinecap="round"
         />
@@ -38,7 +38,7 @@ export default function GreenLeafLogo({
         />
         <path
           d="M 22 12 C 30 12 35 9 36 3 C 30 3 24 5.5 22 12 Z"
-          fill={isDark ? "#8be3ab" : "#16a34a"}
+          fill={isDark ? "#c8dcb9" : "#47764d"}
         />
         <text
           x="46"
@@ -47,9 +47,9 @@ export default function GreenLeafLogo({
           fontSize="23"
           fontWeight="800"
           letterSpacing="-0.4px"
-          fill={isDark ? "#ffffff" : "#16533c"}
+          fill={isDark ? "#ffffff" : "#214c34"}
         >
-          Green<tspan fill={isDark ? "#8be3ab" : "#22c55e"}>Leaf</tspan>
+          Green<tspan fill={isDark ? "#c8dcb9" : "#22c55e"}>Leaf</tspan>
         </text>
         <text
           x="47"
@@ -58,7 +58,7 @@ export default function GreenLeafLogo({
           fontSize="7.5"
           fontWeight="700"
           letterSpacing="2.6px"
-          fill={isDark ? "#8be3ab" : "#527965"}
+          fill={isDark ? "#c8dcb9" : "#527965"}
           opacity={isDark ? "0.9" : "1"}
         >
           BOTANICAL SANCTUARY

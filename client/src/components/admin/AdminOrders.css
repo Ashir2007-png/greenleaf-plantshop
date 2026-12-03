@@ -6,7 +6,7 @@
 
 .gl-admin-order-stat {
   background: #ffffff;
-  border: 1px solid #e2ebe5;
+  border: 1px solid #e2e9df;
   border-radius: 12px;
   padding: 14px 16px;
 }
@@ -15,14 +15,14 @@
   display: block;
   font-size: 12px;
   font-weight: 700;
-  color: #61786c;
+  color: #64776a;
   margin-bottom: 4px;
 }
 
 .gl-admin-order-stat-val {
   font-size: 22px;
   font-weight: 800;
-  color: #0f2e21;
+  color: #183f2b;
 }
 
 .gl-admin-order-badge {
@@ -35,10 +35,10 @@
 }
 
 .gl-admin-order-badge.status-pending { background: #fef3c7; color: #92400e; }
-.gl-admin-order-badge.status-confirmed { background: #dcfce7; color: #166534; }
+.gl-admin-order-badge.status-confirmed { background: #e3efdf; color: #214c34; }
 .gl-admin-order-badge.status-shipped { background: #e0f2fe; color: #075985; }
 .gl-admin-order-badge.status-out-for-delivery { background: #ede9fe; color: #5b21b6; }
-.gl-admin-order-badge.status-delivered { background: #d1fae5; color: #065f46; }
+.gl-admin-order-badge.status-delivered { background: #d1fae5; color: #47764d; }
 .gl-admin-order-badge.status-cancelled { background: #fee2e2; color: #991b1b; }
 .gl-admin-order-badge.status-returned { background: #f3e8ff; color: #6b21a8; }
 
@@ -93,7 +93,7 @@
 .gl-admin-order-box h4 {
   margin: 0 0 8px;
   font-size: 13.5px;
-  color: #16533c;
+  color: #214c34;
 }
 
 .gl-admin-return-items {

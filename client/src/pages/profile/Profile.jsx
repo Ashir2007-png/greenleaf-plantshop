@@ -702,12 +702,12 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
                   <a
                     href="/admin"
                     className="profile-action-btn"
-                    style={{ borderColor: "#16533c", backgroundColor: "#f0fdf4" }}
+                    style={{ borderColor: "#214c34", backgroundColor: "#f0fdf4" }}
                   >
                     <div className="profile-action-btn-left">
                       <div
                         className="profile-action-icon-box"
-                        style={{ background: "#16533c", color: "#ffffff" }}
+                        style={{ background: "#214c34", color: "#ffffff" }}
                       >
                         <svg
                           viewBox="0 0 24 24"
@@ -727,7 +727,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
                       <div className="profile-action-text">
                         <span
                           className="profile-action-title"
-                          style={{ color: "#16533c", fontWeight: 700 }}
+                          style={{ color: "#214c34", fontWeight: 700 }}
                         >
                           Admin Dashboard
                         </span>
@@ -740,7 +740,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
                       className="profile-action-chevron"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#16533c"
+                      stroke="#214c34"
                       strokeWidth="2.2"
                       strokeLinecap="round"
                       strokeLinejoin="round"

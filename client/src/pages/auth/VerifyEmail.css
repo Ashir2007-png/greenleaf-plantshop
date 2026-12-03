@@ -2,14 +2,14 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #f7f9f7;
-  color: #123b2b;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
 }
 
 
 .gl-verify-topbar {
-  background-color: #0c2b1d;
-  color: #8be3ab;
+  background-color: #173c2a;
+  color: #c8dcb9;
   font-size: 12px;
   font-weight: 500;
   padding: 8px 16px;
@@ -29,7 +29,7 @@
 .gl-verify-topbar-inner svg {
   width: 14px;
   height: 14px;
-  stroke: #8be3ab;
+  stroke: #c8dcb9;
 }
 
 
@@ -72,7 +72,7 @@
 }
 
 .gl-verify-nav-link:hover {
-  color: #123b2b;
+  color: #173c2a;
 }
 
 
@@ -111,8 +111,8 @@
   gap: 6px;
   padding: 5px 13px;
   border-radius: 999px;
-  background-color: #d1f4e0;
-  color: #0f593b;
+  background-color: #e3efdf;
+  color: #47764d;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -131,7 +131,7 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 40px;
   font-weight: 500;
-  color: #123b2b;
+  color: #173c2a;
   margin: 0 0 14px 0;
   line-height: 1.18;
 }
@@ -217,7 +217,7 @@
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #16533c 0%, #40916c 50%, #16533c 100%);
+  background: linear-gradient(90deg, #214c34 0%, #66855f 50%, #214c34 100%);
 }
 
 
@@ -233,7 +233,7 @@
 }
 
 .gl-verify-icon-success {
-  background: linear-gradient(135deg, #d1f4e0 0%, #b8edd0 100%);
+  background: linear-gradient(135deg, #e3efdf 0%, #b8edd0 100%);
   color: #0d5c38;
   box-shadow:
     0 0 0 6px #edf9f2,
@@ -257,7 +257,7 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 26px;
   font-weight: 600;
-  color: #123b2b;
+  color: #173c2a;
   margin: 0 0 10px 0;
 }
 
@@ -295,7 +295,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #0f593b;
+  color: #47764d;
 }
 
 .gl-verified-badge-label svg {
@@ -307,8 +307,8 @@
 .gl-verified-status-pill {
   font-size: 11px;
   font-weight: 600;
-  color: #16533c;
-  background-color: #d1f4e0;
+  color: #214c34;
+  background-color: #e3efdf;
   padding: 2px 8px;
   border-radius: 999px;
 }
@@ -322,7 +322,7 @@
 .gl-verified-mail-icon {
   width: 20px;
   height: 20px;
-  stroke: #16533c;
+  stroke: #214c34;
   flex-shrink: 0;
 }
 
@@ -385,7 +385,7 @@
   gap: 8px;
   width: 100%;
   height: 48px;
-  background-color: #16533c;
+  background-color: #214c34;
   color: #ffffff;
   border-radius: 11px;
   font-size: 14.5px;
@@ -428,7 +428,7 @@
 }
 
 .gl-verify-secondary-link:hover {
-  color: #123b2b;
+  color: #173c2a;
   text-decoration: underline;
 }
 
@@ -443,7 +443,7 @@
   width: 44px;
   height: 44px;
   border: 3.5px solid #d4ded7;
-  border-top-color: #16533c;
+  border-top-color: #214c34;
   border-radius: 50%;
   animation: glVerifySpin 0.75s linear infinite;
   margin: 0 auto 20px auto;

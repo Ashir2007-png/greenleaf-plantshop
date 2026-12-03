@@ -1299,8 +1299,8 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
           isLoading={deleteBusy}
           onConfirm={handleConfirmDelete}
         >
-          <div style={{ background: "#f8faf9", padding: "14px", borderRadius: "10px", border: "1px solid #e5ece7" }}>
-            <strong style={{ color: "#0f2e21" }}>{deleteTarget.name}</strong>
+          <div style={{ background: "#f5f8f1", padding: "14px", borderRadius: "10px", border: "1px solid #e5ece7" }}>
+            <strong style={{ color: "#183f2b" }}>{deleteTarget.name}</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#546e60" }}>
               Current stock: {deleteTarget.stock} | Price: ₹{deleteTarget.price}
             </p>
@@ -1349,7 +1349,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                 boxSizing: "border-box",
                 padding: "10px 12px",
                 borderRadius: "9px",
-                border: "1px solid #cbd5e1",
+                border: "1px solid #dce7dc",
                 fontSize: "14px",
               }}
             />

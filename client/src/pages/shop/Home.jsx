@@ -392,11 +392,11 @@ export default function Home() {
         </div>
 
         {loadingCatalog ? (
-          <div style={{ textAlign: "center", padding: "48px 0", color: "#64748b" }}>
+          <div style={{ textAlign: "center", padding: "48px 0", color: "#64776a" }}>
             <p>Loading categories...</p>
           </div>
         ) : categories.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "48px 0", color: "#64748b" }}>
+          <div style={{ textAlign: "center", padding: "48px 0", color: "#64776a" }}>
             <p>No categories are currently available.</p>
           </div>
         ) : (
@@ -456,7 +456,7 @@ export default function Home() {
         </div>
 
         {loadingCatalog ? (
-          <div style={{ textAlign: "center", padding: "64px 0", color: "#64748b" }}>
+          <div style={{ textAlign: "center", padding: "64px 0", color: "#64776a" }}>
             <p>Loading plants...</p>
           </div>
         ) : filteredProducts.length === 0 ? (
@@ -464,7 +464,7 @@ export default function Home() {
             <h3 className="gl-shop-empty-title" style={{ fontSize: "1.25rem", marginBottom: "8px" }}>
               No Plants Available
             </h3>
-            <p className="gl-shop-empty-desc" style={{ color: "#64748b" }}>
+            <p className="gl-shop-empty-desc" style={{ color: "#64776a" }}>
               No plants match this selection right now.
             </p>
             <a

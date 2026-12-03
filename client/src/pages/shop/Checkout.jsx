@@ -504,7 +504,7 @@ export default function Checkout() {
         ) : !preview ? (
           <div className="gl-checkout-card">
             <h2 style={{ marginTop: 0 }}>Could Not Load Checkout</h2>
-            <p style={{ color: "#5d7568" }}>
+            <p style={{ color: "#64776a" }}>
               {error || "Unable to retrieve your order and delivery options."}
             </p>
             <div style={{ display: "flex", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
@@ -523,7 +523,7 @@ export default function Checkout() {
         ) : !preview.items?.length ? (
           <div className="gl-checkout-card">
             <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Product unavailable" : "Your cart is empty"}</h2>
-            <p style={{ color: "#5d7568" }}>
+            <p style={{ color: "#64776a" }}>
               {isBuyNow ? "This product is not available for purchase." : "Add items to your cart before checking out."}
             </p>
             <a href="/shop" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
@@ -563,7 +563,7 @@ export default function Checkout() {
                 </div>
 
                 {addresses.length === 0 && !addressForm && (
-                  <p style={{ color: "#5d7568", margin: "8px 0" }}>
+                  <p style={{ color: "#64776a", margin: "8px 0" }}>
                     No saved addresses found. Add a delivery address to place your order.
                   </p>
                 )}
@@ -604,7 +604,7 @@ export default function Checkout() {
                           </div>
 
                           <div className="gl-checkout-addr-actions">
-                            <span style={{ fontSize: "12px", fontWeight: 700, color: isSelected ? "#16533c" : "#64748b" }}>
+                            <span style={{ fontSize: "12px", fontWeight: 700, color: isSelected ? "#214c34" : "#64776a" }}>
                               {isSelected ? "✓ Delivering here" : "Click to select"}
                             </span>
                             <button
@@ -633,7 +633,7 @@ export default function Checkout() {
                       }
                     }}
                   >
-                    <h3 style={{ margin: "0 0 12px", fontSize: "15.5px", color: "#123c26" }}>
+                    <h3 style={{ margin: "0 0 12px", fontSize: "15.5px", color: "#173b28" }}>
                       {addressForm._id ? "Edit Delivery Address" : "Add New Delivery Address"}
                     </h3>
 

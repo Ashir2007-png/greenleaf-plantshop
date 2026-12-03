@@ -1,15 +1,15 @@
 .gl-edit-page {
   min-height: 100vh;
-  background-color: #f6f9f7;
-  color: #123b2b;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
   display: flex;
   flex-direction: column;
 }
 
 
 .gl-edit-topbar {
-  background-color: #0c2b1d;
-  color: #8be3ab;
+  background-color: #0f3724;
+  color: #c8dcb9;
   font-size: 12px;
   font-weight: 500;
   padding: 8px 16px;

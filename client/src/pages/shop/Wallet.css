@@ -1,7 +1,7 @@
 .gl-wallet-page {
   min-height: 100vh;
-  background-color: #f8faf8;
-  color: #1b4332;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #183f2b;
   font-family: "Plus Jakarta Sans", sans-serif;
   display: flex;
   flex-direction: column;
@@ -20,19 +20,19 @@
   align-items: center;
   gap: 8px;
   font-size: 0.88rem;
-  color: #6b7280;
+  color: #718177;
   margin-bottom: 24px;
 }
 
 .gl-wallet-breadcrumb a {
-  color: #2d6a4f;
+  color: #47764d;
   text-decoration: none;
   font-weight: 500;
   transition: color 0.15s ease;
 }
 
 .gl-wallet-breadcrumb a:hover {
-  color: #1b4332;
+  color: #183f2b;
   text-decoration: underline;
 }
 
@@ -50,7 +50,7 @@
 }
 
 .gl-wallet-card {
-  background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 55%, #40916c 100%);
+  background: linear-gradient(135deg, #183f2b 0%, #47764d 55%, #66855f 100%);
   border-radius: 20px;
   padding: 32px 36px;
   color: #ffffff;
@@ -100,7 +100,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 600;
-  color: #d8f3dc;
+  color: #e3efdf;
 }
 
 .gl-wallet-secure-badge {
@@ -109,7 +109,7 @@
   padding: 4px 10px;
   border-radius: 999px;
   backdrop-filter: blur(4px);
-  color: #d8f3dc;
+  color: #e3efdf;
   font-weight: 500;
   letter-spacing: 0.03em;
 }
@@ -139,7 +139,7 @@
   justify-content: space-between;
   align-items: center;
   font-size: 0.85rem;
-  color: #d8f3dc;
+  color: #e3efdf;
   font-weight: 500;
 }
 
@@ -152,7 +152,7 @@
   background: #ffffff;
   border-radius: 20px;
   padding: 28px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e2e9df;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
   display: flex;
   flex-direction: column;
@@ -162,13 +162,13 @@
 .gl-wallet-action-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #1b4332;
+  color: #183f2b;
   margin-bottom: 8px;
 }
 
 .gl-wallet-action-desc {
   font-size: 0.88rem;
-  color: #6b7280;
+  color: #718177;
   line-height: 1.5;
   margin-bottom: 20px;
 }
@@ -180,7 +180,7 @@
   gap: 10px;
   width: 100%;
   padding: 14px 20px;
-  background: #2d6a4f;
+  background: #47764d;
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -192,7 +192,7 @@
 }
 
 .gl-wallet-topup-btn:hover {
-  background: #1b4332;
+  background: #183f2b;
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(27, 67, 50, 0.3);
 }
@@ -213,7 +213,7 @@
 }
 
 .gl-wallet-feature-item svg {
-  color: #2d6a4f;
+  color: #47764d;
   flex-shrink: 0;
 }
 
@@ -229,7 +229,7 @@
 .gl-wallet-section-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #1b4332;
+  color: #183f2b;
   margin: 0;
 }
 
@@ -243,7 +243,7 @@
   border-radius: 999px;
   font-size: 0.82rem;
   font-weight: 600;
-  border: 1px solid #d1d5db;
+  border: 1px solid #dce7dc;
   background: #ffffff;
   color: #4b5563;
   cursor: pointer;
@@ -251,16 +251,16 @@
 }
 
 .gl-wallet-filter-pill.active {
-  background: #2d6a4f;
+  background: #47764d;
   color: #ffffff;
-  border-color: #2d6a4f;
+  border-color: #47764d;
 }
 
 .gl-wallet-tx-table {
   width: 100%;
   background: #ffffff;
   border-radius: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e2e9df;
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
 }
@@ -300,7 +300,7 @@
 
 .gl-wallet-tx-icon-wrap.credit {
   background: #e8f5e9;
-  color: #2e7d32;
+  color: #47764d;
 }
 
 .gl-wallet-tx-icon-wrap.debit {
@@ -322,7 +322,7 @@
 
 .gl-wallet-tx-meta {
   font-size: 0.8rem;
-  color: #9ca3af;
+  color: #8b9b8d;
 }
 
 .gl-wallet-tx-right {
@@ -338,7 +338,7 @@
 }
 
 .gl-wallet-tx-amount.credit {
-  color: #2e7d32;
+  color: #47764d;
 }
 
 .gl-wallet-tx-amount.debit {
@@ -352,8 +352,8 @@
   letter-spacing: 0.04em;
   padding: 2px 8px;
   border-radius: 6px;
-  background: #ecfdf5;
-  color: #065f46;
+  background: #edf3e9;
+  color: #47764d;
 }
 
 .gl-wallet-empty {
@@ -361,26 +361,26 @@
   padding: 60px 24px;
   background: #ffffff;
   border-radius: 16px;
-  border: 1px dashed #d1d5db;
+  border: 1px dashed #dce7dc;
 }
 
 .gl-wallet-empty-icon {
   width: 56px;
   height: 56px;
-  color: #9ca3af;
+  color: #8b9b8d;
   margin-bottom: 12px;
 }
 
 .gl-wallet-empty-title {
   font-size: 1.1rem;
   font-weight: 600;
-  color: #374151;
+  color: #294b35;
   margin-bottom: 6px;
 }
 
 .gl-wallet-empty-desc {
   font-size: 0.85rem;
-  color: #6b7280;
+  color: #718177;
 }
 
 .gl-wallet-modal-overlay {
@@ -426,13 +426,13 @@
 .gl-wallet-modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #1b4332;
+  color: #183f2b;
 }
 
 .gl-wallet-modal-close {
   background: transparent;
   border: none;
-  color: #9ca3af;
+  color: #8b9b8d;
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -443,7 +443,7 @@
 }
 
 .gl-wallet-modal-close:hover {
-  color: #111827;
+  color: #173c2a;
 }
 
 .gl-wallet-quick-amounts {
@@ -456,19 +456,19 @@
 .gl-wallet-quick-btn {
   padding: 10px 4px;
   border-radius: 10px;
-  border: 1px solid #d1d5db;
-  background: #f9fafb;
+  border: 1px solid #dce7dc;
+  background: #fafcf9;
   font-size: 0.88rem;
   font-weight: 600;
-  color: #374151;
+  color: #294b35;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .gl-wallet-quick-btn:hover {
-  border-color: #2d6a4f;
+  border-color: #47764d;
   background: #f0fdf4;
-  color: #2d6a4f;
+  color: #47764d;
 }
 
 .gl-wallet-input-group {
@@ -479,7 +479,7 @@
   display: block;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #374151;
+  color: #294b35;
   margin-bottom: 8px;
 }
 
@@ -494,7 +494,7 @@
   left: 14px;
   font-size: 1.25rem;
   font-weight: 700;
-  color: #2d6a4f;
+  color: #47764d;
 }
 
 .gl-wallet-input {
@@ -502,22 +502,22 @@
   padding: 14px 14px 14px 38px;
   font-size: 1.25rem;
   font-weight: 700;
-  color: #111827;
-  border: 1.5px solid #d1d5db;
+  color: #173c2a;
+  border: 1.5px solid #dce7dc;
   border-radius: 12px;
   outline: none;
   transition: border-color 0.15s ease;
 }
 
 .gl-wallet-input:focus {
-  border-color: #2d6a4f;
+  border-color: #47764d;
   box-shadow: 0 0 0 3px rgba(45, 106, 79, 0.15);
 }
 
 .gl-wallet-submit-btn {
   width: 100%;
   padding: 14px;
-  background: #2d6a4f;
+  background: #47764d;
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -528,7 +528,7 @@
 }
 
 .gl-wallet-submit-btn:hover:not(:disabled) {
-  background: #1b4332;
+  background: #183f2b;
 }
 
 .gl-wallet-submit-btn:disabled {

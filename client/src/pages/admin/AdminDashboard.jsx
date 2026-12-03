@@ -1099,7 +1099,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                     height: "36px",
                                     borderRadius: "50%",
                                     objectFit: "cover",
-                                    border: "2px solid #a3e6be",
+                                    border: "2px solid #c8dcb9",
                                     boxShadow: "0 2px 5px rgba(0, 0, 0, 0.08)",
                                     flexShrink: 0,
                                   }}
@@ -1117,30 +1117,30 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                   width: "36px",
                                   height: "36px",
                                   borderRadius: "50%",
-                                  backgroundColor: "#16533c",
+                                  backgroundColor: "#214c34",
                                   color: "#ffffff",
                                   alignItems: "center",
                                   justifyContent: "center",
                                   fontWeight: 800,
                                   fontSize: "14px",
                                   flexShrink: 0,
-                                  border: "2px solid #a3e6be",
+                                  border: "2px solid #c8dcb9",
                                   boxShadow: "0 2px 5px rgba(0, 0, 0, 0.08)",
                                 }}
                               >
                                 {u.name ? u.name.trim()[0].toUpperCase() : "U"}
                               </div>
-                              <span style={{ fontWeight: 700, color: "#16533c" }}>
+                              <span style={{ fontWeight: 700, color: "#214c34" }}>
                                 {u.name}
                               </span>
                             </div>
                           </td>
-                          <td style={{ color: "#4f695b" }}>{u.email}</td>
+                          <td style={{ color: "#64776a" }}>{u.email}</td>
                           <td>
                             <span
                               className="gl-admin-user-count-pill"
                               style={{
-                                background: u.role === "admin" ? "#16533c" : "#eef6f1",
+                                background: u.role === "admin" ? "#214c34" : "#f5f8f1",
                                 color: u.role === "admin" ? "#ffffff" : "#215e41",
                               }}
                             >
@@ -1194,9 +1194,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                   borderRadius: "999px",
                                   fontSize: "12px",
                                   fontWeight: 700,
-                                  background: "#daf5e5",
-                                  border: "1px solid #a3e6be",
-                                  color: "#0f593b",
+                                  background: "#e3efdf",
+                                  border: "1px solid #c8dcb9",
+                                  color: "#47764d",
                                 }}
                               >
                                 <span
@@ -1268,9 +1268,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                     fontWeight: 600,
                                     cursor: "pointer",
                                     border: "1px solid",
-                                    background: u.isBlocked ? "#ecfdf5" : "#fff5f5",
-                                    borderColor: u.isBlocked ? "#a7f3d0" : "#fca5a5",
-                                    color: u.isBlocked ? "#065f46" : "#dc2626",
+                                    background: u.isBlocked ? "#edf3e9" : "#fff5f5",
+                                    borderColor: u.isBlocked ? "#c1d4b8" : "#fca5a5",
+                                    color: u.isBlocked ? "#47764d" : "#dc2626",
                                     transition: "all 0.15s ease",
                                   }}
                                 >
@@ -1470,7 +1470,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                       height: "64px",
                       borderRadius: "50%",
                       objectFit: "cover",
-                      border: "3px solid #16533c",
+                      border: "3px solid #214c34",
                       boxShadow: "0 4px 14px rgba(22, 83, 60, 0.2)",
                       flexShrink: 0,
                     }}
@@ -1488,28 +1488,28 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     width: "64px",
                     height: "64px",
                     borderRadius: "50%",
-                    backgroundColor: "#16533c",
+                    backgroundColor: "#214c34",
                     color: "#ffffff",
                     alignItems: "center",
                     justifyContent: "center",
                     fontWeight: 800,
                     fontSize: "26px",
                     flexShrink: 0,
-                    border: "3px solid #a3e6be",
+                    border: "3px solid #c8dcb9",
                     boxShadow: "0 4px 14px rgba(22, 83, 60, 0.2)",
                   }}
                 >
                   {selectedUserDetails?.user?.name ? selectedUserDetails.user.name.trim()[0].toUpperCase() : "U"}
                 </div>
                 <div>
-                  <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#0f2e21" }}>
+                  <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#183f2b" }}>
                     {selectedUserDetails?.user?.name || "Customer Profile Details"}
                   </h3>
-                  <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                  <div style={{ fontSize: "12.5px", color: "#64776a" }}>
                     {selectedUserDetails?.user?.email} · Joined {formatOrderDate(selectedUserDetails?.user?.createdAt, false)}
                   </div>
                   {selectedUserDetails?.user?.phone && (
-                    <div style={{ fontSize: "12px", color: "#166534", fontWeight: 600, marginTop: "2px" }}>
+                    <div style={{ fontSize: "12px", color: "#214c34", fontWeight: 600, marginTop: "2px" }}>
                       Phone: {selectedUserDetails.user.phone}
                     </div>
                   )}
@@ -1520,8 +1520,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   <span
                     className="gl-admin-user-count-pill"
                     style={{
-                      background: selectedUserDetails.user.isBlocked ? "#fee2e2" : "#daf5e5",
-                      color: selectedUserDetails.user.isBlocked ? "#b91c1c" : "#0f593b",
+                      background: selectedUserDetails.user.isBlocked ? "#fee2e2" : "#e3efdf",
+                      color: selectedUserDetails.user.isBlocked ? "#b91c1c" : "#47764d",
                       fontWeight: 700,
                     }}
                   >
@@ -1566,19 +1566,19 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   }}
                 >
                   <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
-                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Lifetime Orders</div>
-                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#16533c", marginTop: "4px" }}>{selectedUserDetails.stats?.totalOrders || 0}</div>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64776a", fontWeight: 700, letterSpacing: "0.5px" }}>Lifetime Orders</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#214c34", marginTop: "4px" }}>{selectedUserDetails.stats?.totalOrders || 0}</div>
                   </div>
                   <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
-                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Total Spent</div>
-                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#065f46", marginTop: "4px" }}>{formatINR(selectedUserDetails.stats?.totalSpent || 0)}</div>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64776a", fontWeight: 700, letterSpacing: "0.5px" }}>Total Spent</div>
+                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#47764d", marginTop: "4px" }}>{formatINR(selectedUserDetails.stats?.totalSpent || 0)}</div>
                   </div>
                   <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
-                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Wallet Balance</div>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64776a", fontWeight: 700, letterSpacing: "0.5px" }}>Wallet Balance</div>
                     <div style={{ fontSize: "22px", fontWeight: 800, color: "#0284c7", marginTop: "4px" }}>{formatINR(selectedUserDetails.stats?.walletBalance || 0)}</div>
                   </div>
                   <div className="gl-admin-order-box" style={{ textAlign: "center", padding: "14px 10px" }}>
-                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64748b", fontWeight: 700, letterSpacing: "0.5px" }}>Saved Addresses</div>
+                    <div style={{ fontSize: "11.5px", textTransform: "uppercase", color: "#64776a", fontWeight: 700, letterSpacing: "0.5px" }}>Saved Addresses</div>
                     <div style={{ fontSize: "22px", fontWeight: 800, color: "#7c3aed", marginTop: "4px" }}>{selectedUserDetails.stats?.addressesCount || 0}</div>
                   </div>
                 </div>
@@ -1609,9 +1609,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                             fontWeight: 700,
                             cursor: "pointer",
                             border: "1px solid",
-                            background: selectedUserDetails.user.isBlocked ? "#ecfdf5" : "#fff5f5",
-                            borderColor: selectedUserDetails.user.isBlocked ? "#a7f3d0" : "#fca5a5",
-                            color: selectedUserDetails.user.isBlocked ? "#065f46" : "#dc2626",
+                            background: selectedUserDetails.user.isBlocked ? "#edf3e9" : "#fff5f5",
+                            borderColor: selectedUserDetails.user.isBlocked ? "#c1d4b8" : "#fca5a5",
+                            color: selectedUserDetails.user.isBlocked ? "#47764d" : "#dc2626",
                           }}
                         >
                           {selectedUserDetails.user.isBlocked ? "Unblock Customer" : "Block Customer"}
@@ -1623,23 +1623,23 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   <div className="gl-admin-order-box">
                     <h4>Saved Delivery Addresses ({selectedUserDetails.addresses?.length || 0})</h4>
                     {(!selectedUserDetails.addresses || selectedUserDetails.addresses.length === 0) ? (
-                      <p style={{ color: "#64748b", margin: 0 }}>No saved addresses found for this customer.</p>
+                      <p style={{ color: "#64776a", margin: 0 }}>No saved addresses found for this customer.</p>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "190px", overflowY: "auto" }}>
                         {selectedUserDetails.addresses.map((addr) => (
-                          <div key={addr._id} style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                          <div key={addr._id} style={{ background: "#ffffff", padding: "8px 10px", borderRadius: "8px", border: "1px solid #e2e9df" }}>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                               <strong>{addr.fullName}</strong>
                               {addr.isDefault && (
-                                <span style={{ fontSize: "10px", background: "#ecfdf5", color: "#065f46", padding: "1px 6px", borderRadius: "4px", fontWeight: 700 }}>
+                                <span style={{ fontSize: "10px", background: "#edf3e9", color: "#47764d", padding: "1px 6px", borderRadius: "4px", fontWeight: 700 }}>
                                   DEFAULT
                                 </span>
                               )}
                             </div>
-                            <div style={{ color: "#475569", fontSize: "12px", marginTop: "2px" }}>
+                            <div style={{ color: "#64776a", fontSize: "12px", marginTop: "2px" }}>
                               {addr.addressLine1}{addr.addressLine2 ? `, ${addr.addressLine2}` : ""}, {addr.city}, {addr.state} - {addr.postalCode}
                             </div>
-                            <div style={{ color: "#64748b", fontSize: "11.5px", marginTop: "2px" }}>Phone: {addr.phone}</div>
+                            <div style={{ color: "#64776a", fontSize: "11.5px", marginTop: "2px" }}>Phone: {addr.phone}</div>
                           </div>
                         ))}
                       </div>
@@ -1650,7 +1650,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                 <div className="gl-admin-order-box" style={{ marginBottom: "18px" }}>
                   <h4>Order History ({selectedUserDetails.orders?.length || 0})</h4>
                   {(!selectedUserDetails.orders || selectedUserDetails.orders.length === 0) ? (
-                    <p style={{ color: "#64748b", margin: 0 }}>No orders have been placed by this customer yet.</p>
+                    <p style={{ color: "#64776a", margin: 0 }}>No orders have been placed by this customer yet.</p>
                   ) : (
                     <div style={{ maxHeight: "240px", overflowY: "auto" }}>
                       <table className="gl-admin-table" style={{ fontSize: "12.5px" }}>
@@ -1668,9 +1668,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                           {selectedUserDetails.orders.map((ord) => (
                             <tr key={ord._id}>
                               <td style={{ fontWeight: 700 }}>{ord.number}</td>
-                              <td style={{ color: "#64748b" }}>{formatOrderDate(ord.createdAt, false)}</td>
+                              <td style={{ color: "#64776a" }}>{formatOrderDate(ord.createdAt, false)}</td>
                               <td>{ord.items?.map((it) => `${it.name} (${it.quantity})`).join(", ") || `${ord.items?.length || 0} items`}</td>
-                              <td style={{ fontWeight: 700, color: "#16533c" }}>{formatINR(ord.total)}</td>
+                              <td style={{ fontWeight: 700, color: "#214c34" }}>{formatINR(ord.total)}</td>
                               <td>
                                 <span style={{ textTransform: "uppercase", fontSize: "11px", fontWeight: 600 }}>
                                   {ord.payment?.method || "—"} ({ord.payment?.status || "—"})
@@ -1681,8 +1681,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                   className="gl-admin-user-count-pill"
                                   style={{
                                     fontSize: "11px",
-                                    background: ord.status === "Delivered" ? "#daf5e5" : ord.status === "Cancelled" ? "#fee2e2" : "#f1f5f9",
-                                    color: ord.status === "Delivered" ? "#0f593b" : ord.status === "Cancelled" ? "#b91c1c" : "#334155",
+                                    background: ord.status === "Delivered" ? "#e3efdf" : ord.status === "Cancelled" ? "#fee2e2" : "#edf3e9",
+                                    color: ord.status === "Delivered" ? "#47764d" : ord.status === "Cancelled" ? "#b91c1c" : "#334155",
                                     fontWeight: 700,
                                   }}
                                 >
@@ -1700,7 +1700,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                 <div className="gl-admin-order-box">
                   <h4>Wallet Activity ({selectedUserDetails.wallet?.transactions?.length || 0})</h4>
                   {(!selectedUserDetails.wallet?.transactions || selectedUserDetails.wallet.transactions.length === 0) ? (
-                    <p style={{ color: "#64748b", margin: 0 }}>No wallet transactions recorded for this customer.</p>
+                    <p style={{ color: "#64776a", margin: 0 }}>No wallet transactions recorded for this customer.</p>
                   ) : (
                     <div style={{ maxHeight: "180px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" }}>
                       {selectedUserDetails.wallet.transactions.map((tx, idx) => (
@@ -1718,12 +1718,12 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                           }}
                         >
                           <div>
-                            <strong style={{ color: tx.type === "credit" ? "#166534" : "#b91c1c" }}>
+                            <strong style={{ color: tx.type === "credit" ? "#214c34" : "#b91c1c" }}>
                               {tx.type === "credit" ? "+" : "-"}{formatINR(tx.amount)}
                             </strong>{" "}
-                            <span style={{ color: "#475569" }}>· {tx.description || tx.source}</span>
+                            <span style={{ color: "#64776a" }}>· {tx.description || tx.source}</span>
                           </div>
-                          <span style={{ color: "#94a3b8", fontSize: "11px" }}>
+                          <span style={{ color: "#8b9b8d", fontSize: "11px" }}>
                             {formatOrderDate(tx.createdAt, true)}
                           </span>
                         </div>

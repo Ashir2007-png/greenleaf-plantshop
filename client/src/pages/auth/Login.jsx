@@ -239,7 +239,7 @@ export default function Login() {
           backgroundColor: "#f4f7f4",
         }}
       >
-        <div style={{ textAlign: "center", color: "#2d6a4f" }}>
+        <div style={{ textAlign: "center", color: "#47764d" }}>
           <GreenLeafLogo
             variant="dark"
             style={{ height: "48px", width: "auto", margin: "0 auto 16px" }}
@@ -248,7 +248,7 @@ export default function Login() {
             style={{
               fontSize: "1rem",
               fontWeight: 500,
-              color: "#2d6a4f",
+              color: "#47764d",
               margin: 0,
             }}
           >

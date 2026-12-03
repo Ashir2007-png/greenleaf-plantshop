@@ -1,5 +1,5 @@
 .site-footer {
-  background: #102e21;
+  background: #173c2a;
   color: #edf5ee;
   font-family: "Plus Jakarta Sans", sans-serif;
   padding: 64px max(24px, calc((100vw - 1240px) / 2)) 0;
@@ -34,10 +34,10 @@
   text-decoration: none;
   transition: background 0.2s, border-color 0.2s;
 }
-.site-footer__shop-link:hover { background: #28563a; border-color: #a0bba7; }
+.site-footer__shop-link:hover { background: #214c34; border-color: #c8dcb9; }
 .site-footer__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
 .site-footer__nav h2 {
-  color: #8ab99a;
+  color: #a9c19c;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -46,7 +46,7 @@
 }
 .site-footer__nav a {
   display: block;
-  color: #d8e7da;
+  color: #e2ebe0;
   font-size: 13px;
   line-height: 1.5;
   margin: 0 0 13px;
@@ -54,10 +54,10 @@
   transition: color 0.2s;
 }
 .site-footer__nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-.site-footer a:focus-visible { outline: 2px solid #b7efc5; outline-offset: 4px; }
+.site-footer a:focus-visible { outline: 2px solid #c8dcb9; outline-offset: 4px; }
 .site-footer__bottom {
-  border-top: 1px solid #385347;
-  color: #a7bead;
+  border-top: 1px solid #2b543c;
+  color: #b7c8b6;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -65,7 +65,7 @@
   font-size: 12px;
   padding: 20px 0 24px;
 }
-.site-footer__bottom span span { color: #8fcca0; margin-left: 5px; }
+.site-footer__bottom span span { color: #c8dcb9; margin-left: 5px; }
 @media (max-width: 640px) {
   .site-footer { padding-top: 44px; }
   .site-footer__inner { grid-template-columns: 1fr; gap: 40px; padding-bottom: 36px; }

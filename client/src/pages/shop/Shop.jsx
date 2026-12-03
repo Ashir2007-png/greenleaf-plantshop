@@ -407,7 +407,7 @@ export default function Shop() {
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.2"
-                style={{ width: "18px", height: "18px", color: "#166534" }}
+                style={{ width: "18px", height: "18px", color: "#214c34" }}
                 aria-hidden="true"
               >
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
@@ -806,7 +806,7 @@ export default function Shop() {
                               href="/admin/products"
                               onClick={(e) => e.stopPropagation()}
                               className="gl-product-add-cart-btn"
-                              style={{ background: "#224e39", textDecoration: "none" }}
+                              style={{ background: "#214c34", textDecoration: "none" }}
                               title="Manage this product in Admin"
                             >
                               <svg

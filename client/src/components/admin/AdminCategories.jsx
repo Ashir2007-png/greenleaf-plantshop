@@ -599,7 +599,7 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
               )}
 
               <div style={{ marginTop: "10px" }}>
-                <label className="gl-form-label" style={{ fontSize: "12px", color: "#61786c" }}>
+                <label className="gl-form-label" style={{ fontSize: "12px", color: "#64776a" }}>
                   Or Direct Image URL / Cloudinary Link
                 </label>
                 <input
@@ -644,8 +644,8 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
           isLoading={deleteBusy}
           onConfirm={handleConfirmDelete}
         >
-          <div style={{ background: "#f8faf9", padding: "14px", borderRadius: "10px", border: "1px solid #e5ece7" }}>
-            <strong style={{ color: "#0f2e21" }}>{deleteTarget.name}</strong>
+          <div style={{ background: "#f5f8f1", padding: "14px", borderRadius: "10px", border: "1px solid #e5ece7" }}>
+            <strong style={{ color: "#183f2b" }}>{deleteTarget.name}</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#546e60" }}>
               Contains {deleteTarget.productCount || 0} associated plant specimen(s).
             </p>

@@ -1487,7 +1487,7 @@ export default function SavedAddresses() {
         {addressToDelete && (
           <div
             style={{
-              background: "#f8faf9",
+              background: "#f5f8f1",
               padding: "14px",
               borderRadius: "10px",
               border: "1px solid #e5ece7",

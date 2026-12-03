@@ -317,7 +317,7 @@ export default function ProductDetails({ productId: propProductId }) {
             <p className="gl-shop-empty-desc">
               {error || "The plant you are looking for is currently not available."}
             </p>
-            <p style={{ color: "#64748b", fontSize: "0.95rem", margin: "12px 0 20px" }}>
+            <p style={{ color: "#64776a", fontSize: "0.95rem", margin: "12px 0 20px" }}>
               Redirecting you to the plant catalog in {redirectCountdown} second{redirectCountdown === 1 ? "" : "s"}...
             </p>
             <a
@@ -460,7 +460,7 @@ export default function ProductDetails({ productId: propProductId }) {
                 }`}
               />
               {product.stock > 0 ? (
-                <span style={{ color: "#166534" }}>
+                <span style={{ color: "#214c34" }}>
                   In Stock ({product.stock} available)
                 </span>
               ) : (
@@ -705,7 +705,7 @@ export default function ProductDetails({ productId: propProductId }) {
                           style={{
                             fontSize: "12px",
                             fontWeight: 600,
-                            color: rp.stock > 0 ? "#166534" : "#b91c1c",
+                            color: rp.stock > 0 ? "#214c34" : "#b91c1c",
                           }}
                         >
                           {rp.stock > 0 ? "In Stock" : "Sold Out"}

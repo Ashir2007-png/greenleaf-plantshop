@@ -126,7 +126,7 @@ export default function VerifyEmail() {
           <a
             href={tokenInStorage ? "/profile" : "/login"}
             className="gl-verify-secondary-link"
-            style={{ fontWeight: 700, color: "#16533c" }}
+            style={{ fontWeight: 700, color: "#214c34" }}
           >
             {tokenInStorage ? "My Profile →" : "Sign In →"}
           </a>

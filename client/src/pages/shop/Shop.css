@@ -2,8 +2,8 @@
 
 .gl-shop-container {
   min-height: 100vh;
-  background-color: #f7faf8;
-  color: #123322;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #183f2b;
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   display: flex;
   flex-direction: column;
@@ -23,28 +23,28 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #5d7568;
+  color: #64776a;
   flex-wrap: wrap;
 }
 
 .gl-hero-breadcrumb-link {
-  color: #3f604f;
+  color: #62836a;
   text-decoration: none;
   font-weight: 500;
   transition: color 0.15s ease;
 }
 
 .gl-hero-breadcrumb-link:hover {
-  color: #1b5336;
+  color: #214c34;
   text-decoration: underline;
 }
 
 .gl-hero-breadcrumb-sep {
-  color: #a3b8ad;
+  color: #7c9380;
 }
 
 .gl-hero-breadcrumb-current {
-  color: #173827;
+  color: #173c2a;
   font-weight: 600;
 }
 
@@ -63,7 +63,7 @@
 
 .gl-shop-sidebar {
   background: #ffffff;
-  border: 1px solid #e1ebe4;
+  border: 1px solid #e2e9df;
   border-radius: 20px;
   padding: 24px;
   height: fit-content;
@@ -78,7 +78,7 @@
   justify-content: space-between;
   margin-bottom: 22px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #edf4f0;
+  border-bottom: 1px solid #f5f8f1;
 }
 
 .gl-filter-title-wrap {
@@ -90,7 +90,7 @@
 .gl-shop-filter-title {
   font-size: 17px;
   font-weight: 700;
-  color: #123322;
+  color: #183f2b;
   margin: 0;
   letter-spacing: -0.2px;
 }
@@ -98,7 +98,7 @@
 .gl-shop-reset-btn {
   background: none;
   border: none;
-  color: #166534;
+  color: #214c34;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -108,7 +108,7 @@
 }
 
 .gl-shop-reset-btn:hover {
-  color: #0f4021;
+  color: #173b28;
 }
 
 .gl-shop-filter-group {
@@ -143,7 +143,7 @@
 
 .gl-category-option input {
   margin: 0;
-  accent-color: #166534;
+  accent-color: #214c34;
 }
 
 .gl-category-count {
@@ -162,11 +162,11 @@
 .gl-shop-search-input {
   width: 100%;
   padding: 10px 40px 10px 14px;
-  background: #f4f8f5;
+  background: #fafcf9;
   border: 1px solid #d4e3da;
   border-radius: 10px;
   font-size: 13.5px;
-  color: #123322;
+  color: #183f2b;
   outline: none;
   box-sizing: border-box;
   transition: all 0.2s ease;
@@ -174,7 +174,7 @@
 
 .gl-shop-search-input:focus {
   background: #ffffff;
-  border-color: #166534;
+  border-color: #214c34;
   box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.1);
 }
 
@@ -194,7 +194,7 @@
   right: 8px;
   background: none;
   border: none;
-  color: #166534;
+  color: #214c34;
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -217,7 +217,7 @@
 
 .gl-price-chip {
   padding: 7px 10px;
-  background: #f4f8f5;
+  background: #fafcf9;
   border: 1px solid #d4e3da;
   border-radius: 8px;
   color: #274f39;
@@ -234,8 +234,8 @@
 }
 
 .gl-price-chip.active {
-  background: #166534;
-  border-color: #166534;
+  background: #214c34;
+  border-color: #214c34;
   color: #ffffff;
 }
 
@@ -278,7 +278,7 @@
 }
 
 .gl-shop-price-input:focus {
-  border-color: #166534;
+  border-color: #214c34;
   box-shadow: 0 0 0 2px rgba(22, 101, 52, 0.1);
 }
 
@@ -290,9 +290,9 @@
 .gl-shop-price-apply-btn {
   width: 100%;
   padding: 8px 12px;
-  background: #f0f7f3;
+  background: #f5f8f1;
   border: 1px solid #c2dbcb;
-  color: #14492d;
+  color: #214c34;
   font-size: 12.5px;
   font-weight: 600;
   border-radius: 8px;
@@ -301,9 +301,9 @@
 }
 
 .gl-shop-price-apply-btn:hover {
-  background: #14492d;
+  background: #214c34;
   color: #ffffff;
-  border-color: #14492d;
+  border-color: #214c34;
 }
 
 
@@ -324,7 +324,7 @@
   background: #ffffff;
   padding: 16px 20px;
   border-radius: 16px;
-  border: 1px solid #e1ebe4;
+  border: 1px solid #e2e9df;
   box-shadow: 0 2px 10px rgba(18, 56, 38, 0.02);
 }
 
@@ -334,12 +334,12 @@
 }
 
 .gl-count-text strong {
-  color: #123322;
+  color: #183f2b;
   font-weight: 700;
 }
 
 .gl-search-term-badge {
-  color: #166534;
+  color: #214c34;
   font-weight: 600;
 }
 
@@ -360,7 +360,7 @@
   border-radius: 10px;
   border: 1px solid #cfded4;
   background: #ffffff;
-  color: #123322;
+  color: #183f2b;
   font-size: 13.5px;
   font-weight: 600;
   outline: none;
@@ -369,7 +369,7 @@
 }
 
 .gl-shop-sort-select:focus {
-  border-color: #166534;
+  border-color: #214c34;
   box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.1);
 }
 
@@ -397,7 +397,7 @@
 .gl-shop-container .gl-product-card:hover {
   transform: translateY(-6px);
   box-shadow: 0 18px 40px rgba(15, 46, 30, 0.1);
-  border-color: #bfdcc8;
+  border-color: #aac5a7;
 }
 
 
@@ -454,7 +454,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #64748b;
+  color: #64776a;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   z-index: 5;
@@ -505,7 +505,7 @@
 
 .gl-product-stock-tag.in-stock {
   background: rgba(255, 255, 255, 0.95);
-  color: #166534;
+  color: #214c34;
   border: 1px solid rgba(22, 101, 52, 0.15);
 }
 
@@ -519,7 +519,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #16a34a;
+  background: #47764d;
 }
 
 .gl-product-stock-tag.out-stock .gl-stock-dot {
@@ -571,14 +571,14 @@
   font-family: "Playfair Display", Georgia, serif;
   font-size: 19px;
   font-weight: 700;
-  color: #0f2d1e;
+  color: #183f2b;
   margin: 0 0 10px 0;
   line-height: 1.35;
   transition: color 0.15s ease;
 }
 
 .gl-shop-container .gl-product-card:hover .gl-product-name {
-  color: #166534;
+  color: #214c34;
 }
 
 .gl-product-highlights {
@@ -605,7 +605,7 @@
   justify-content: space-between;
   gap: 10px;
   padding-top: 14px;
-  border-top: 1px solid #edf4f0;
+  border-top: 1px solid #f5f8f1;
 }
 
 .gl-shop-container .gl-product-price-wrap {
@@ -617,14 +617,14 @@
 .gl-shop-container .gl-product-price {
   font-size: 20px;
   font-weight: 800;
-  color: #0c2b1b;
+  color: #173c2a;
   letter-spacing: -0.3px;
   white-space: nowrap;
 }
 
 .gl-shop-container .gl-product-original-price {
   font-size: 12.5px;
-  color: #869f91;
+  color: #788c7e;
   text-decoration: line-through;
   margin-top: 1px;
   white-space: nowrap;
@@ -633,7 +633,7 @@
 .gl-product-add-cart-btn {
   height: 40px;
   padding: 0 16px;
-  background: #14492d;
+  background: #214c34;
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -657,31 +657,31 @@
 }
 
 .gl-product-add-cart-btn:hover:not(:disabled) {
-  background: #0d331f;
+  background: #173b28;
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(20, 73, 45, 0.28);
 }
 
 .gl-product-add-cart-btn:disabled {
-  background: #cbd5e1;
-  color: #64748b;
+  background: #dce7dc;
+  color: #64776a;
   cursor: not-allowed;
   box-shadow: none;
 }
 
 .gl-product-add-cart-btn.added {
-  background: #16a34a;
+  background: #47764d;
   transform: scale(1.02);
 }
 
 .gl-product-add-cart-btn.added:hover {
-  background: #15803d;
+  background: #214c34;
 }
 
 
 .gl-product-skeleton {
   background: #ffffff;
-  border: 1px solid #e5eee8;
+  border: 1px solid #e2e9df;
   border-radius: 20px;
   overflow: hidden;
   display: flex;
@@ -691,7 +691,7 @@
 .gl-skeleton-img {
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: linear-gradient(90deg, #f0f5f2 25%, #e6eee9 50%, #f0f5f2 75%);
+  background: linear-gradient(90deg, #e7ede6 25%, #e6eee9 50%, #e7ede6 75%);
   background-size: 200% 100%;
   animation: gl-shimmer 1.5s infinite;
 }
@@ -735,7 +735,7 @@
 
 .gl-shop-empty {
   background: #ffffff;
-  border: 1px solid #e1ebe4;
+  border: 1px solid #e2e9df;
   border-radius: 20px;
   padding: 60px 24px;
   text-align: center;
@@ -753,14 +753,14 @@
   align-items: center;
   justify-content: center;
   margin: 0 auto 18px;
-  color: #166534;
+  color: #214c34;
 }
 
 .gl-shop-empty-title {
   font-family: "Playfair Display", Georgia, serif;
   font-size: 22px;
   font-weight: 700;
-  color: #123322;
+  color: #183f2b;
   margin: 0 0 10px 0;
 }
 
@@ -773,7 +773,7 @@
 
 .gl-reset-filters-btn {
   padding: 10px 22px;
-  background: #14492d;
+  background: #214c34;
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -784,7 +784,7 @@
 }
 
 .gl-reset-filters-btn:hover {
-  background: #0d331f;
+  background: #173b28;
   box-shadow: 0 4px 14px rgba(20, 73, 45, 0.25);
 }
 
@@ -816,13 +816,13 @@
 }
 
 .gl-shop-page-btn:hover:not(:disabled) {
-  background: #f0f7f3;
+  background: #f5f8f1;
   border-color: #b5d3c1;
 }
 
 .gl-shop-page-btn.active {
-  background: #14492d;
-  border-color: #14492d;
+  background: #214c34;
+  border-color: #214c34;
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(20, 73, 45, 0.2);
 }

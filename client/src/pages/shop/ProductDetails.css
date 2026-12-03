@@ -1,7 +1,7 @@
 .gl-details-container {
   min-height: 100vh;
-  background-color: #f7faf8;
-  color: #173827;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 34%), #f5f6f0;
+  color: #173c2a;
   display: flex;
   flex-direction: column;
 }
@@ -19,29 +19,29 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #5d7568;
+  color: #64776a;
   margin-bottom: 24px;
   flex-wrap: wrap;
 }
 
 .gl-breadcrumbs a {
-  color: #3f604f;
+  color: #62836a;
   text-decoration: none;
   font-weight: 500;
   transition: color 0.15s ease;
 }
 
 .gl-breadcrumbs a:hover {
-  color: #1b5336;
+  color: #214c34;
   text-decoration: underline;
 }
 
 .gl-breadcrumbs-sep {
-  color: #a3b8ad;
+  color: #7c9380;
 }
 
 .gl-breadcrumbs-current {
-  color: #173827;
+  color: #173c2a;
   font-weight: 600;
 }
 
@@ -52,7 +52,7 @@
   background: #ffffff;
   border-radius: 20px;
   padding: 36px;
-  border: 1px solid #e3ede7;
+  border: 1px solid #e2e9df;
   box-shadow: 0 4px 20px rgba(18, 56, 38, 0.04);
   margin-bottom: 48px;
 }
@@ -67,7 +67,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: #f1f6f3;
+  background: #f5f8f1;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid #dce8e1;
@@ -106,7 +106,7 @@
   border-radius: 10px;
   overflow: hidden;
   border: 2px solid transparent;
-  background: #f1f6f3;
+  background: #f5f8f1;
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
@@ -114,7 +114,7 @@
 }
 
 .gl-gallery-thumb-btn.active {
-  border-color: #1b5336;
+  border-color: #214c34;
   box-shadow: 0 0 0 2px rgba(27, 83, 54, 0.2);
 }
 
@@ -131,8 +131,8 @@
 
 .gl-details-category-pill {
   display: inline-block;
-  background: #eef6f1;
-  color: #1b5336;
+  background: #f5f8f1;
+  color: #214c34;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -146,7 +146,7 @@
 .gl-details-title {
   font-size: 32px;
   font-weight: 800;
-  color: #173827;
+  color: #173c2a;
   margin: 0 0 16px 0;
   line-height: 1.25;
   letter-spacing: -0.5px;
@@ -158,13 +158,13 @@
   gap: 14px;
   margin-bottom: 20px;
   padding-bottom: 20px;
-  border-bottom: 1px solid #edf4f0;
+  border-bottom: 1px solid #f5f8f1;
 }
 
 .gl-details-price {
   font-size: 32px;
   font-weight: 800;
-  color: #173827;
+  color: #173c2a;
 }
 
 .gl-details-original {
@@ -229,13 +229,13 @@
 .gl-details-highlight-chip svg {
   width: 14px;
   height: 14px;
-  color: #1b5336;
+  color: #214c34;
 }
 
 .gl-details-desc-title {
   font-size: 15px;
   font-weight: 700;
-  color: #173827;
+  color: #173c2a;
   margin: 0 0 8px 0;
 }
 
@@ -259,7 +259,7 @@
   align-items: center;
   border: 1px solid #cfe0d5;
   border-radius: 10px;
-  background: #fbfdfc;
+  background: #fafcf9;
   overflow: hidden;
 }
 
@@ -270,7 +270,7 @@
   border: none;
   font-size: 18px;
   font-weight: 600;
-  color: #173827;
+  color: #173c2a;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -279,7 +279,7 @@
 }
 
 .gl-qty-btn:hover:not(:disabled) {
-  background: #eef6f1;
+  background: #f5f8f1;
 }
 
 .gl-qty-btn:disabled {
@@ -292,7 +292,7 @@
   text-align: center;
   font-size: 16px;
   font-weight: 700;
-  color: #173827;
+  color: #173c2a;
 }
 
 .gl-btn-add-cart {
@@ -300,8 +300,8 @@
   min-width: 140px;
   height: 46px;
   background: #ffffff;
-  color: #1b5336;
-  border: 2px solid #1b5336;
+  color: #214c34;
+  border: 2px solid #214c34;
   border-radius: 10px;
   font-size: 15px;
   font-weight: 700;
@@ -314,20 +314,20 @@
 }
 
 .gl-btn-add-cart:hover:not(:disabled) {
-  background: #eef6f1;
+  background: #f5f8f1;
 }
 
 .gl-btn-add-cart:disabled {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #94a3b8;
+  background: #edf3e9;
+  border-color: #dce7dc;
+  color: #8b9b8d;
   cursor: not-allowed;
 }
 
 .gl-btn-add-cart.gl-btn-go-cart {
-  background: #1b5336;
+  background: #214c34;
   color: #ffffff;
-  border-color: #1b5336;
+  border-color: #214c34;
 }
 
 .gl-btn-add-cart.gl-btn-go-cart:hover {
@@ -339,9 +339,9 @@
   flex: 1;
   min-width: 140px;
   height: 46px;
-  background: #1b5336;
+  background: #214c34;
   color: #ffffff;
-  border: 2px solid #1b5336;
+  border: 2px solid #214c34;
   border-radius: 10px;
   font-size: 15px;
   font-weight: 700;
@@ -362,9 +362,9 @@
 }
 
 .gl-btn-buy-now:disabled {
-  background: #cbd5e1;
-  border-color: #cbd5e1;
-  color: #64748b;
+  background: #dce7dc;
+  border-color: #dce7dc;
+  color: #64776a;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
@@ -376,7 +376,7 @@
   border-radius: 10px;
   border: 1px solid #dce8e1;
   background: #ffffff;
-  color: #64748b;
+  color: #64776a;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -401,9 +401,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   padding: 20px;
-  background: #f6faf7;
+  background: #f5f8f1;
   border-radius: 12px;
-  border: 1px solid #e3ede7;
+  border: 1px solid #e2e9df;
 }
 
 .gl-perk-item {
@@ -417,7 +417,7 @@
 .gl-perk-item svg {
   width: 18px;
   height: 18px;
-  color: #1b5336;
+  color: #214c34;
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -429,7 +429,7 @@
 .gl-related-title {
   font-size: 24px;
   font-weight: 800;
-  color: #173827;
+  color: #173c2a;
   margin: 0 0 24px 0;
 }
 
@@ -438,7 +438,7 @@
   padding: 80px 24px;
   background: #ffffff;
   border-radius: 16px;
-  border: 1px solid #e3ede7;
+  border: 1px solid #e2e9df;
 }
 
 .gl-related-section .gl-shop-products-grid {
@@ -449,7 +449,7 @@
 
 .gl-related-section .gl-product-card {
   background: #ffffff;
-  border: 1px solid #e3ede7;
+  border: 1px solid #e2e9df;
   border-radius: 14px;
   overflow: hidden;
   display: flex;
@@ -467,7 +467,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: #f1f6f3;
+  background: #f5f8f1;
   overflow: hidden;
 }
 
@@ -504,7 +504,7 @@
 .gl-related-section .gl-product-category {
   font-size: 11px;
   font-weight: 600;
-  color: #5d7568;
+  color: #64776a;
   text-transform: uppercase;
   margin-bottom: 4px;
 }
@@ -512,7 +512,7 @@
 .gl-related-section .gl-product-name {
   font-size: 15px;
   font-weight: 600;
-  color: #173827;
+  color: #173c2a;
   margin: 0 0 10px;
   line-height: 1.3;
 }
@@ -523,20 +523,20 @@
   justify-content: space-between;
   margin-top: auto;
   padding-top: 8px;
-  border-top: 1px solid #f1f6f3;
+  border-top: 1px solid #f5f8f1;
 }
 
 .gl-related-section .gl-product-price {
   font-size: 16px;
   font-weight: 700;
-  color: #1b5336;
+  color: #214c34;
 }
 
 .gl-shop-toast {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  background: #173827;
+  background: #173c2a;
   color: #ffffff;
   padding: 12px 20px;
   border-radius: 8px;
