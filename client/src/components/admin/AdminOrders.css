@@ -96,6 +96,32 @@
   color: #16533c;
 }
 
+.gl-admin-return-items {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  border: 1px solid #e3ebe5;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.gl-admin-return-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+}
+
+.gl-admin-return-items li + li {
+  border-top: 1px solid #e3ebe5;
+}
+
+.gl-admin-return-history-entry + .gl-admin-return-history-entry {
+  border-top: 1px solid #dce9e1;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
 @media (max-width: 720px) {
   .gl-admin-order-modal-grid {
     grid-template-columns: 1fr;

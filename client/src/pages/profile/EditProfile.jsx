@@ -1,22 +1,14 @@
 import { useEffect, useState } from "react";
 import "./EditProfile.css";
 import Header from "../../components/common/Header.jsx";
-import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 
 import { AUTH_API } from "../../config/api.js";
-
-const profileUrl = `${AUTH_API}/me`;
-
-function getCachedUser() {
-  try {
-    const raw =
-      localStorage.getItem("greenleafUser") ||
-      sessionStorage.getItem("greenleafUser");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+  syncStoredUser,
+} from "../../utils/auth.js";
 
 function getInitials(text) {
   if (!text) return "GL";
@@ -28,15 +20,9 @@ function getInitials(text) {
 }
 
 export default function EditProfile() {
-  const cached = getCachedUser();
+  const cached = getStoredUser();
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const token = typeof window !== "undefined" ? getAuthToken() : null;
 
   const [name, setName] = useState(cached?.name || "");
   const [email, setEmail] = useState(cached?.email || "");
@@ -60,15 +46,12 @@ export default function EditProfile() {
 
     async function loadProfile() {
       try {
-        const response = await fetch(profileUrl, {
+        const response = await fetch(`${AUTH_API}/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("greenleafToken");
-          sessionStorage.removeItem("greenleafToken");
-          localStorage.removeItem("token");
-          sessionStorage.removeItem("token");
+          clearAuthStorage();
           window.location.replace("/login");
           return;
         }
@@ -84,22 +67,19 @@ export default function EditProfile() {
           setIsGoogleAuth(isGoogle);
           setMessage("");
 
-          const existing = getCachedUser() || {};
-          const merged = {
-            ...existing,
+          syncStoredUser({
             name: data.user.name,
             email: data.user.email,
             role: data.user.role,
             profileImage: data.user.profileImage,
             googleId: data.user.googleId,
             isGoogleAuth: isGoogle,
-          };
-          localStorage.setItem("greenleafUser", JSON.stringify(merged));
+          });
         } else {
           setMessage(data.message || "Could not retrieve your profile details.");
         }
       } catch {
-        setMessage("Unable to connect to the sanctuary server.");
+        setMessage("Unable to connect. Please try again.");
       } finally {
         setLoading(false);
       }
@@ -110,13 +90,7 @@ export default function EditProfile() {
 
   function syncCachedUser(updatedName) {
     try {
-      const existing = getCachedUser() || {};
-      const updated = { ...existing, name: updatedName };
-      const serialized = JSON.stringify(updated);
-      localStorage.setItem("greenleafUser", serialized);
-      if (sessionStorage.getItem("greenleafUser")) {
-        sessionStorage.setItem("greenleafUser", serialized);
-      }
+      syncStoredUser({ name: updatedName });
     } catch {
     }
   }
@@ -126,7 +100,7 @@ export default function EditProfile() {
     setMessage("");
 
     const cleanName = name.trim();
-    if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-]{2,}$/.test(cleanName)) {
+    if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(cleanName)) {
       setIsSuccess(false);
       setMessage("Please enter a valid full name without numbers (letters only).");
       return;
@@ -135,7 +109,7 @@ export default function EditProfile() {
     setSaving(true);
 
     try {
-      const response = await fetch(profileUrl, {
+      const response = await fetch(`${AUTH_API}/me`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -145,10 +119,7 @@ export default function EditProfile() {
       });
 
       if (response.status === 401 || response.status === 403) {
-        localStorage.removeItem("greenleafToken");
-        sessionStorage.removeItem("greenleafToken");
-        localStorage.removeItem("token");
-        sessionStorage.removeItem("token");
+        clearAuthStorage();
         window.location.replace("/login");
         return;
       }
@@ -157,7 +128,7 @@ export default function EditProfile() {
 
       if (response.ok) {
         setIsSuccess(true);
-        setMessage("Your sanctuary profile details have been updated successfully!");
+        setMessage("Your profile has been updated.");
         syncCachedUser(cleanName);
         setTimeout(() => {
           window.location.replace("/profile");
@@ -205,9 +176,9 @@ export default function EditProfile() {
             <span>MEMBER ACCOUNT SETTINGS</span>
           </div>
 
-          <h1 className="gl-edit-title">Edit Botanical Profile</h1>
+          <h1 className="gl-edit-title">Edit Profile</h1>
           <p className="gl-edit-subtitle">
-            Update your sanctuary display name, review account permissions, and manage your botanical profile coordinates.
+            Update your name and view your account details.
           </p>
         </div>
       </section>
@@ -217,7 +188,7 @@ export default function EditProfile() {
           {loading ? (
             <div className="gl-edit-loading">
               <div className="gl-edit-spinner" />
-              <span>Retrieving your sanctuary details...</span>
+              <span>Loading your details...</span>
             </div>
           ) : (
             <div className="gl-edit-grid">
@@ -246,7 +217,7 @@ export default function EditProfile() {
                     >
                       <span className="gl-avatar-role-dot" />
                       <span>
-                        {isAdmin ? "Sanctuary Admin" : "Active Botanical Member"}
+                        {isAdmin ? "Admin" : "Member"}
                       </span>
                     </div>
                   </div>
@@ -414,7 +385,7 @@ export default function EditProfile() {
                   <div className="gl-card-section-text">
                     <h2>Personal Identity Details</h2>
                     <p>
-                      Modify the display name used on your botanical orders and sanctuary membership.
+                      This name appears on your orders and profile.
                     </p>
                   </div>
                 </div>
@@ -551,8 +522,8 @@ export default function EditProfile() {
                         <span>Your email address is securely managed through your Google Account.</span>
                       ) : (
                         <>
-                          Email address changes require two-factor verification. Visit{" "}
-                          <a href="/change-email">Email Change Verification</a> to update your email.
+                          To update your email address, visit{" "}
+                          <a href="/change-email">Change Email</a>.
                         </>
                       )}
                     </p>
@@ -561,7 +532,7 @@ export default function EditProfile() {
                   <div className="gl-field-block">
                     <div className="gl-field-label-row">
                       <label className="gl-field-label-title">
-                        Sanctuary Role & Permissions
+                        Account Role
                       </label>
                       <span className="gl-field-label-hint">System Managed</span>
                     </div>
@@ -583,8 +554,8 @@ export default function EditProfile() {
                         disabled
                         value={
                           isAdmin
-                            ? "Sanctuary Administrator (Full Management Access)"
-                            : "Active Botanical Member (Order & Address Access)"
+                            ? "Administrator"
+                            : "Member"
                         }
                         className="gl-field-input readonly"
                       />
@@ -639,67 +610,6 @@ export default function EditProfile() {
         </div>
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-container">
-          <div className="gl-footer-main">
-            <div className="gl-footer-brand-col">
-              <div className="gl-footer-logo-badge">
-                <GreenLeafLogo className="gl-footer-logo-img" />
-              </div>
-              <p className="gl-footer-about">
-                Cultivating tranquil botanical sanctuaries for mindful modern living.
-              </p>
-            </div>
-
-            <div className="gl-footer-contact-col">
-              <h3 className="gl-contact-heading">Direct Contact</h3>
-              <ul className="gl-contact-list">
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect width="20" height="16" x="2" y="4" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                  <a href="mailto:support@greenleafplants.com">
-                    support@greenleafplants.com
-                  </a>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Mon-Fri 9am–6pm EST</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="gl-footer-bottom">
-            <p className="gl-copyright">
-              © 2025 GreenLeaf Botanical Sanctuary Inc. All rights reserved.
-            </p>
-            <div className="gl-legal-links">
-              <a href="#privacy">Privacy Policy</a>
-              <a href="#terms">Terms of Service</a>
-              <a href="#standards">Botanical Standards</a>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

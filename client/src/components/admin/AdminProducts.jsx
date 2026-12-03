@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../common/Modal.jsx";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { ADMIN_PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
 
-import { ADMIN_API, CATEGORIES_API as publicCategoriesApiUrl } from "../../config/api.js";
-
-const adminProductsApiUrl = `${ADMIN_API}/products`;
-
-export default function AdminProducts({ token }) {
+export default function AdminProducts({ token, refreshKey = 0 }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [total, setTotal] = useState(0);
@@ -13,11 +11,14 @@ export default function AdminProducts({ token }) {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 350);
   const [activeSearch, setActiveSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
 
   const [productModal, setProductModal] = useState(null);
   const [formBusy, setFormBusy] = useState(false);
@@ -54,9 +55,16 @@ export default function AdminProducts({ token }) {
   const [uploadProgress, setUploadProgress] = useState("");
   const [urlImageInput, setUrlImageInput] = useState("");
 
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch]);
+
   const fetchCategories = useCallback(async () => {
     try {
-      const res = await fetch(publicCategoriesApiUrl);
+      const res = await fetch(CATEGORIES_API);
       if (res.ok) {
         const data = await res.json();
         setCategories(data.categories || []);
@@ -67,6 +75,12 @@ export default function AdminProducts({ token }) {
   }, []);
 
   const fetchProducts = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     setError("");
     try {
@@ -78,11 +92,13 @@ export default function AdminProducts({ token }) {
         status: statusFilter,
       });
 
-      const response = await fetch(`${adminProductsApiUrl}?${queryParams.toString()}`, {
+      const response = await fetch(`${ADMIN_PRODUCTS_API}?${queryParams.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
 
       const data = await response.json().catch(() => ({}));
+      if (requestId !== requestIdRef.current) return;
       if (!response.ok) {
         throw new Error(data.message || "Could not load products");
       }
@@ -92,19 +108,25 @@ export default function AdminProducts({ token }) {
       setAllProductsCount(data.allProductsCount ?? data.total ?? 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
       setError(err.message || "Network error. Please try again.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [token, page, activeSearch, categoryFilter, statusFilter]);
 
   useEffect(() => {
     fetchCategories();
-  }, [fetchCategories]);
+  }, [fetchCategories, refreshKey]);
 
   useEffect(() => {
     fetchProducts();
-  }, [fetchProducts]);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchProducts, refreshKey]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
@@ -156,7 +178,12 @@ export default function AdminProducts({ token }) {
     setFormError("");
     setUrlImageInput("");
     setUploadProgress("");
-    setProductModal({ mode: "edit", id: prod._id });
+    setProductModal({
+      mode: "edit",
+      id: prod._id,
+      initialStock: prod.stock !== undefined ? Number(prod.stock) : 0,
+      version: prod.__v,
+    });
   }
 
   function handleAddHighlight() {
@@ -226,7 +253,7 @@ export default function AdminProducts({ token }) {
     try {
       const croppedBase64 = canvasRef.current.toDataURL("image/jpeg", 0.85);
 
-      const response = await fetch(`${adminProductsApiUrl}/upload-image`, {
+      const response = await fetch(`${ADMIN_PRODUCTS_API}/upload-image`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -301,7 +328,7 @@ export default function AdminProducts({ token }) {
 
       for (let i = 0; i < base64List.length; i++) {
         setUploadProgress(`Uploading ${i + 1} of ${base64List.length} to Cloudinary...`);
-        const response = await fetch(`${adminProductsApiUrl}/upload-image`, {
+        const response = await fetch(`${ADMIN_PRODUCTS_API}/upload-image`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -410,8 +437,21 @@ export default function AdminProducts({ token }) {
 
     try {
       const isEdit = productModal.mode === "edit";
-      const url = isEdit ? `${adminProductsApiUrl}/${productModal.id}` : adminProductsApiUrl;
+      const url = isEdit ? `${ADMIN_PRODUCTS_API}/${productModal.id}` : ADMIN_PRODUCTS_API;
       const method = isEdit ? "PUT" : "POST";
+
+      const { stock: _ignoredStock, ...restFormData } = formData;
+      const payload = {
+        ...restFormData,
+        price: priceNum,
+        discountPrice: discountNum,
+      };
+      if (!isEdit || stockNum !== productModal.initialStock) {
+        payload.stock = stockNum;
+      }
+      if (isEdit && stockNum !== productModal.initialStock && productModal.version !== undefined) {
+        payload.expectedVersion = productModal.version;
+      }
 
       const response = await fetch(url, {
         method,
@@ -419,17 +459,15 @@ export default function AdminProducts({ token }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          ...formData,
-          price: priceNum,
-          discountPrice: discountNum,
-          stock: stockNum,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 409) {
+          fetchProducts();
+        }
         throw new Error(data.message || "Failed to save product");
       }
 
@@ -444,7 +482,7 @@ export default function AdminProducts({ token }) {
 
   async function handleTogglePublish(prod) {
     try {
-      const response = await fetch(`${adminProductsApiUrl}/${prod._id}/publish`, {
+      const response = await fetch(`${ADMIN_PRODUCTS_API}/${prod._id}/publish`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -471,17 +509,23 @@ export default function AdminProducts({ token }) {
     setStockBusy(true);
     setStockError("");
     try {
-      const response = await fetch(`${adminProductsApiUrl}/${stockTarget._id}/stock`, {
+      const response = await fetch(`${ADMIN_PRODUCTS_API}/${stockTarget._id}/stock`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ stock: parsed }),
+        body: JSON.stringify({
+          stock: parsed,
+          ...(stockTarget.__v !== undefined ? { expectedVersion: stockTarget.__v } : {}),
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setStockError(data.message || "Could not update stock");
+        if (response.status === 409) {
+          fetchProducts();
+        }
         return;
       }
       setStockTarget(null);
@@ -500,8 +544,8 @@ export default function AdminProducts({ token }) {
     try {
       const isCurrentlyDeleted = deleteTarget.isDeleted;
       const url = isCurrentlyDeleted
-        ? `${adminProductsApiUrl}/${deleteTarget._id}/restore`
-        : `${adminProductsApiUrl}/${deleteTarget._id}`;
+        ? `${ADMIN_PRODUCTS_API}/${deleteTarget._id}/restore`
+        : `${ADMIN_PRODUCTS_API}/${deleteTarget._id}`;
       const method = isCurrentlyDeleted ? "PATCH" : "DELETE";
 
       const response = await fetch(url, {

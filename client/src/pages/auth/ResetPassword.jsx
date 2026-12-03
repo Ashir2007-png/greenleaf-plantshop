@@ -57,7 +57,7 @@ export default function ResetPassword() {
 
     if (!userId || !token) {
       setMessage(
-        "Reset token is missing. Please use the reset link sent to your email (or include userId and token in the URL)."
+        "Please use the password reset link sent to your email."
       );
       return;
     }
@@ -125,7 +125,7 @@ export default function ResetPassword() {
             <h1 className="gl-hero-title">Create a new password.</h1>
 
             <p className="gl-hero-desc">
-              Choose a strong, unique password to safeguard your botanical sanctuary account.
+              Choose a strong, unique password for your account.
             </p>
 
             <div className="gl-plant-card">
@@ -592,155 +592,6 @@ export default function ResetPassword() {
         </div>
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-container">
-          <div className="gl-footer-main">
-            <div className="gl-footer-brand-col">
-              <div className="gl-footer-logo-badge">
-                <GreenLeafLogo className="gl-footer-logo-img" />
-              </div>
-              <p className="gl-footer-about">
-                Cultivating tranquil botanical sanctuaries for mindful modern living.
-              </p>
-            </div>
-
-            <div className="gl-footer-contact-col">
-              <h4 className="gl-contact-heading">Direct Contact</h4>
-              <ul className="gl-contact-list">
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="20" height="16" x="2" y="4" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                  <a href="mailto:support@greenleafplants.com">
-                    support@greenleafplants.com
-                  </a>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                  </svg>
-                  <span>+1 (800) 456–7890</span>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Mon-Fri 9am–6pm EST</span>
-                </li>
-              </ul>
-
-              <div className="gl-social-section">
-                <span className="gl-social-title">Cultivate Socially</span>
-                <div className="gl-social-links">
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="GreenLeaf Botanical Website"
-                    className="gl-social-btn"
-                    title="GreenLeaf Botanical Website"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="2" x2="22" y1="12" y2="12" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z" />
-                    </svg>
-                  </a>
-                  <a
-                    href="https://www.instagram.com/houseplantclub/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Plants Community on Instagram"
-                    className="gl-social-btn"
-                    title="Plants Community on Instagram"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                    </svg>
-                  </a>
-                  <a
-                    id="botanical-community"
-                    href="https://www.reddit.com/r/houseplants/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Botanical Plant Community"
-                    className="gl-social-btn"
-                    title="Botanical Plant Community"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                      <path d="M2 21c0-3 1.85-5.36 5.08-6" />
-                    </svg>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="gl-footer-bottom">
-            <p className="gl-copyright">
-              © 2025 GreenLeaf Botanical Sanctuary Inc. All rights reserved.
-            </p>
-            <div className="gl-legal-links">
-              <a href="#privacy">Privacy Policy</a>
-              <a href="#terms">Terms of Service</a>
-              <a href="#standards">Botanical Standards</a>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

@@ -91,7 +91,7 @@ async function calculateCartTotals(cart, session = null) {
   };
 }
 
-class CartError extends Error {
+export class CartError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
@@ -104,13 +104,28 @@ function respondToCartError(res, error, message) {
 }
 
 async function readCart(user) {
-  const cart = await Cart.findOne({ user }).populate(cartProducts);
+  const cart = await Cart.findOne({ user }).populate(cartProducts).lean();
   return await calculateCartTotals(cart ?? { items: [] });
 }
 
-export async function readCheckoutCart(user, session) {
+export async function readCheckoutCart(user, session, selectedProductIds) {
+  if (selectedProductIds !== undefined && (
+    !Array.isArray(selectedProductIds) || selectedProductIds.length === 0 ||
+    selectedProductIds.some((id) => typeof id !== "string" || !isObjectId(id)) ||
+    new Set(selectedProductIds.map((id) => id.toLowerCase())).size !== selectedProductIds.length
+  )) {
+    throw new CartError(400, "Select at least one valid cart item");
+  }
   const cart = await Cart.findOne({ user }).session(session).populate(cartProducts);
-  const totals = await calculateCartTotals(cart ?? { items: [] }, session);
+  let items = cart?.items || [];
+  if (selectedProductIds !== undefined) {
+    const selected = new Set(selectedProductIds.map((id) => id.toLowerCase()));
+    items = items.filter((item) => selected.has(String(item.product?._id).toLowerCase()));
+    if (items.length !== selected.size) {
+      throw new CartError(409, "Your cart changed. Please select your items again.");
+    }
+  }
+  const totals = await calculateCartTotals({ items }, session);
   return { cart, totals };
 }
 
@@ -131,7 +146,7 @@ async function changeCart(user, mutate, create = false) {
 }
 
 async function purchasableProduct(productId) {
-  const product = await Product.findById(productId).populate("category", "isDeleted");
+  const product = await Product.findById(productId).populate("category", "isDeleted").lean();
   if (!isProductVisible(product)) {
     throw new CartError(400, "This product is currently unavailable");
   }
@@ -275,13 +290,13 @@ export async function validateCheckoutCart(req, res) {
     if (req.user?.role === "admin") {
       return res.status(403).json({ message: "Administrators cannot checkout customer carts" });
     }
-    const totals = await readCart(req.user._id);
+    const { totals } = await readCheckoutCart(req.user._id, null, req.body?.selectedProductIds);
     if (!totals.canCheckout) {
       const message = totals.items.length ? "Resolve unavailable items or quantity limits before checkout" : "Your cart is empty";
       return res.status(400).json({ ...totals, isValid: false, message });
     }
     return res.json({ ...totals, isValid: true, message: "Cart prices and stock verified" });
-  } catch {
-    return res.status(500).json({ message: "Could not validate cart for checkout" });
+  } catch (error) {
+    return respondToCartError(res, error, "Could not validate cart for checkout");
   }
 }

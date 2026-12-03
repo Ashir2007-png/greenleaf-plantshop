@@ -22,7 +22,9 @@ export async function protect(req, res, next) {
   }
 
   try {
-    const user = await User.findById(decoded.userId).select("-password");
+    const user = await User.findById(decoded.userId)
+      .select("name email role isBlocked profileImage googleId tokenVersion passwordChangedAt")
+      .lean();
 
     if (!user) {
       return res.status(401).json({
@@ -34,6 +36,20 @@ export async function protect(req, res, next) {
       return res.status(403).json({
         message: "This account is blocked",
       });
+    }
+
+    if (decoded.tokenVersion !== undefined) {
+      if (decoded.tokenVersion !== (user.tokenVersion || 0)) {
+        return res.status(401).json({
+          message: "Session expired after password change. Please log in again",
+        });
+      }
+    } else if (user.passwordChangedAt) {
+      if (!decoded.iat || decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
+        return res.status(401).json({
+          message: "Session expired after password change. Please log in again",
+        });
+      }
     }
 
     req.user = user;

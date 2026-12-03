@@ -1,5 +1,8 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import ProtectedRoute from "./components/common/ProtectedRoute.jsx";
+import Footer from "./components/common/Footer.jsx";
+import { getAuthRedirectPath } from "./utils/auth.js";
+import { navigateTo } from "./utils/navigation.js";
 
 const Login = lazy(() => import("./pages/auth/Login.jsx"));
 const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword.jsx"));
@@ -54,50 +57,53 @@ function PageLoader() {
   );
 }
 
-function getAuthToken() {
-  return (
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token")
-  );
+function RedirectTo({ to, onNavigate }) {
+  useEffect(() => {
+    const cleanTarget = to.split("?")[0] || "/";
+    window.history.replaceState({}, "", to);
+    onNavigate(normalizePath(cleanTarget));
+  }, [to, onNavigate]);
+  return <PageLoader />;
 }
 
-function getAuthRedirectPath() {
-  const token = getAuthToken();
-  if (!token) return null;
+function isInternalSpaTarget(anchor) {
+  const rawHref = anchor.getAttribute("href");
+  if (!rawHref) return null;
+  if (
+    rawHref.startsWith("#") ||
+    rawHref.startsWith("mailto:") ||
+    rawHref.startsWith("tel:") ||
+    rawHref.startsWith("javascript:")
+  ) {
+    return null;
+  }
+  if (anchor.target && anchor.target !== "_self") return null;
+  if (anchor.hasAttribute("download")) return null;
   try {
-    const raw =
-      localStorage.getItem("greenleafUser") ||
-      sessionStorage.getItem("greenleafUser");
-    if (raw && JSON.parse(raw).role === "admin") {
-      return "/admin";
+    const resolved = new URL(rawHref, window.location.origin);
+    if (resolved.origin !== window.location.origin) return null;
+    if (resolved.pathname.startsWith("/uploads/") || resolved.pathname.startsWith("/api/")) {
+      return null;
     }
-  } catch {}
-  return "/";
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return null;
+  }
 }
 
-function renderContent() {
-  const rawPath = window.location.pathname;
-  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
+function normalizePath(rawPath) {
+  return rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
+}
 
+function renderContent(path, onNavigate) {
   const authRedirect = getAuthRedirectPath();
   const isAuthPage =
     path === "/login" ||
     path === "/admin/login" ||
-    path === "/register" ||
-    path === "/forgot-password" ||
-    path === "/reset-password";
+    path === "/register";
 
   if (authRedirect && isAuthPage) {
-    window.location.replace(authRedirect);
-    return authRedirect === "/admin" ? (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard />
-      </ProtectedRoute>
-    ) : (
-      <Home />
-    );
+    return <RedirectTo to={authRedirect} onNavigate={onNavigate} />;
   }
 
   if (path === "/forgot-password") return <ForgotPassword />;
@@ -116,16 +122,14 @@ function renderContent() {
 
   if (path === "/cart" || path === "/wishlist") {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin");
-      return null;
+      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
     }
     return path === "/cart" ? <Cart /> : <Wishlist />;
   }
 
   if (path === "/checkout") {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin");
-      return null;
+      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
     }
     return (
       <ProtectedRoute>
@@ -136,8 +140,7 @@ function renderContent() {
 
   if (path === "/payment/success" || path === "/payment/failed") {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin");
-      return null;
+      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
     }
     return (
       <ProtectedRoute>
@@ -148,8 +151,7 @@ function renderContent() {
 
   if (path === "/orders") {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin/orders");
-      return null;
+      return <RedirectTo to="/admin/orders" onNavigate={onNavigate} />;
     }
     return (
       <ProtectedRoute>
@@ -160,8 +162,7 @@ function renderContent() {
 
   if (path.startsWith("/orders/")) {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin/orders");
-      return null;
+      return <RedirectTo to="/admin/orders" onNavigate={onNavigate} />;
     }
     const orderId = path.replace("/orders/", "").replace(/\/$/, "");
     return (
@@ -173,8 +174,7 @@ function renderContent() {
 
   if (path === "/wallet") {
     if (authRedirect === "/admin") {
-      window.location.replace("/admin");
-      return null;
+      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
     }
     return (
       <ProtectedRoute>
@@ -283,6 +283,63 @@ function renderContent() {
 }
 
 export default function App() {
-  return <Suspense fallback={<PageLoader />}>{renderContent()}</Suspense>;
+  const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+
+  useEffect(() => {
+    function syncLocation() {
+      setPath(normalizePath(window.location.pathname));
+    }
+
+    function handleDocumentClick(event) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const anchor = event.target?.closest?.("a[href]");
+      if (!anchor) return;
+      const target = isInternalSpaTarget(anchor);
+      if (!target) return;
+      event.preventDefault();
+      navigateTo(target);
+    }
+
+    window.addEventListener("popstate", syncLocation);
+    window.addEventListener("greenleaf-navigate", syncLocation);
+    document.addEventListener("click", handleDocumentClick);
+    return () => {
+      window.removeEventListener("popstate", syncLocation);
+      window.removeEventListener("greenleaf-navigate", syncLocation);
+      document.removeEventListener("click", handleDocumentClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const warm = () => {
+      import("./pages/shop/Shop.jsx");
+      import("./pages/shop/ProductDetails.jsx");
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 1500 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(warm, 600);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const isAdminPage = path === "/admin" || path.startsWith("/admin/");
+
+  return (
+    <Suspense fallback={<PageLoader />}>
+      {renderContent(path, setPath)}
+      {!isAdminPage && <Footer />}
+    </Suspense>
+  );
 }
 

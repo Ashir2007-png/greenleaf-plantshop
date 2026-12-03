@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import express from "express";
+import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import Address from "../models/Address.js";
+import Cart from "../models/Cart.js";
+import Category from "../models/Category.js";
+import Order from "../models/Order.js";
+import Product from "../models/Product.js";
+import User from "../models/User.js";
+import cartRoutes from "../routes/cartRoutes.js";
+import orderRoutes from "../routes/orderRoutes.js";
+
+const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
+
+test("selected cart checkout validates and purchases only selected products", { skip: !mongoUri }, async (t) => {
+  assert.match(mongoUri, /^mongodb:\/\/(127\.0\.0\.1|localhost):\d+(?:\/|$)/);
+  await mongoose.connect(mongoUri, { dbName: `greenleaf_selection_${randomUUID().replaceAll("-", "")}`, serverSelectionTimeoutMS: 5000 });
+  t.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
+  process.env.JWT_SECRET = "selected-checkout-test-secret";
+  await Promise.all([User.init(), Cart.init(), Order.init()]);
+  const app = express();
+  app.use(express.json());
+  app.use("/cart", cartRoutes);
+  app.use("/orders", orderRoutes);
+  const listener = await new Promise((resolve, reject) => {
+    const server = app.listen(0, "127.0.0.1", () => resolve(server));
+    server.once("error", reject);
+  });
+  t.after(() => new Promise((resolve) => listener.close(resolve)));
+  const user = await User.create({ name: "Selection Customer", email: "selection@example.test", googleId: "selection-test" });
+  const address = await Address.create({ userId: user._id, fullName: user.name, phone: "9000000000", addressLine1: "Test Street", city: "Kochi", state: "Kerala", postalCode: "682001", country: "India" });
+  const category = await Category.create({ name: "Selected plants" });
+  const [selected, remaining, outside] = await Product.create(["Selected", "Remaining", "Outside"].map((name) => ({ name, category: category._id, description: "Fixture", price: 600, stock: 10, images: ["fixture.jpg"] })));
+  await Cart.create({ user: user._id, items: [{ product: selected._id, quantity: 2 }, { product: remaining._id, quantity: 1 }] });
+  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+  const post = async (path, body) => {
+    const response = await fetch(`http://127.0.0.1:${listener.address().port}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+  const selection = { selectedProductIds: [selected.id] };
+  assert.equal((await post("/cart/validate-checkout", selection)).status, 200);
+  assert.equal((await post("/orders/checkout-preview", { selectedProductIds: [] })).status, 400);
+  assert.equal((await post("/orders/checkout-preview", { selectedProductIds: [selected.id, selected.id] })).status, 400);
+  assert.equal((await post("/orders/checkout-preview", { selectedProductIds: [outside.id] })).status, 409);
+  const preview = await post("/orders/checkout-preview", selection);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.subtotal, 1200);
+  assert.equal(preview.body.items.length, 1);
+  const orderBody = { ...selection, addressId: address.id, paymentMethod: "cod", checkoutKey: randomUUID(), expectedTotal: Math.round(preview.body.total * 100) };
+  const placed = await post("/orders", orderBody);
+  assert.equal(placed.status, 201);
+  assert.equal(placed.body.order.items.length, 1);
+  assert.equal(String(placed.body.order.items[0].product), selected.id);
+  assert.equal((await Product.findById(selected._id)).stock, 8);
+  assert.equal((await Product.findById(remaining._id)).stock, 10);
+  assert.deepEqual((await Cart.findOne({ user: user._id })).items.map((item) => String(item.product)), [remaining.id]);
+  assert.equal((await post("/orders", orderBody)).status, 200);
+  assert.equal((await post("/orders/checkout-preview", selection)).status, 409);
+});

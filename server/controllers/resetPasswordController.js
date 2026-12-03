@@ -43,11 +43,20 @@ export async function resetPassword(req, res) {
       .update(token)
       .digest("hex");
 
-    const resetRequest = await PasswordReset.findOneAndDelete({
-      userId: userId,
-      tokenHash: tokenHash,
-      expiresAt: { $gt: new Date() },
-    });
+    const now = new Date();
+    const leaseUntil = new Date(now.getTime() + 10_000);
+    const resetRequest = await PasswordReset.findOneAndUpdate(
+      {
+        userId: userId,
+        tokenHash: tokenHash,
+        expiresAt: { $gt: now },
+        $or: [{ processingUntil: null }, { processingUntil: { $lte: now } }],
+      },
+      {
+        $set: { processingUntil: leaseUntil },
+      },
+      { returnDocument: "after" }
+    );
 
     if (!resetRequest) {
       return res.status(400).json({
@@ -55,16 +64,30 @@ export async function resetPassword(req, res) {
       });
     }
 
-    const user = await User.findById(userId);
+    try {
+      const user = await User.findById(userId);
 
-    if (!user) {
-      return res.status(400).json({
-        message: "Account not found",
-      });
+      if (!user) {
+        await PasswordReset.updateOne(
+          { _id: resetRequest._id, tokenHash },
+          { $set: { processingUntil: null } }
+        ).catch(() => {});
+        return res.status(400).json({
+          message: "Account not found",
+        });
+      }
+
+      user.password = newPassword;
+      await user.save();
+
+      await PasswordReset.deleteOne({ _id: resetRequest._id, tokenHash }).catch(() => {});
+    } catch (saveError) {
+      await PasswordReset.updateOne(
+        { _id: resetRequest._id, tokenHash },
+        { $set: { processingUntil: null } }
+      ).catch(() => {});
+      throw saveError;
     }
-
-    user.password = newPassword;
-    await user.save();
 
     return res.json({
       message: "Password changed successfully. Please log in",

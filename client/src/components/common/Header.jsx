@@ -1,33 +1,63 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Header.css";
 import GreenLeafLogo from "./GreenLeafLogo.jsx";
 import { AUTH_API, CART_API, WISHLIST_API } from "../../config/api.js";
 import { cachedFetch, invalidateClientCache } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+  isTokenUsable,
+  syncStoredUser,
+} from "../../utils/auth.js";
 
 export default function Header({ initialSearch = "", activeNav = "" }) {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
+  const debouncedSearch = useDebouncedValue(searchTerm, 350);
+  const hasTypedSearchRef = useRef(false);
+  const lastEmittedSearchRef = useRef(null);
   const [cartCount, setCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [imgError, setImgError] = useState(false);
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const stored =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {}
-    return null;
-  });
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const rawToken = typeof window !== "undefined" ? getAuthToken() : null;
+  const token = isTokenUsable(rawToken) ? rawToken : null;
+  const [currentUser, setCurrentUser] = useState(() => (token ? getStoredUser() : null));
+
+  useEffect(() => {
+    if (rawToken && !token) {
+      clearAuthStorage();
+    }
+  }, [rawToken, token]);
+
+  useEffect(() => {
+    if (lastEmittedSearchRef.current !== null && initialSearch === lastEmittedSearchRef.current) {
+      lastEmittedSearchRef.current = null;
+      return;
+    }
+    lastEmittedSearchRef.current = null;
+    setSearchTerm(initialSearch);
+    hasTypedSearchRef.current = false;
+  }, [initialSearch]);
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      window.location.pathname !== "/shop" ||
+      !hasTypedSearchRef.current
+    ) {
+      return;
+    }
+    const query = debouncedSearch.trim();
+    lastEmittedSearchRef.current = query;
+    window.dispatchEvent(
+      new CustomEvent("greenleaf-shop-search", {
+        detail: { query },
+      })
+    );
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!token) return;
@@ -52,11 +82,19 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
           ).catch(() => null),
         ]);
 
+        if (userRes && (userRes.status === 401 || userRes.status === 403)) {
+          clearAuthStorage();
+          setCurrentUser(null);
+          setCartCount(0);
+          setWishlistCount(0);
+          return;
+        }
+
         if (userRes && userRes.ok) {
           const userData = await userRes.json();
           if (userData.user) {
             setCurrentUser(userData.user);
-            localStorage.setItem("greenleafUser", JSON.stringify(userData.user));
+            syncStoredUser(userData.user);
           }
         }
 
@@ -88,7 +126,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
         setWishlistCount(detail.wishlistCount);
       }
       if (token && detail.refreshWishlist) {
-        fetch(WISHLIST_API, { headers: { Authorization: `Bearer ${token}` } })
+        cachedFetch(WISHLIST_API, { headers: { Authorization: `Bearer ${token}` } }, 8000)
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (data && Array.isArray(data.items)) {
@@ -98,7 +136,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
           .catch(() => {});
       }
       if (token && detail.refreshCart) {
-        fetch(CART_API, { headers: { Authorization: `Bearer ${token}` } })
+        cachedFetch(CART_API, { headers: { Authorization: `Bearer ${token}` } }, 4000)
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (data) {
@@ -116,21 +154,24 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   function handleSearchSubmit(e) {
     e.preventDefault();
     const query = searchTerm.trim();
+    if (window.location.pathname === "/shop") {
+      hasTypedSearchRef.current = false;
+      lastEmittedSearchRef.current = query;
+      window.dispatchEvent(
+        new CustomEvent("greenleaf-shop-search", { detail: { query } })
+      );
+      return;
+    }
     if (query) {
-      window.location.href = `/shop?search=${encodeURIComponent(query)}`;
+      navigateTo(`/shop?q=${encodeURIComponent(query)}`);
     } else {
-      window.location.href = "/shop";
+      navigateTo("/shop");
     }
   }
 
   function handleLogout() {
     invalidateClientCache();
-    localStorage.removeItem("greenleafToken");
-    sessionStorage.removeItem("greenleafToken");
-    localStorage.removeItem("token");
-    sessionStorage.removeItem("token");
-    localStorage.removeItem("greenleafUser");
-    sessionStorage.removeItem("greenleafUser");
+    clearAuthStorage();
     window.location.href = "/login";
   }
 
@@ -143,23 +184,6 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
   return (
     <>
-      <div className="gl-store-topbar">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-          <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-        </svg>
-        <span>
-          Free express shipping on plant orders over ₹999 · 30-Day Plant Guarantee
-        </span>
-      </div>
 
       <header className="gl-store-header">
         <div className="gl-store-header-inner">
@@ -183,9 +207,16 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             </svg>
             <input
               type="text"
+              aria-label="Search products"
               placeholder="Search plants, succulents, pots..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                hasTypedSearchRef.current = true;
+                setSearchTerm(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") e.currentTarget.blur();
+              }}
               className="gl-store-search-input"
             />
           </form>
@@ -209,9 +240,6 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             </a>
             <a href="/#categories" className="gl-store-nav-link">
               Categories
-            </a>
-            <a href="/#why-cultivate" className="gl-store-nav-link">
-              Why Us
             </a>
 
             {token && currentUser?.role !== "admin" && (
@@ -270,7 +298,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
                 className={`gl-store-action-btn gl-store-cart-btn ${
                   activeNav === "cart" ? "active" : ""
                 }`}
-                title="Botanical Cart"
+                title="Cart"
               >
                 <svg
                   viewBox="0 0 24 24"

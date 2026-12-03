@@ -1,6 +1,7 @@
 import Offer from "../models/Offer.js";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
+import { parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
 import { invalidateCatalogCache } from "./productController.js";
 
 export async function getAdminOffers(req, res) {
@@ -18,9 +19,16 @@ export async function getAdminOffers(req, res) {
       filter.offerType = type;
     }
 
-    const total = await Offer.countDocuments(filter);
+    const now = new Date();
+    const [total, totalOffers, activeOffers, productOffers, categoryOffers] = await Promise.all([
+      Offer.countDocuments(filter),
+      Offer.countDocuments({ isDeleted: false }),
+      Offer.countDocuments({ isDeleted: false, isActive: true, endDate: { $gte: now } }),
+      Offer.countDocuments({ isDeleted: false, offerType: "product" }),
+      Offer.countDocuments({ isDeleted: false, offerType: "category" }),
+    ]);
     const offers = await Offer.find(filter)
-      .populate("product", "title name images price")
+      .populate("product", "name images price")
       .populate("category", "name")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -30,6 +38,12 @@ export async function getAdminOffers(req, res) {
     return res.json({
       success: true,
       offers,
+      stats: {
+        totalOffers,
+        activeOffers,
+        productOffers,
+        categoryOffers,
+      },
       pagination: {
         page,
         limit,
@@ -74,9 +88,14 @@ export async function createOffer(req, res) {
     if (!endDate) {
       return res.status(400).json({ message: "End date is required" });
     }
-    const end = new Date(endDate);
+    const end = parseIstEndDate(endDate);
     if (isNaN(end.getTime()) || end <= new Date()) {
       return res.status(400).json({ message: "End date must be in the future" });
+    }
+
+    const parsedStart = startDate ? parseIstStartDate(startDate) : new Date();
+    if (isNaN(parsedStart.getTime())) {
+      return res.status(400).json({ message: "Invalid start date" });
     }
 
     const offer = await Offer.create({
@@ -85,7 +104,7 @@ export async function createOffer(req, res) {
       discountPercentage: discount,
       product: offerType === "product" ? product : undefined,
       category: offerType === "category" ? category : undefined,
-      startDate: startDate ? new Date(startDate) : new Date(),
+      startDate: parsedStart,
       endDate: end,
     });
 
@@ -122,7 +141,7 @@ export async function updateOffer(req, res) {
     }
 
     if (endDate) {
-      const end = new Date(endDate);
+      const end = parseIstEndDate(endDate);
       if (isNaN(end.getTime())) {
         return res.status(400).json({ message: "Invalid end date" });
       }
@@ -218,7 +237,7 @@ export async function getActiveOffers(req, res) {
       startDate: { $lte: now },
       endDate: { $gte: now },
     })
-      .populate("product", "title name images price")
+      .populate("product", "name images price")
       .populate("category", "name")
       .sort({ discountPercentage: -1 })
       .lean();

@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../common/Modal.jsx";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { ADMIN_CATEGORIES_API } from "../../config/api.js";
 
-import { ADMIN_API } from "../../config/api.js";
-
-const adminApiUrl = `${ADMIN_API}/categories`;
-
-export default function AdminCategories({ token }) {
+export default function AdminCategories({ token, refreshKey = 0 }) {
   const [categories, setCategories] = useState([]);
   const [total, setTotal] = useState(0);
   const [allCategoriesCount, setAllCategoriesCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 350);
   const [activeSearch, setActiveSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
 
   const [categoryModal, setCategoryModal] = useState(null);
   const [formData, setFormData] = useState({ name: "", description: "", image: "" });
@@ -47,7 +48,7 @@ export default function AdminCategories({ token }) {
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const response = await fetch(`${adminApiUrl}/upload-image`, {
+        const response = await fetch(`${ADMIN_CATEGORIES_API}/upload-image`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -76,7 +77,20 @@ export default function AdminCategories({ token }) {
     e.target.value = "";
   }
 
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch]);
+
   const fetchCategories = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     setError("");
     try {
@@ -87,11 +101,13 @@ export default function AdminCategories({ token }) {
         status: statusFilter,
       });
 
-      const response = await fetch(`${adminApiUrl}?${queryParams.toString()}`, {
+      const response = await fetch(`${ADMIN_CATEGORIES_API}?${queryParams.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
 
       const data = await response.json().catch(() => ({}));
+      if (requestId !== requestIdRef.current) return;
       if (!response.ok) {
         throw new Error(data.message || "Could not load categories");
       }
@@ -101,15 +117,21 @@ export default function AdminCategories({ token }) {
       setAllCategoriesCount(data.allCategoriesCount ?? data.total ?? 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
       setError(err.message || "Network error. Please try again.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [token, page, activeSearch, statusFilter]);
 
   useEffect(() => {
     fetchCategories();
-  }, [fetchCategories]);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchCategories, refreshKey]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
@@ -159,7 +181,7 @@ export default function AdminCategories({ token }) {
 
     try {
       const isEdit = categoryModal.mode === "edit";
-      const url = isEdit ? `${adminApiUrl}/${categoryModal.id}` : adminApiUrl;
+      const url = isEdit ? `${ADMIN_CATEGORIES_API}/${categoryModal.id}` : ADMIN_CATEGORIES_API;
       const method = isEdit ? "PUT" : "POST";
 
       const response = await fetch(url, {
@@ -193,8 +215,8 @@ export default function AdminCategories({ token }) {
     try {
       const isCurrentlyDeleted = deleteTarget.isDeleted;
       const url = isCurrentlyDeleted
-        ? `${adminApiUrl}/${deleteTarget._id}/restore`
-        : `${adminApiUrl}/${deleteTarget._id}`;
+        ? `${ADMIN_CATEGORIES_API}/${deleteTarget._id}/restore`
+        : `${ADMIN_CATEGORIES_API}/${deleteTarget._id}`;
       const method = isCurrentlyDeleted ? "PATCH" : "DELETE";
 
       const response = await fetch(url, {

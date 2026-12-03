@@ -51,5 +51,7 @@ const offerSchema = new mongoose.Schema(
 offerSchema.index({ offerType: 1, isActive: 1, isDeleted: 1 });
 offerSchema.index({ product: 1, isActive: 1, isDeleted: 1 });
 offerSchema.index({ category: 1, isActive: 1, isDeleted: 1 });
+offerSchema.index({ isActive: 1, isDeleted: 1, offerType: 1, startDate: 1, endDate: 1 });
+offerSchema.index({ isActive: 1, isDeleted: 1, startDate: 1, endDate: 1, discountPercentage: -1 });
 
 export default mongoose.model("Offer", offerSchema);

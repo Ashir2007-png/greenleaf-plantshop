@@ -7,6 +7,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    proxy: {
+      '/uploads': 'http://localhost:5001',
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

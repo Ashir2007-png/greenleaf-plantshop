@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import useOrderUpdates from "../../hooks/useOrderUpdates.js";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import { ORDERS_API } from "../../config/api.js";
@@ -7,6 +9,7 @@ import {
   downloadOrderInvoicePdf,
   formatINR,
   formatOrderDate,
+  getOrderRefundedAmount,
   getStatusTone,
   launchRazorpayForOrder,
   ORDER_STATUSES,
@@ -14,15 +17,44 @@ import {
 } from "../../utils/orders.js";
 import "./Orders.css";
 
+function readOrdersFilterFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const parsedPage = Number(params.get("page"));
+  return {
+    search: params.get("search") || "",
+    status: params.get("status") || "all",
+    page: Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+  };
+}
+
+function returnedQuantities(order) {
+  const items = order?.items || [];
+  const quantities = items.map(() => 0);
+  const history = order?.returnHistory || [];
+  const decisions = history.length ? history : order?.returnRequest?.status === "approved" ? [order.returnRequest] : [];
+  decisions.filter((request) => request.status === "approved").forEach((request) => {
+    if (!request.items?.length) {
+      items.forEach((item, index) => { quantities[index] = item.quantity; });
+      return;
+    }
+    request.items.forEach(({ itemIndex, quantity }) => {
+      if (quantities[itemIndex] !== undefined) quantities[itemIndex] += Number(quantity) || 0;
+    });
+  });
+  return quantities;
+}
+
 export default function Orders({ orderId = null }) {
+  const initialFilterState = readOrdersFilterFromUrl();
   const [orders, setOrders] = useState([]);
   const [total, setTotal] = useState(0);
   const [allOrdersCount, setAllOrdersCount] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialFilterState.page);
   const [totalPages, setTotalPages] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchInput, setSearchInput] = useState(initialFilterState.search);
+  const [activeSearch, setActiveSearch] = useState(initialFilterState.search);
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
+  const [statusFilter, setStatusFilter] = useState(initialFilterState.status);
 
   const [order, setOrder] = useState(null);
 
@@ -37,10 +69,22 @@ export default function Orders({ orderId = null }) {
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnReason, setReturnReason] = useState("");
   const [returnError, setReturnError] = useState("");
+  const [returnQuantities, setReturnQuantities] = useState({});
+  const requestRef = useRef(0);
+  const abortControllerRef = useRef(null);
+  const pendingRefreshRef = useRef(false);
 
-  const loadOrdersList = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadOrdersList = useCallback(async ({ background = false } = {}) => {
+    const requestId = ++requestRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -48,30 +92,82 @@ export default function Orders({ orderId = null }) {
         status: statusFilter,
         search: activeSearch,
       });
-      const data = await apiFetch(`${ORDERS_API}?${params.toString()}`);
+      const data = await apiFetch(`${ORDERS_API}?${params.toString()}`, {
+        signal: controller.signal,
+      });
+      if (requestId !== requestRef.current) return;
       setOrders(data.orders || []);
       setTotal(data.total || 0);
       setAllOrdersCount(data.allOrdersCount ?? data.total ?? 0);
       setTotalPages(data.totalPages || 1);
+      if (typeof data.page === "number" && data.page !== page) setPage(data.page);
     } catch (err) {
-      setError(err.message || "Could not load your orders");
+      if (err?.name === "AbortError") return;
+      if (!background && requestId === requestRef.current) setError(err.message || "Could not load your orders");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [page, statusFilter, activeSearch]);
 
-  const loadOrderDetail = useCallback(async () => {
+  const loadOrderDetail = useCallback(async ({ background = false } = {}) => {
     if (!orderId) return;
-    setLoading(true);
-    setError("");
+    const requestId = ++requestRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
-      const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`);
+      const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
+        signal: controller.signal,
+      });
+      if (requestId !== requestRef.current) return;
       setOrder(data.order);
     } catch (err) {
-      setError(err.message || "Could not load order details");
+      if (err?.name === "AbortError") return;
+      if (!background && requestId === requestRef.current) setError(err.message || "Could not load order details");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
+  }, [orderId]);
+
+  useEffect(() => {
+    if (orderId) return;
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch, orderId]);
+
+  useEffect(() => {
+    if (orderId) return;
+    const params = new URLSearchParams();
+    if (activeSearch) params.set("search", activeSearch);
+    if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+    if (page > 1) params.set("page", String(page));
+    const query = params.toString();
+    const nextUrl = query ? `/orders?${query}` : "/orders";
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, [orderId, activeSearch, statusFilter, page]);
+
+  useEffect(() => {
+    if (orderId) return;
+    function handlePopState() {
+      const next = readOrdersFilterFromUrl();
+      setSearchInput(next.search);
+      setActiveSearch(next.search);
+      setStatusFilter(next.status);
+      setPage(next.page);
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, [orderId]);
 
   useEffect(() => {
@@ -80,7 +176,31 @@ export default function Orders({ orderId = null }) {
     } else {
       loadOrdersList();
     }
+    return () => {
+      requestRef.current += 1;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
   }, [orderId, loadOrderDetail, loadOrdersList]);
+
+  const refreshLiveOrder = useCallback(() => {
+    if (busy) {
+      pendingRefreshRef.current = true;
+      return;
+    }
+    if (orderId) loadOrderDetail({ background: true });
+    else loadOrdersList({ background: true });
+  }, [busy, orderId, loadOrderDetail, loadOrdersList]);
+
+  useOrderUpdates(refreshLiveOrder);
+
+  useEffect(() => {
+    if (!busy && pendingRefreshRef.current) {
+      pendingRefreshRef.current = false;
+      refreshLiveOrder();
+    }
+  }, [busy, refreshLiveOrder]);
 
   async function handleDownloadInvoice(targetOrder) {
     if (!targetOrder?._id || busy) return;
@@ -159,6 +279,7 @@ export default function Orders({ orderId = null }) {
       setCancelReason("");
       setFeedback(data.message || "Order cancelled successfully.");
       if (orderId) {
+        requestRef.current += 1;
         setOrder(data.order);
       } else {
         await loadOrdersList();
@@ -177,6 +298,13 @@ export default function Orders({ orderId = null }) {
   async function handleConfirmReturn() {
     if (!returnTarget || busy) return;
     const clean = returnReason.trim();
+    const items = Object.entries(returnQuantities)
+      .map(([itemIndex, quantity]) => ({ itemIndex: Number(itemIndex), quantity: Number(quantity) }))
+      .filter((item) => item.quantity > 0);
+    if (!items.length) {
+      setReturnError("Choose at least one item to return.");
+      return;
+    }
     if (clean.length < 5) {
       setReturnError("Please enter a return reason of at least 5 characters.");
       return;
@@ -188,12 +316,14 @@ export default function Orders({ orderId = null }) {
     try {
       const data = await apiFetch(`${ORDERS_API}/${returnTarget._id}/return`, {
         method: "POST",
-        body: { reason: clean },
+        body: { reason: clean, items },
       });
       setReturnTarget(null);
       setReturnReason("");
+      setReturnQuantities({});
       setFeedback(data.message || "Return request submitted.");
       if (orderId) {
+        requestRef.current += 1;
         setOrder(data.order);
       } else {
         await loadOrdersList();
@@ -228,6 +358,13 @@ export default function Orders({ orderId = null }) {
     setActiveSearch("");
   }
 
+  function openReturnRequest(targetOrder, itemIndex = null) {
+    setReturnReason("");
+    setReturnError("");
+    setReturnQuantities(itemIndex === null ? {} : { [itemIndex]: 1 });
+    setReturnTarget(targetOrder);
+  }
+
   if (orderId) {
     const activeStepIndex = order ? TRACKING_STEPS.indexOf(order.status) : -1;
     const trackerFillPercent =
@@ -235,7 +372,19 @@ export default function Orders({ orderId = null }) {
         ? Math.min(100, (activeStepIndex / (TRACKING_STEPS.length - 1)) * 100)
         : 0;
     const canCancel = order && ["Pending", "Confirmed"].includes(order.status);
-    const canReturn = order && order.status === "Delivered" && !order.returnRequest?.status;
+    const returned = returnedQuantities(order);
+    const refundNeedsAttention = order?.payment?.method === "razorpay" &&
+      (order.returnHistory || []).some((request) => request.status === "approved" &&
+        ["pending", "processing", "failed", "manual"].includes(request.refundStatus));
+    const canReturn = order && order.status === "Delivered" && order.returnRequest?.status !== "requested" && !refundNeedsAttention &&
+      order.items.some((item, index) => item.quantity > returned[index]);
+    const returnUnavailableReason = order?.status !== "Delivered"
+      ? "Available after delivery"
+      : order.returnRequest?.status === "requested"
+      ? "Available after your current return request is reviewed"
+      : refundNeedsAttention
+      ? "Available after the previous refund is resolved"
+      : "";
     const canRetry =
       order &&
       order.status === "Pending" &&
@@ -297,7 +446,7 @@ export default function Orders({ orderId = null }) {
               <h2 style={{ marginTop: 0 }}>{error ? "Could Not Load Order" : "Order Not Found"}</h2>
               <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
                 {error && (
-                  <button type="button" onClick={loadOrderDetail} className="gl-order-btn primary">
+                  <button type="button" onClick={() => loadOrderDetail()} className="gl-order-btn primary">
                     Retry
                   </button>
                 )}
@@ -382,11 +531,7 @@ export default function Orders({ orderId = null }) {
                     <button
                       type="button"
                       className="gl-order-btn"
-                      onClick={() => {
-                        setReturnReason("");
-                        setReturnError("");
-                        setReturnTarget(order);
-                      }}
+                      onClick={() => openReturnRequest(order)}
                       disabled={busy}
                     >
                       Request Return
@@ -438,6 +583,7 @@ export default function Orders({ orderId = null }) {
                           <div
                             key={step}
                             className={`gl-tracker-step ${done ? "done" : ""} ${current ? "current" : ""}`}
+                            aria-current={current ? "step" : undefined}
                           >
                             <div className="gl-tracker-dot">{done ? "✓" : idx + 1}</div>
                             <div className="gl-tracker-label">{step}</div>
@@ -448,7 +594,10 @@ export default function Orders({ orderId = null }) {
                   </div>
                 )}
 
-                {order.returnRequest?.status && (
+                {refundNeedsAttention && (
+                  <p className="gl-return-notice">Another return can be requested once the previous refund has been resolved.</p>
+                )}
+                {order.returnRequest?.status && (order.returnRequest.status === "requested" || !order.returnHistory?.length) && (
                   <div
                     style={{
                       marginTop: "14px",
@@ -461,11 +610,40 @@ export default function Orders({ orderId = null }) {
                   >
                     <strong>Return Request ({order.returnRequest.status.toUpperCase()}):</strong>{" "}
                     {order.returnRequest.reason}
+                    {order.returnRequest.status === "approved" && order.returnRequest.refundAmount != null && (
+                      <div>Refund amount: {formatINR(order.returnRequest.refundAmount)}</div>
+                    )}
+                    {order.returnRequest.items?.length > 0 && (
+                      <div className="gl-return-request-items">
+                        {order.returnRequest.items.map(({ itemIndex, quantity }) => (
+                          <div key={itemIndex}>
+                            {order.items[itemIndex]?.name || "Item"} × {quantity}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {order.returnRequest.adminNote && (
                       <div style={{ marginTop: "4px", color: "#475569" }}>
                         Admin Note: {order.returnRequest.adminNote}
                       </div>
                     )}
+                  </div>
+                )}
+                {order.returnHistory?.length > 0 && (
+                  <div className="gl-return-history">
+                    <strong>Return history</strong>
+                    {order.returnHistory.slice().reverse().map((request, index) => (
+                      <div className="gl-return-history-entry" key={`${request.requestedAt || "return"}-${index}`}>
+                        <strong>{request.status?.toUpperCase()}</strong> · {request.reason}
+                        {request.items?.length > 0 && request.items.map(({ itemIndex, quantity }) => (
+                          <div key={itemIndex}>{order.items[itemIndex]?.name || "Item"} × {quantity}</div>
+                        ))}
+                        {request.status === "approved" && request.refundAmount != null && (
+                          <div>Refund amount: {formatINR(request.refundAmount)}{request.refundStatus ? ` · ${request.refundStatus}` : ""}</div>
+                        )}
+                        {request.adminNote && <div>Admin note: {request.adminNote}</div>}
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
@@ -474,7 +652,7 @@ export default function Orders({ orderId = null }) {
                 <div>
                   <section className="gl-order-panel">
                     <h2 className="gl-order-panel-title">
-                      <span>Ordered Specimens ({order.items.length})</span>
+                      <span>Items ordered ({order.items.length})</span>
                     </h2>
                     <div className="gl-checkout-items-list">
                       {order.items.map((item, idx) => (
@@ -504,9 +682,31 @@ export default function Orders({ orderId = null }) {
                               <span className="gl-order-qty-pill">Qty: {item.quantity}</span>
                               <span>{formatINR(item.unitAmount)} each</span>
                             </div>
+                            {returned[idx] > 0 && <div className="gl-return-item-status">Returned: {returned[idx]} of {item.quantity}</div>}
+                            {order.returnRequest?.status === "requested" && (() => {
+                              const pending = order.returnRequest.items?.find((entry) => entry.itemIndex === idx)?.quantity ??
+                                (!order.returnRequest.items?.length ? item.quantity : 0);
+                              return pending > 0 ? <div className="gl-return-item-status">Return requested: {pending}</div> : null;
+                            })()}
+                            {!["Cancelled", "Returned"].includes(order.status) && item.quantity > returned[idx] && (
+                              <div className="gl-return-item-action">
+                                <button
+                                  type="button"
+                                  className="gl-return-item-button"
+                                  onClick={() => openReturnRequest(order, idx)}
+                                  disabled={!canReturn || busy}
+                                  aria-label={`Return ${item.name}`}
+                                >
+                                  Return this item
+                                </button>
+                                {returnUnavailableReason && (
+                                  <span className="gl-return-item-reason">{returnUnavailableReason}</span>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <div className="gl-checkout-item-total">
-                            {formatINR(item.unitAmount * item.quantity)}
+                            {formatINR((Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100)}
                           </div>
                         </div>
                       ))}
@@ -541,20 +741,32 @@ export default function Orders({ orderId = null }) {
                         <span>Subtotal</span>
                         <strong>{formatINR(order.subtotal)}</strong>
                       </div>
+                      {Number(order.discount || order.coupon?.discount || 0) > 0 && (
+                        <div className="gl-summary-row discount" style={{ color: "#15803d" }}>
+                          <span>Discount{order.coupon?.code ? ` (${order.coupon.code})` : ""}</span>
+                          <strong>-{formatINR(order.discount || order.coupon?.discount)}</strong>
+                        </div>
+                      )}
                       <div className="gl-summary-row">
-                        <span>Express Shipping</span>
+                        <span>Shipping</span>
                         <strong className={order.shipping === 0 ? "free-ship" : ""}>
                           {order.shipping === 0 ? "FREE" : formatINR(order.shipping)}
                         </strong>
                       </div>
                       <div className="gl-summary-row">
-                        <span>GST (5% Botanical Tax)</span>
+                        <span>GST (5%)</span>
                         <strong>{formatINR(order.tax)}</strong>
                       </div>
                       <div className="gl-summary-total-row">
                         <span className="gl-total-label">Total Payable</span>
                         <span className="gl-total-price">{formatINR(order.total)}</span>
                       </div>
+                      {getOrderRefundedAmount(order) > 0 && (
+                        <div className="gl-summary-row" style={{ color: "#15803d" }}>
+                          <span>Total Refunded</span>
+                          <strong>{formatINR(getOrderRefundedAmount(order))}</strong>
+                        </div>
+                      )}
                     </div>
 
                     <div className="gl-order-meta-divider">
@@ -630,7 +842,7 @@ export default function Orders({ orderId = null }) {
           isOpen={Boolean(cancelTarget)}
           onClose={() => !busy && setCancelTarget(null)}
           title={`Cancel Order ${cancelTarget?.number || ""}?`}
-          subtitle="Eligible orders cancelled before shipment will immediately restore nursery stock and initiate any applicable refund."
+          subtitle="Cancel this order before it is shipped. Any applicable refund will be initiated."
           type="danger"
           confirmText={busy ? "Cancelling..." : "Confirm Cancellation"}
           cancelText="Keep Order"
@@ -664,14 +876,45 @@ export default function Orders({ orderId = null }) {
           isOpen={Boolean(returnTarget)}
           onClose={() => !busy && setReturnTarget(null)}
           title={`Request Return for ${returnTarget?.number || ""}`}
-          subtitle="Provide a clear reason for your return request. Our team will review it shortly."
+          subtitle="Choose the items and quantities you want to return, then tell us why."
           type="warning"
           confirmText={busy ? "Submitting..." : "Submit Return Request"}
           cancelText="Close"
           onConfirm={handleConfirmReturn}
           isLoading={busy}
+          maxWidth="560px"
         >
           <div>
+            <div className="gl-return-select-label">Items to return</div>
+            <div className="gl-return-select-list">
+              {returnTarget?.items.map((item, index) => {
+                const available = Math.max(0, item.quantity - returnedQuantities(returnTarget)[index]);
+                return (
+                  <div className="gl-return-select-item" key={`${item.product}-${index}`}>
+                    <div>
+                      <strong>{item.name}</strong>
+                      <span>{available} of {item.quantity} available to return</span>
+                    </div>
+                    <label>
+                      <span className="gl-return-quantity-label">Quantity for {item.name}</span>
+                      <select
+                        value={returnQuantities[index] || 0}
+                        disabled={busy || available === 0}
+                        onChange={(e) => {
+                          setReturnQuantities((current) => ({ ...current, [index]: Number(e.target.value) }));
+                          setReturnError("");
+                        }}
+                      >
+                        {Array.from({ length: available + 1 }, (_, quantity) => (
+                          <option value={quantity} key={quantity}>{quantity}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="gl-return-refund-help">Any refund is based on the amount paid, including the order's discount, tax and shipping. Your request will be reviewed first.</p>
             <label htmlFor="return-reason-input" style={{ fontSize: "13px", fontWeight: 700 }}>
               Return Reason (Required) *
             </label>
@@ -687,7 +930,7 @@ export default function Orders({ orderId = null }) {
               maxLength={500}
             />
             {returnError && (
-              <p style={{ color: "#dc2626", fontSize: "12.5px", fontWeight: 600, margin: "6px 0 0" }}>
+              <p role="alert" style={{ color: "#dc2626", fontSize: "12.5px", fontWeight: 600, margin: "6px 0 0" }}>
                 {returnError}
               </p>
             )}
@@ -710,7 +953,7 @@ export default function Orders({ orderId = null }) {
 
         <div className="gl-orders-header">
           <div>
-            <h1 className="gl-orders-title">My Botanical Orders</h1>
+            <h1 className="gl-orders-title">My Orders</h1>
             <p className="gl-orders-sub">
               Track shipments, retry pending payments, download PDF invoices, and manage returns.
             </p>
@@ -810,7 +1053,7 @@ export default function Orders({ orderId = null }) {
             <p style={{ color: "#5d7568" }}>{error}</p>
             <button
               type="button"
-              onClick={loadOrdersList}
+              onClick={() => loadOrdersList()}
               className="gl-order-btn primary"
               style={{ marginTop: "8px" }}
             >

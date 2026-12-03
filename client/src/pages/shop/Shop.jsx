@@ -1,64 +1,138 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import "./Shop.css";
 import Header from "../../components/common/Header.jsx";
 
-import { API_BASE } from "../../config/api.js";
+import {
+  CART_API,
+  CATEGORIES_API,
+  PRODUCTS_API,
+  WISHLIST_API,
+} from "../../config/api.js";
 import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
+import { formatINR } from "../../utils/orders.js";
+import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
+import { getAuthToken, getStoredUser } from "../../utils/auth.js";
+
+function readShopStateFromUrl() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const parsedPage = Number(urlParams.get("page"));
+  return {
+    search: urlParams.get("q") || urlParams.get("search") || "",
+    category: urlParams.get("category") || "",
+    sortBy: urlParams.get("sort") || urlParams.get("sortBy") || "newest",
+    minPrice: urlParams.get("minPrice") || "",
+    maxPrice: urlParams.get("maxPrice") || "",
+    page: Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+  };
+}
 
 export default function Shop() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const initialSearch = urlParams.get("search") || urlParams.get("q") || "";
-  const initialCategory = urlParams.get("category") || "";
+  const catalogRevision = useCatalogUpdates();
+  const productRequestRef = useRef(0);
+  const prevCatalogRevisionRef = useRef(catalogRevision);
+  const toastTimeoutRef = useRef(null);
+  const addingTimeoutRef = useRef(null);
+  const initialState = readShopStateFromUrl();
 
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialState.page);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  const [search, setSearch] = useState(initialSearch);
-  const [searchInput, setSearchInput] = useState(initialSearch);
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [sortBy, setSortBy] = useState("newest");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [appliedMinPrice, setAppliedMinPrice] = useState("");
-  const [appliedMaxPrice, setAppliedMaxPrice] = useState("");
+  const [search, setSearch] = useState(initialState.search);
+  const [selectedCategory, setSelectedCategory] = useState(initialState.category);
+  const [sortBy, setSortBy] = useState(initialState.sortBy);
+  const [minPrice, setMinPrice] = useState(initialState.minPrice);
+  const [maxPrice, setMaxPrice] = useState(initialState.maxPrice);
+  const [appliedMinPrice, setAppliedMinPrice] = useState(initialState.minPrice);
+  const [appliedMaxPrice, setAppliedMaxPrice] = useState(initialState.maxPrice);
 
   const [wishlistIds, setWishlistIds] = useState(new Set());
   const [cartProductIds, setCartProductIds] = useState(new Set());
+  const [hoveredIds, setHoveredIds] = useState(() => new Set());
   const [toastMessage, setToastMessage] = useState("");
   const [addingId, setAddingId] = useState(null);
 
-  const token =
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token");
+  const markCardHovered = useCallback((id) => {
+    setHoveredIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
 
-  const isAdmin = (() => {
-    try {
-      const raw =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      return raw ? JSON.parse(raw).role === "admin" : false;
-    } catch {
-      return false;
-    }
-  })();
+  const token = getAuthToken();
+  const isAdmin = getStoredUser()?.role === "admin";
 
   const showToast = useCallback((msg) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimeoutRef.current = setTimeout(() => {
       setToastMessage("");
+      toastTimeoutRef.current = null;
     }, 2800);
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+      if (addingTimeoutRef.current) clearTimeout(addingTimeoutRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleShopSearch(e) {
+      setSearch(e.detail?.query ?? "");
+      setPage(1);
+    }
+    function handlePopState() {
+      if (window.location.pathname !== "/shop") return;
+      const next = readShopStateFromUrl();
+      setSearch(next.search);
+      setSelectedCategory(next.category);
+      setSortBy(next.sortBy);
+      setMinPrice(next.minPrice);
+      setMaxPrice(next.maxPrice);
+      setAppliedMinPrice(next.minPrice);
+      setAppliedMaxPrice(next.maxPrice);
+      setPage(next.page);
+    }
+    window.addEventListener("greenleaf-shop-search", handleShopSearch);
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("greenleaf-navigate", handlePopState);
+    return () => {
+      window.removeEventListener("greenleaf-shop-search", handleShopSearch);
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("greenleaf-navigate", handlePopState);
+    };
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (selectedCategory) params.set("category", selectedCategory);
+    if (appliedMinPrice) params.set("minPrice", appliedMinPrice);
+    if (appliedMaxPrice) params.set("maxPrice", appliedMaxPrice);
+    if (sortBy && sortBy !== "newest") params.set("sort", sortBy);
+    if (page > 1) params.set("page", String(page));
+    const queryString = params.toString();
+    const nextUrl = queryString ? `/shop?${queryString}` : "/shop";
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, [search, selectedCategory, appliedMinPrice, appliedMaxPrice, sortBy, page]);
+
+  useEffect(() => {
     async function loadCategories() {
       try {
-        const res = await cachedFetch(`${API_BASE}/categories`, {}, 30000);
+        const res = await cachedFetch(CATEGORIES_API, {}, 60000);
         if (res.ok) {
           const data = await res.json();
           setCategories(data.categories || []);
@@ -73,7 +147,7 @@ export default function Shop() {
     async function loadWishlist() {
       try {
         const res = await cachedFetch(
-          `${API_BASE}/wishlist`,
+          WISHLIST_API,
           { headers: { Authorization: `Bearer ${token}` } },
           8000
         );
@@ -87,57 +161,52 @@ export default function Shop() {
     loadWishlist();
   }, [token]);
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
+  const fetchProducts = useCallback(async ({ background = false } = {}) => {
+    const request = ++productRequestRef.current;
+    if (!background) {
+      setLoading(true);
+    }
     try {
       const params = new URLSearchParams();
       if (search.trim()) {
-        params.set("search", search.trim());
         params.set("q", search.trim());
       }
       if (selectedCategory) params.set("category", selectedCategory);
       if (appliedMinPrice) params.set("minPrice", appliedMinPrice);
       if (appliedMaxPrice) params.set("maxPrice", appliedMaxPrice);
-      params.set("sortBy", sortBy);
       params.set("sort", sortBy);
       params.set("page", String(page));
       params.set("limit", "12");
 
-      const res = await cachedFetch(`${API_BASE}/products?${params.toString()}`, {}, 15000);
+      const res = await cachedFetch(`${PRODUCTS_API}?${params.toString()}`, {}, 30000);
       if (res.ok) {
         const data = await res.json();
+        if (request !== productRequestRef.current) return;
         setProducts(data.products || []);
         setTotal(data.total || 0);
         setTotalPages(data.totalPages || 1);
+        if (typeof data.page === "number" && data.page !== page) {
+          setPage(data.page);
+        }
         if (data.availableCategories && data.availableCategories.length > 0) {
           setCategories(data.availableCategories);
         }
       }
     } catch {
-      setProducts([]);
+      if (request === productRequestRef.current && !background) setProducts([]);
     } finally {
-      setLoading(false);
+      if (request === productRequestRef.current) setLoading(false);
     }
   }, [search, selectedCategory, appliedMinPrice, appliedMaxPrice, sortBy, page]);
 
   useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    const isCatalogOnlyRefresh = prevCatalogRevisionRef.current !== catalogRevision;
+    prevCatalogRevisionRef.current = catalogRevision;
+    fetchProducts({ background: isCatalogOnlyRefresh });
+  }, [fetchProducts, catalogRevision]);
 
   function handleCategoryChange(catId) {
     setSelectedCategory(catId);
-    setPage(1);
-  }
-
-  function handleSearchSubmit(e) {
-    e.preventDefault();
-    setSearch(searchInput.trim());
-    setPage(1);
-  }
-
-  function handleClearSearch() {
-    setSearchInput("");
-    setSearch("");
     setPage(1);
   }
 
@@ -157,7 +226,6 @@ export default function Shop() {
   }
 
   function handleResetFilters() {
-    setSearchInput("");
     setSearch("");
     setSelectedCategory("");
     setMinPrice("");
@@ -171,12 +239,12 @@ export default function Shop() {
   async function handleToggleWishlist(e, productId) {
     e.stopPropagation();
     if (!token) {
-      window.location.href = "/login";
+      navigateTo("/login");
       return;
     }
 
     try {
-      const res = await fetch(`${API_BASE}/wishlist/toggle`, {
+      const res = await fetch(`${WISHLIST_API}/toggle`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -212,9 +280,11 @@ export default function Shop() {
 
     async function loadCartIds() {
       try {
-        const res = await fetch(`${API_BASE}/cart`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await cachedFetch(
+          CART_API,
+          { headers: { Authorization: `Bearer ${token}` } },
+          4000
+        );
         if (res.ok) {
           const data = await res.json();
           if (active) {
@@ -230,7 +300,7 @@ export default function Shop() {
     loadCartIds();
 
     function onCountsUpdate(e) {
-      if (e.detail?.refreshCart || e.detail?.cartCount !== undefined) {
+      if (e.detail?.refreshCart) {
         loadCartIds();
       }
     }
@@ -245,18 +315,18 @@ export default function Shop() {
   async function handleAddToCart(e, product) {
     e.stopPropagation();
     if (!token) {
-      window.location.href = "/login";
+      navigateTo("/login");
       return;
     }
 
     if (cartProductIds.has(product._id)) {
-      window.location.href = "/cart";
+      navigateTo("/cart");
       return;
     }
 
     setAddingId(product._id);
     try {
-      const res = await fetch(`${API_BASE}/cart/add`, {
+      const res = await fetch(`${CART_API}/add`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -279,7 +349,6 @@ export default function Shop() {
         }
         notifyCountsUpdated({
           ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
-          refreshCart: true,
           ...(wasWishlisted ? { refreshWishlist: true } : {}),
         });
       } else {
@@ -291,7 +360,11 @@ export default function Shop() {
     } catch {
       showToast("Error adding item to cart");
     } finally {
-      setTimeout(() => setAddingId(null), 600);
+      if (addingTimeoutRef.current) clearTimeout(addingTimeoutRef.current);
+      addingTimeoutRef.current = setTimeout(() => {
+        setAddingId(null);
+        addingTimeoutRef.current = null;
+      }, 600);
     }
   }
 
@@ -325,30 +398,6 @@ export default function Shop() {
         </div>
       </div>
 
-      <nav className="gl-shop-quick-pills" aria-label="Product categories">
-        <div className="gl-shop-quick-pills-inner">
-          <button
-            type="button"
-            className={`gl-quick-pill ${!selectedCategory ? "active" : ""}`}
-            onClick={() => handleCategoryChange("")}
-          >
-            <span>All Botanical Specimens</span>
-            <span className="gl-pill-badge">{total || categories.reduce((s, c) => s + (c.count || 0), 0) || 14}</span>
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c._id}
-              type="button"
-              className={`gl-quick-pill ${selectedCategory === c._id ? "active" : ""}`}
-              onClick={() => handleCategoryChange(c._id)}
-            >
-              <span>{c.name}</span>
-              {c.count !== undefined && <span className="gl-pill-badge">{c.count}</span>}
-            </button>
-          ))}
-        </div>
-      </nav>
-
       <div className="gl-shop-layout">
         <aside className="gl-shop-sidebar">
           <div className="gl-shop-filter-header">
@@ -363,7 +412,7 @@ export default function Shop() {
               >
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
               </svg>
-              <h2 className="gl-shop-filter-title">Refine Sanctuary</h2>
+              <h2 className="gl-shop-filter-title">Filters</h2>
             </div>
             {(selectedCategory || search || appliedMinPrice || appliedMaxPrice) && (
               <button
@@ -376,67 +425,32 @@ export default function Shop() {
             )}
           </div>
 
-          <div className="gl-shop-filter-group">
-            <span className="gl-shop-filter-label">Search Botanical</span>
-            <form onSubmit={handleSearchSubmit} className="gl-shop-search-form">
+          <fieldset className="gl-shop-filter-group gl-category-filter">
+            <legend className="gl-shop-filter-label">Categories</legend>
+            <label className="gl-category-option">
               <input
-                type="text"
-                placeholder="Search plants, trees, pots..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="gl-shop-search-input"
+                type="radio"
+                name="shop-category"
+                checked={!selectedCategory}
+                onChange={() => handleCategoryChange("")}
               />
-              {searchInput && (
-                <button
-                  type="button"
-                  onClick={handleClearSearch}
-                  className="gl-search-clear-btn"
-                  title="Clear search"
-                >
-                  ✕
-                </button>
-              )}
-              <button type="submit" className="gl-search-submit-btn" title="Search">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              </button>
-            </form>
-          </div>
-
-          <div className="gl-shop-filter-group">
-            <span className="gl-shop-filter-label">Collections</span>
-            <div className="gl-shop-category-list">
-              <label
-                className={`gl-shop-category-option ${!selectedCategory ? "selected" : ""}`}
-                onClick={() => handleCategoryChange("")}
-              >
-                <div className="gl-cat-opt-left">
-                  <span className={`gl-cat-radio ${!selectedCategory ? "checked" : ""}`} />
-                  <span className="gl-cat-name">All Collections</span>
-                </div>
-                <span className="gl-cat-count">{total || 14}</span>
+              <span>All Products</span>
+            </label>
+            {categories.map((category) => (
+              <label className="gl-category-option" key={category._id}>
+                <input
+                  type="radio"
+                  name="shop-category"
+                  checked={selectedCategory === category._id}
+                  onChange={() => handleCategoryChange(category._id)}
+                />
+                <span>{category.name}</span>
+                {category.count !== undefined && (
+                  <span className="gl-category-count">{category.count}</span>
+                )}
               </label>
-
-              {categories.map((c) => {
-                const isSelected = selectedCategory === c._id;
-                return (
-                  <label
-                    key={c._id}
-                    className={`gl-shop-category-option ${isSelected ? "selected" : ""}`}
-                    onClick={() => handleCategoryChange(c._id)}
-                  >
-                    <div className="gl-cat-opt-left">
-                      <span className={`gl-cat-radio ${isSelected ? "checked" : ""}`} />
-                      <span className="gl-cat-name">{c.name}</span>
-                    </div>
-                    {c.count !== undefined && <span className="gl-cat-count">{c.count}</span>}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+            ))}
+          </fieldset>
 
           <div className="gl-shop-filter-group">
             <span className="gl-shop-filter-label">Price Filter</span>
@@ -509,10 +523,10 @@ export default function Shop() {
           <div className="gl-shop-top-controls">
             <div className="gl-shop-count-info">
               {loading ? (
-                <div className="gl-count-shimmer">Curating specimens...</div>
+                <div className="gl-count-shimmer">Loading products...</div>
               ) : (
                 <div className="gl-count-text">
-                  Showing <strong>{products.length}</strong> of <strong>{total}</strong> botanical specimens
+                  Showing <strong>{products.length}</strong> of <strong>{total}</strong> products
                   {search && <span className="gl-search-term-badge"> matching &ldquo;{search}&rdquo;</span>}
                 </div>
               )}
@@ -568,7 +582,7 @@ export default function Shop() {
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
               </div>
-              <h3 className="gl-shop-empty-title">No botanical specimens found</h3>
+              <h3 className="gl-shop-empty-title">No products found</h3>
               <p className="gl-shop-empty-desc">
                 We couldn&apos;t find any plants matching your active criteria. Try broadening your
                 price filters or clearing your search term.
@@ -584,33 +598,46 @@ export default function Shop() {
           ) : (
             <>
               <div className="gl-shop-products-grid">
-                {products.map((p) => {
+                {products.map((p, idx) => {
                   const isWishlisted = wishlistIds.has(p._id);
+                  const finalPrice =
+                    typeof p.effectivePrice === "number"
+                      ? p.effectivePrice
+                      : typeof p.discountPrice === "number" &&
+                          p.discountPrice > 0 &&
+                          p.discountPrice < p.price
+                      ? p.discountPrice
+                      : p.price;
+                  const hasDiscount = finalPrice < p.price;
                   const discountPercent =
-                    p.discountPrice && p.discountPrice < p.price
-                      ? Math.round(((p.price - p.discountPrice) / p.price) * 100)
+                    hasDiscount && p.price > 0
+                      ? Math.round(((p.price - finalPrice) / p.price) * 100)
                       : 0;
-                  const finalPrice = p.discountPrice || p.price;
                   const primaryImg =
                     p.images && p.images[0]
                       ? p.images[0]
                       : "/catalog/products/monstera-deliciosa.jpg";
                   const secondaryImg = p.images && p.images.length > 1 ? p.images[1] : null;
+                  const showSecondary = Boolean(secondaryImg && hoveredIds.has(p._id));
 
                   return (
                     <article
                       key={p._id}
                       className="gl-product-card"
-                      onClick={() => (window.location.href = `/product/${p._id}`)}
+                      onMouseEnter={() => secondaryImg && markCardHovered(p._id)}
+                      onFocus={() => secondaryImg && markCardHovered(p._id)}
+                      onClick={() => navigateTo(`/product/${p._id}`)}
                     >
                       <div className="gl-product-img-wrap">
                         <img
                           src={primaryImg}
                           alt={p.name}
                           className={`gl-product-img gl-product-img-main ${
-                            secondaryImg ? "has-secondary" : ""
+                            showSecondary ? "has-secondary" : ""
                           }`}
-                          loading="lazy"
+                          loading={idx < 4 ? "eager" : "lazy"}
+                          fetchPriority={idx < 4 ? "high" : "auto"}
+                          decoding="async"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
                             e.currentTarget.src =
@@ -618,12 +645,13 @@ export default function Shop() {
                           }}
                         />
 
-                        {secondaryImg && (
+                        {showSecondary && (
                           <img
                             src={secondaryImg}
                             alt={`${p.name} lifestyle`}
                             className="gl-product-img gl-product-img-hover"
                             loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                               e.currentTarget.style.display = "none";
                             }}
@@ -672,7 +700,7 @@ export default function Shop() {
                       <div className="gl-product-body">
                         <div className="gl-product-meta-row">
                           <span className="gl-product-category">
-                            {p.category?.name || "Botanical Specimen"}
+                            {p.category?.name || "Product"}
                           </span>
                           <div className="gl-rating-pill">
                             <svg viewBox="0 0 24 24" style={{ width: "11px", height: "11px", fill: "#eab308" }} aria-hidden="true">
@@ -697,11 +725,11 @@ export default function Shop() {
                         <div className="gl-product-footer">
                           <div className="gl-product-price-wrap">
                             <span className="gl-product-price">
-                              ₹{finalPrice.toLocaleString()}
+                              {formatINR(finalPrice)}
                             </span>
-                            {p.discountPrice && p.discountPrice < p.price && (
+                            {hasDiscount && (
                               <span className="gl-product-original-price">
-                                ₹{p.price.toLocaleString()}
+                                {formatINR(p.price)}
                               </span>
                             )}
                           </div>
@@ -712,7 +740,7 @@ export default function Shop() {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  window.location.href = "/cart";
+                                  navigateTo("/cart");
                                 }}
                                 className="gl-product-add-cart-btn added"
                                 title="Already in cart - view cart"
@@ -779,7 +807,7 @@ export default function Shop() {
                               onClick={(e) => e.stopPropagation()}
                               className="gl-product-add-cart-btn"
                               style={{ background: "#224e39", textDecoration: "none" }}
-                              title="Manage this specimen in Admin"
+                              title="Manage this product in Admin"
                             >
                               <svg
                                 viewBox="0 0 24 24"

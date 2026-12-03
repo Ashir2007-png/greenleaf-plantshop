@@ -2,17 +2,31 @@ import mongoose from "mongoose";
 import Wishlist from "../models/Wishlist.js";
 import Product from "../models/Product.js";
 import "../models/Category.js";
-import { activeProducts, isObjectId, isProductActive } from "../utils/catalog.js";
+import { activeProducts, applyOfferToProduct, isObjectId, isProductActive } from "../utils/catalog.js";
 import { addCartProduct } from "./cartController.js";
+import { getBestActiveOffersForProducts } from "./offerController.js";
 
 async function readWishlist(user) {
-  const wishlist = await Wishlist.findOne({ user }).populate({
-    path: "products",
-    match: activeProducts,
-    select: "name price discountPrice stock images isPublished isDeleted isBlocked category",
-    populate: { path: "category", select: "name isDeleted" },
+  const wishlist = await Wishlist.findOne({ user })
+    .populate({
+      path: "products",
+      match: activeProducts,
+      select: "name price discountPrice stock images isPublished isDeleted isBlocked category",
+      populate: { path: "category", select: "name isDeleted" },
+    })
+    .lean();
+  const activeItems = (wishlist?.products ?? []).filter(isProductActive);
+  const offerMap = await getBestActiveOffersForProducts(activeItems);
+  const items = activeItems.map((product) => {
+    const offer = offerMap.get(String(product._id));
+    const { effectivePrice: resolvedPrice, activeOffer } = applyOfferToProduct(product, offer);
+    return {
+      ...product,
+      activeOffer,
+      effectivePrice: resolvedPrice,
+      discountPrice: resolvedPrice < product.price ? resolvedPrice : product.discountPrice,
+    };
   });
-  const items = (wishlist?.products ?? []).filter(isProductActive);
   return { items, count: items.length };
 }
 

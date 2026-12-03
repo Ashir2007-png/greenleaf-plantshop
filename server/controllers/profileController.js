@@ -1,4 +1,6 @@
 
+import User from "../models/User.js";
+
 export async function updateProfile(req, res) {
   try {
     const name = req.body.name;
@@ -8,24 +10,34 @@ export async function updateProfile(req, res) {
       !name.trim() ||
       name.trim().length < 2 ||
       name.trim().length > 100 ||
-      !/^[a-zA-Z\s.-]{2,100}$/.test(name.trim())
+      !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(name.trim())
     ) {
       return res.status(400).json({
         message: "Enter a valid name (letters only, min 2 characters)",
       });
     }
 
-    
-    req.user.name = name.trim();
-    await req.user.save();
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { name: name.trim() } },
+      { returnDocument: "after", runValidators: true }
+    )
+      .select("name email profileImage")
+      .lean();
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
 
     return res.json({
       message: "Profile updated successfully",
       user: {
-        id: req.user._id,
-        name: req.user.name,
-        email: req.user.email,
-        profileImage: req.user.profileImage,
+        id: updatedUser._id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+        profileImage: updatedUser.profileImage,
       },
     });
   } catch {

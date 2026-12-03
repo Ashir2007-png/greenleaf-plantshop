@@ -24,10 +24,8 @@ const couponSchema = new mongoose.Schema(
     code: {
       type: String,
       required: true,
-      unique: true,
       uppercase: true,
       trim: true,
-      index: true,
     },
     description: {
       type: String,
@@ -95,6 +93,10 @@ const couponSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+couponSchema.index(
+  { code: 1 },
+  { unique: true, partialFilterExpression: { isDeleted: false } }
+);
 couponSchema.index({ code: 1, isDeleted: 1, isActive: 1 });
 
 export default mongoose.model("Coupon", couponSchema);

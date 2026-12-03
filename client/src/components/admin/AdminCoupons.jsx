@@ -1,13 +1,27 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "../common/Modal.jsx";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import { ADMIN_COUPONS_API } from "../../config/api.js";
+import { getAuthToken } from "../../utils/auth.js";
 import "./AdminCoupons.css";
 
-export default function AdminCoupons() {
+function toIstDateInput(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+export default function AdminCoupons({ refreshKey = 0 }) {
   const [coupons, setCoupons] = useState([]);
+  const [stats, setStats] = useState({ totalCoupons: 0, activeCoupons: 0, totalRedeemed: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 350);
+  const [activeSearch, setActiveSearch] = useState("");
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -31,44 +45,63 @@ export default function AdminCoupons() {
     userUsageLimit: "1",
   });
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const token = typeof window !== "undefined" ? getAuthToken() : null;
+
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch]);
 
   const fetchCoupons = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     setError("");
     try {
-      const q = new URLSearchParams({
+      const params = new URLSearchParams({
         page: String(page),
         limit: "10",
-        ...(search ? { search } : {}),
+        ...(activeSearch ? { search: activeSearch } : {}),
         ...(status !== "all" ? { status } : {}),
       });
-      const res = await fetch(`${ADMIN_COUPONS_API}?${q}`, {
+      const response = await fetch(`${ADMIN_COUPONS_API}?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await response.json();
+      if (requestId !== requestIdRef.current) return;
+      if (response.ok && data.success) {
         setCoupons(data.coupons || []);
         setTotalPages(data.pagination?.totalPages || 1);
+        if (data.stats) {
+          setStats(data.stats);
+        }
       } else {
         setError(data.message || "Failed to load coupons");
       }
-    } catch {
+    } catch (err) {
+      if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
       setError("Network error fetching coupons");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [token, page, search, status]);
+  }, [token, page, activeSearch, status]);
 
   useEffect(() => {
     fetchCoupons();
-  }, [fetchCoupons]);
+    return () => {
+      requestIdRef.current += 1;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchCoupons, refreshKey]);
 
   function handleOpenCreate() {
     setEditingCoupon(null);
@@ -89,7 +122,7 @@ export default function AdminCoupons() {
 
   function handleOpenEdit(c) {
     setEditingCoupon(c);
-    const exp = c.expiryDate ? new Date(c.expiryDate).toISOString().slice(0, 10) : "";
+    const exp = toIstDateInput(c.expiryDate);
     setForm({
       code: c.code,
       description: c.description || "",
@@ -200,15 +233,16 @@ export default function AdminCoupons() {
   }
 
   const [currentTime] = useState(() => Date.now());
-  const activeCount = coupons.filter((c) => c.isActive && new Date(c.expiryDate).getTime() > currentTime).length;
-  const totalRedeemed = coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0);
+  const totalCouponsCount = stats.totalCoupons || coupons.length;
+  const activeCount = stats.activeCoupons ?? coupons.filter((c) => c.isActive && new Date(c.expiryDate).getTime() > currentTime).length;
+  const totalRedeemed = stats.totalRedeemed ?? coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0);
 
   return (
     <div className="gl-admin-coupons-page">
       <div className="gl-admin-stats-row">
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Total Coupons</div>
-          <div className="gl-admin-stat-value">{coupons.length}</div>
+          <div className="gl-admin-stat-value">{totalCouponsCount}</div>
         </div>
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Active Now</div>
@@ -230,10 +264,7 @@ export default function AdminCoupons() {
             type="text"
             placeholder="Search coupon code or description..."
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             className="gl-admin-search-input"
           />
           <select
@@ -317,6 +348,7 @@ export default function AdminCoupons() {
                     <td>
                       <span style={{ color: isExpired ? "#dc2626" : "inherit" }}>
                         {new Date(c.expiryDate).toLocaleDateString("en-IN", {
+                          timeZone: "Asia/Kolkata",
                           day: "numeric",
                           month: "short",
                           year: "numeric",

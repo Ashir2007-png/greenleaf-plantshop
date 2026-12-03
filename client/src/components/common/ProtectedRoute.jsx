@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import "./ProtectedRoute.css";
 
-import { AUTH_API as authUrl } from "../../config/api.js";
+import { AUTH_API } from "../../config/api.js";
+import { cachedFetch } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+  isTokenUsable,
+} from "../../utils/auth.js";
 
 export default function ProtectedRoute({ children, adminOnly = false }) {
   const [authStatus, setAuthStatus] = useState("checking");
@@ -10,37 +18,41 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
     let isMounted = true;
 
     async function verifyAuth() {
-      const token =
-        localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token");
+      const token = getAuthToken();
 
-      if (!token) {
+      if (!token || !isTokenUsable(token)) {
+        if (token) {
+          clearAuthStorage();
+        }
         if (isMounted) {
           setAuthStatus("unauthenticated");
-          window.location.replace("/login");
+          navigateTo("/login", { replace: true });
         }
         return;
       }
 
       try {
-        const response = await fetch(`${authUrl}/me`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
+        const response = await cachedFetch(
+          `${AUTH_API}/me`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
           },
-        });
+          15000
+        );
 
-        if (!response.ok) {
-          localStorage.removeItem("greenleafToken");
-          sessionStorage.removeItem("greenleafToken");
-          localStorage.removeItem("token");
-          sessionStorage.removeItem("token");
+        if (response.status === 401 || response.status === 403) {
+          clearAuthStorage();
           if (isMounted) {
             setAuthStatus("unauthenticated");
-            window.location.replace("/login");
+            navigateTo("/login", { replace: true });
           }
           return;
+        }
+
+        if (!response.ok) {
+          throw new Error(`Temporary server error (${response.status})`);
         }
 
         const data = await response.json().catch(() => ({}));
@@ -49,7 +61,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
         if (adminOnly && user?.role !== "admin") {
           if (isMounted) {
             setAuthStatus("unauthorized");
-            window.location.replace("/");
+            navigateTo("/", { replace: true });
           }
           return;
         }
@@ -58,22 +70,13 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
           setAuthStatus("authorized");
         }
       } catch {
-        const cachedUser = (() => {
-          try {
-            const raw =
-              localStorage.getItem("greenleafUser") ||
-              sessionStorage.getItem("greenleafUser");
-            return raw ? JSON.parse(raw) : null;
-          } catch {
-            return null;
-          }
-        })();
+        const cachedUser = isTokenUsable(token) ? getStoredUser() : null;
 
         if (cachedUser) {
           if (adminOnly && cachedUser.role !== "admin") {
             if (isMounted) {
               setAuthStatus("unauthorized");
-              window.location.replace("/");
+              navigateTo("/", { replace: true });
             }
             return;
           }
@@ -81,9 +84,10 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
             setAuthStatus("authorized");
           }
         } else {
+          clearAuthStorage();
           if (isMounted) {
             setAuthStatus("unauthenticated");
-            window.location.replace("/login");
+            navigateTo("/login", { replace: true });
           }
         }
       }
@@ -100,7 +104,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
     return (
       <div className="gl-auth-guard-loader" role="status" aria-live="polite">
         <div className="gl-auth-guard-spinner" />
-        <p>Verifying secure access...</p>
+        <p>Checking your account...</p>
       </div>
     );
   }

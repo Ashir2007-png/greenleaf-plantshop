@@ -76,6 +76,8 @@ productSchema.index({ isDeleted: 1, isPublished: 1, isBlocked: 1, createdAt: -1 
 productSchema.index({ isDeleted: 1, isPublished: 1, isBlocked: 1, category: 1, createdAt: -1 });
 productSchema.index({ isDeleted: 1, isPublished: 1, isBlocked: 1, stock: 1, createdAt: -1 });
 productSchema.index({ category: 1, isDeleted: 1, isPublished: 1, isBlocked: 1, stock: 1 });
+productSchema.index({ isDeleted: 1, isPublished: 1, isBlocked: 1, createdAt: -1, _id: -1, stock: 1 });
+productSchema.index({ isDeleted: 1, isPublished: 1, isBlocked: 1, category: 1, createdAt: -1, _id: -1, stock: 1 });
 productSchema.index({ createdAt: -1, _id: -1 });
 productSchema.index({ price: 1 });
 

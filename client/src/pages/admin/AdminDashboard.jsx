@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./AdminUsers.css";
 import "../../components/admin/AdminCatalog.css";
 import "../../components/admin/AdminOrders.css";
@@ -10,51 +10,31 @@ import AdminOrders from "../../components/admin/AdminOrders.jsx";
 import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
 import AdminOffers from "../../components/admin/AdminOffers.jsx";
 import { formatINR, formatOrderDate } from "../../utils/orders.js";
-
-import { ADMIN_API, API_BASE } from "../../config/api.js";
-
-const usersUrl = `${ADMIN_API}/users`;
-
-const previewUsersList = [
-  {
-    _id: "demo-2",
-    name: "Eleanor Vance",
-    email: "eleanor.vance@example.com",
-    role: "customer",
-    isBlocked: false,
-  },
-  {
-    _id: "demo-3",
-    name: "Marcus Aurelius",
-    email: "marcus@example.com",
-    role: "customer",
-    isBlocked: true,
-  },
-  {
-    _id: "demo-4",
-    name: "Beatrix Potter",
-    email: "beatrix@example.com",
-    role: "customer",
-    isBlocked: false,
-  },
-  {
-    _id: "demo-5",
-    name: "Carl Linnaeus",
-    email: "carl@example.com",
-    role: "customer",
-    isBlocked: false,
-  },
-];
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+} from "../../utils/auth.js";
 
 export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [activeTab, setActiveTab] = useState(initialTab);
-  const [users, setUsers] = useState(previewUsersList);
-  const [totalUsersCount, setTotalUsersCount] = useState(previewUsersList.length);
+  const [users, setUsers] = useState([]);
+  const [totalUsersCount, setTotalUsersCount] = useState(0);
+  const [userStats, setUserStats] = useState({
+    totalCustomers: 0,
+    activeCustomers: 0,
+    blockedCustomers: 0,
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 350);
   const [query, setQuery] = useState({ page: 1, search: "", status: "all", refreshKey: 0 });
-  const [loading, setLoading] = useState(false);
+  const [tabRefreshKey, setTabRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [message, setMessage] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
@@ -63,24 +43,26 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [userDetailsError, setUserDetailsError] = useState("");
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
   const [adminWelcomeName, setAdminWelcomeName] = useState("");
-  const [adminUser, setAdminUser] = useState(() => {
-    try {
-      const stored =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      return stored ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [adminUser, setAdminUser] = useState(() => getStoredUser());
+  const messageTimerRef = useRef(null);
+  const usersRequestRef = useRef(0);
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const token = typeof window !== "undefined" ? getAuthToken() : null;
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    return () => {
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    setQuery((q) => (q.search === trimmed ? q : { ...q, page: 1, search: trimmed }));
+  }, [debouncedSearch]);
 
   useEffect(() => {
     const justLoggedIn =
@@ -104,23 +86,25 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   }, [adminUser]);
 
   useEffect(() => {
-    window.history.pushState(null, "", window.location.href);
-
     function handlePopState() {
-      const activeToken =
-        localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token");
-
-      if (activeToken) {
-        window.history.pushState(null, "", window.location.href);
+      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+      const tabs = ["users", "categories", "products", "orders", "coupons", "offers"];
+      const tab = path === "/admin" ? "dashboard" : path.slice("/admin/".length);
+      if (path === "/admin" || (path.startsWith("/admin/") && tabs.includes(tab))) {
+        setActiveTab(tab);
       }
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  function navigateToTab(tab) {
+    if (tab === activeTab) return;
+    const path = tab === "dashboard" ? "/admin" : `/admin/${tab}`;
+    window.history.pushState(null, "", path);
+    setActiveTab(tab);
+  }
 
   useEffect(() => {
     if (!showWelcomeNotification) return;
@@ -134,7 +118,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     if (!token) return;
     async function loadAdminProfile() {
       try {
-        const response = await fetch(`${API_BASE}/auth/me`, {
+        const response = await fetch(`${AUTH_API}/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) return;
@@ -159,12 +143,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
     let role = null;
     try {
-      const storedUser =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      if (storedUser) {
-        role = JSON.parse(storedUser)?.role;
-      }
+      role = getStoredUser()?.role;
       if (!role && token) {
         const payload = JSON.parse(atob(token.split(".")[1]));
         role = payload.role;
@@ -178,8 +157,11 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     }
 
     let isMounted = true;
+    const requestId = ++usersRequestRef.current;
 
     async function loadData() {
+      setLoading(true);
+      setUsersError("");
       try {
         const params = new URLSearchParams({
           page: String(query.page),
@@ -187,36 +169,44 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           status: query.status,
         });
 
-        const response = await fetch(`${usersUrl}?${params}`, {
+        const response = await fetch(`${ADMIN_USERS_API}?${params}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("greenleafToken");
-          sessionStorage.removeItem("greenleafToken");
-          localStorage.removeItem("token");
-          sessionStorage.removeItem("token");
+          clearAuthStorage();
           window.location.replace("/login");
           return;
         }
 
-        const data = await response.json();
-        if (isMounted) {
-          if (response.ok && data.users) {
+        const data = await response.json().catch(() => ({}));
+        if (isMounted && requestId === usersRequestRef.current) {
+          if (response.ok && Array.isArray(data.users)) {
             setUsers(data.users);
-            setTotalUsersCount(data.totalUsers || data.users.length);
+            setTotalUsersCount(data.totalUsers ?? data.users.length);
+            if (data.stats) {
+              setUserStats({
+                totalCustomers: data.stats.totalCustomers ?? (data.totalUsers || 0),
+                activeCustomers: data.stats.activeCustomers ?? 0,
+                blockedCustomers: data.stats.blockedCustomers ?? 0,
+              });
+            }
             setCurrentPage(data.currentPage || 1);
             setTotalPages(data.totalPages || 1);
           } else {
-            setUsers(previewUsersList);
+            setUsers([]);
+            setTotalUsersCount(0);
+            setUsersError(data.message || "Could not load users from database.");
           }
         }
       } catch {
-        if (isMounted) {
-          setUsers(previewUsersList);
+        if (isMounted && requestId === usersRequestRef.current) {
+          setUsers([]);
+          setTotalUsersCount(0);
+          setUsersError("Connection error loading users from database.");
         }
       } finally {
-        if (isMounted) {
+        if (isMounted && requestId === usersRequestRef.current) {
           setLoading(false);
         }
       }
@@ -306,7 +296,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
     setActionLoadingId(targetId);
     try {
-      const response = await fetch(`${usersUrl}/${targetId}/block`, {
+      const response = await fetch(`${ADMIN_USERS_API}/${targetId}/block`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -335,7 +325,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
       setMessage("Connection error. Could not update user.");
     } finally {
       setActionLoadingId(null);
-      setTimeout(() => setMessage(""), 3000);
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = setTimeout(() => setMessage(""), 3000);
     }
   }
 
@@ -349,7 +340,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
     setActionLoadingId(targetId);
     try {
-      const response = await fetch(`${usersUrl}/${targetId}`, {
+      const response = await fetch(`${ADMIN_USERS_API}/${targetId}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -368,13 +359,14 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
       setMessage("Connection error. Could not delete user.");
     } finally {
       setActionLoadingId(null);
-      setTimeout(() => setMessage(""), 3000);
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = setTimeout(() => setMessage(""), 3000);
     }
   }
 
   function handleSearchSubmit(e) {
     e.preventDefault();
-    setQuery((q) => ({ ...q, page: 1, search: searchQuery }));
+    setQuery((q) => ({ ...q, page: 1, search: searchQuery.trim() }));
   }
 
   function handleResetSearch() {
@@ -387,7 +379,11 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   }
 
   function handleRefresh() {
-    setQuery((q) => ({ ...q, refreshKey: q.refreshKey + 1 }));
+    if (activeTab === "dashboard" || activeTab === "users") {
+      setQuery((q) => ({ ...q, refreshKey: q.refreshKey + 1 }));
+    } else {
+      setTabRefreshKey((k) => k + 1);
+    }
   }
 
   async function handleOpenUserDetails(userId) {
@@ -396,7 +392,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     setUserDetailsError("");
     setSelectedUserDetails(null);
     try {
-      const res = await fetch(`${usersUrl}/${userId}`, {
+      const res = await fetch(`${ADMIN_USERS_API}/${userId}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -414,24 +410,28 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   }
 
   function handleSignOut() {
-    localStorage.removeItem("greenleafToken");
-    sessionStorage.removeItem("greenleafToken");
-    localStorage.removeItem("token");
-    sessionStorage.removeItem("token");
-    localStorage.removeItem("greenleafUser");
-    sessionStorage.removeItem("greenleafUser");
+    clearAuthStorage();
     window.location.replace("/login");
   }
 
   const customerUsers = users.filter((u) => u.role !== "admin");
-  const activeUsersCount = customerUsers.filter((u) => !u.isBlocked).length;
-  const blockedUsersCount = customerUsers.filter((u) => u.isBlocked).length;
+  const totalCustomersMetric = userStats.totalCustomers || totalUsersCount || customerUsers.length;
+  const activeUsersCount = userStats.activeCustomers ?? customerUsers.filter((u) => !u.isBlocked).length;
+  const blockedUsersCount = userStats.blockedCustomers ?? customerUsers.filter((u) => u.isBlocked).length;
 
   return (
     <div className="gl-admin-page gl-admin-layout-sidebar">
       <aside className="gl-admin-sidebar">
         <div className="gl-admin-sidebar-top">
-          <a href="/admin" className="gl-admin-brand" style={{ gap: "8px" }}>
+          <a
+            href="/admin"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToTab("dashboard");
+            }}
+            className="gl-admin-brand"
+            style={{ gap: "8px" }}
+          >
             <GreenLeafLogo variant="dark" className="gl-admin-logo-img" />
             <span className="gl-admin-badge-pill">Admin</span>
           </a>
@@ -439,10 +439,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         </div>
 
         <div className="gl-admin-sidebar-section-title">Navigation</div>
-        <nav className="gl-admin-sidebar-nav">
+        <nav className="gl-admin-sidebar-nav" aria-label="Admin navigation">
           <button
             type="button"
-            onClick={() => setActiveTab("dashboard")}
+            onClick={() => navigateToTab("dashboard")}
             className={`gl-admin-sidebar-item ${
               activeTab === "dashboard" ? "active" : ""
             }`}
@@ -465,7 +465,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
           <button
             type="button"
-            onClick={() => setActiveTab("users")}
+            onClick={() => navigateToTab("users")}
             className={`gl-admin-sidebar-item ${
               activeTab === "users" ? "active" : ""
             }`}
@@ -485,13 +485,13 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </svg>
             <span>User Management</span>
             <span className="gl-admin-sidebar-count-pill">
-              {totalUsersCount || customerUsers.length}
+              {totalCustomersMetric}
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab("categories")}
+            onClick={() => navigateToTab("categories")}
             className={`gl-admin-sidebar-item ${
               activeTab === "categories" ? "active" : ""
             }`}
@@ -514,7 +514,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
           <button
             type="button"
-            onClick={() => setActiveTab("products")}
+            onClick={() => navigateToTab("products")}
             className={`gl-admin-sidebar-item ${
               activeTab === "products" ? "active" : ""
             }`}
@@ -534,7 +534,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
           <button
             type="button"
-            onClick={() => setActiveTab("orders")}
+            onClick={() => navigateToTab("orders")}
             className={`gl-admin-sidebar-item ${
               activeTab === "orders" ? "active" : ""
             }`}
@@ -556,7 +556,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
           <button
             type="button"
-            onClick={() => setActiveTab("coupons")}
+            onClick={() => navigateToTab("coupons")}
             className={`gl-admin-sidebar-item ${
               activeTab === "coupons" ? "active" : ""
             }`}
@@ -577,7 +577,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
           <button
             type="button"
-            onClick={() => setActiveTab("offers")}
+            onClick={() => navigateToTab("offers")}
             className={`gl-admin-sidebar-item ${
               activeTab === "offers" ? "active" : ""
             }`}
@@ -597,7 +597,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         </nav>
 
         <div className="gl-admin-sidebar-section-title">Quick Links</div>
-        <nav className="gl-admin-sidebar-nav">
+        <nav className="gl-admin-sidebar-nav" aria-label="Admin quick links">
           <a href="/" className="gl-admin-sidebar-item">
             <svg
               viewBox="0 0 24 24"
@@ -664,216 +664,6 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
       </aside>
 
       <div className="gl-admin-main-wrap">
-        <header className="gl-admin-navbar">
-        <div className="gl-admin-nav-inner">
-          <div className="gl-admin-nav-left">
-            <a href="/admin" className="gl-admin-brand">
-              <GreenLeafLogo variant="light" className="gl-admin-logo-img" />
-              <span className="gl-admin-badge-pill">Admin</span>
-            </a>
-          </div>
-
-          <nav className="gl-admin-nav-links">
-            <button
-              type="button"
-              onClick={() => setActiveTab("dashboard")}
-              className={`gl-admin-nav-link ${
-                activeTab === "dashboard" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="14" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-              </svg>
-              <span>Dashboard</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("users")}
-              className={`gl-admin-nav-link ${
-                activeTab === "users" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-              <span>User Management</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("categories")}
-              className={`gl-admin-nav-link ${
-                activeTab === "categories" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="14" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-              </svg>
-              <span>Categories</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("products")}
-              className={`gl-admin-nav-link ${
-                activeTab === "products" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-              </svg>
-              <span>Products</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("orders")}
-              className={`gl-admin-nav-link ${
-                activeTab === "orders" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <path d="M16 10a4 4 0 0 1-8 0" />
-              </svg>
-              <span>Orders</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("coupons")}
-              className={`gl-admin-nav-link ${
-                activeTab === "coupons" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                <line x1="7" y1="7" x2="7.01" y2="7" />
-              </svg>
-              <span>Coupons</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("offers")}
-              className={`gl-admin-nav-link ${
-                activeTab === "offers" ? "active" : ""
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              <span>Offers</span>
-            </button>
-
-            <a href="/" className="gl-admin-nav-link">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                <polyline points="9 22 9 12 15 12 15 22" />
-              </svg>
-              <span>View Store</span>
-            </a>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="gl-admin-nav-link"
-              title="Sign Out"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" x2="9" y1="12" y2="12" />
-              </svg>
-              <span>Sign Out</span>
-            </button>
-          </nav>
-        </div>
-      </header>
-
       {message && (
         <div className="gl-admin-toast-banner" style={{ margin: "16px auto", maxWidth: "1180px" }}>
           <div className="gl-admin-toast-content">
@@ -983,71 +773,55 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </div>
           </div>
 
-          <div className="gl-admin-metric-grid">
-            <div className="gl-admin-metric-card">
-              <div className="gl-admin-metric-top">
-                <span className="gl-admin-metric-label">Registered Customers</span>
-                <div className="gl-admin-metric-icon gl-icon-users">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                  </svg>
+          {(activeTab === "dashboard" || activeTab === "users") && (
+            <div className="gl-admin-metric-grid">
+              <div className="gl-admin-metric-card">
+                <div className="gl-admin-metric-top">
+                  <span className="gl-admin-metric-label">Registered Customers</span>
+                  <div className="gl-admin-metric-icon gl-icon-users">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                    </svg>
+                  </div>
                 </div>
+                <div className="gl-admin-metric-val">{totalCustomersMetric}</div>
+                <span className="gl-admin-metric-sub">Customer accounts</span>
               </div>
-              <div className="gl-admin-metric-val">{totalUsersCount || customerUsers.length}</div>
-              <span className="gl-admin-metric-sub">Customer accounts</span>
-            </div>
 
-            <div className="gl-admin-metric-card">
-              <div className="gl-admin-metric-top">
-                <span className="gl-admin-metric-label">Active Customers</span>
-                <div className="gl-admin-metric-icon gl-icon-active">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                    <polyline points="22 4 12 14.01 9 11.01" />
-                  </svg>
+              <div className="gl-admin-metric-card">
+                <div className="gl-admin-metric-top">
+                  <span className="gl-admin-metric-label">Active Customers</span>
+                  <div className="gl-admin-metric-icon gl-icon-active">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                      <polyline points="22 4 12 14.01 9 11.01" />
+                    </svg>
+                  </div>
                 </div>
+                <div className="gl-admin-metric-val gl-val-active">{activeUsersCount}</div>
+                <span className="gl-admin-metric-sub">Full access</span>
               </div>
-              <div className="gl-admin-metric-val gl-val-active">{activeUsersCount}</div>
-              <span className="gl-admin-metric-sub">Full access</span>
-            </div>
 
-            <div className="gl-admin-metric-card">
-              <div className="gl-admin-metric-top">
-                <span className="gl-admin-metric-label">Blocked Accounts</span>
-                <div className="gl-admin-metric-icon gl-icon-blocked">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
-                    <line x1="8" y1="12" x2="16" y2="12" />
-                  </svg>
+              <div className="gl-admin-metric-card">
+                <div className="gl-admin-metric-top">
+                  <span className="gl-admin-metric-label">Blocked Accounts</span>
+                  <div className="gl-admin-metric-icon gl-icon-blocked">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
+                      <line x1="8" y1="12" x2="16" y2="12" />
+                    </svg>
+                  </div>
                 </div>
+                <div className="gl-admin-metric-val gl-val-blocked">{blockedUsersCount}</div>
+                <span className="gl-admin-metric-sub">Access revoked</span>
               </div>
-              <div className="gl-admin-metric-val gl-val-blocked">{blockedUsersCount}</div>
-              <span className="gl-admin-metric-sub">Access revoked</span>
             </div>
-          </div>
+          )}
         </div>
 
         {activeTab === "dashboard" && (
           <div>
-            <div className="gl-admin-controls-card">
-              <div className="gl-admin-controls-top">
-                <div>
-                  <h3 className="gl-admin-section-subhead">Quick Actions</h3>
-                  <p className="gl-admin-section-subdesc">Jump straight to frequent administrative tasks.</p>
-                </div>
-                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("users")}
-                    className="gl-admin-btn-search"
-                  >
-                    <span>Manage User Accounts</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
             <div className="gl-admin-table-card">
               <div className="gl-admin-table-header-bar">
                 <div className="gl-admin-table-title-wrap">
@@ -1056,7 +830,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("users")}
+                  onClick={() => navigateToTab("users")}
                   className="gl-admin-link-btn"
                 >
                   View All Users →
@@ -1064,6 +838,27 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               </div>
 
               <div className="gl-admin-table-wrap">
+                {loading ? (
+                  <div className="gl-admin-loading-state">
+                    <div className="gl-admin-spinner" />
+                    <p className="gl-admin-loading-text">Loading live user records...</p>
+                  </div>
+                ) : usersError ? (
+                  <div className="gl-admin-empty-state">
+                    <h3 className="gl-admin-empty-title">Could not load users</h3>
+                    <p className="gl-admin-empty-desc">{usersError}</p>
+                    <button type="button" onClick={handleRefresh} className="gl-admin-btn-reset">
+                      Retry
+                    </button>
+                  </div>
+                ) : customerUsers.length === 0 ? (
+                  <div className="gl-admin-empty-state">
+                    <h3 className="gl-admin-empty-title">No registered customers yet</h3>
+                    <p className="gl-admin-empty-desc">
+                      Customer accounts from the live database will appear here.
+                    </p>
+                  </div>
+                ) : (
                 <table className="gl-admin-table">
                   <thead>
                     <tr>
@@ -1127,6 +922,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     ))}
                   </tbody>
                 </table>
+                )}
               </div>
             </div>
           </div>
@@ -1182,7 +978,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                       query.status === "all" ? "active" : ""
                     }`}
                   >
-                    All ({totalUsersCount || customerUsers.length})
+                    All ({totalCustomersMetric})
                   </button>
                   <button
                     type="button"
@@ -1334,24 +1130,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                               >
                                 {u.name ? u.name.trim()[0].toUpperCase() : "U"}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenUserDetails(u._id || u.id)}
-                                style={{
-                                  background: "none",
-                                  border: "none",
-                                  padding: 0,
-                                  fontWeight: 700,
-                                  color: "#16533c",
-                                  cursor: "pointer",
-                                  textDecoration: "underline",
-                                  textAlign: "left",
-                                  fontSize: "inherit",
-                                }}
-                                title="Click to view full user details"
-                              >
+                              <span style={{ fontWeight: 700, color: "#16533c" }}>
                                 {u.name}
-                              </button>
+                              </span>
                             </div>
                           </td>
                           <td style={{ color: "#4f695b" }}>{u.email}</td>
@@ -1580,26 +1361,38 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         )}
 
         {activeTab === "categories" && (
-          <AdminCategories token={token} />
+          <AdminCategories token={token} refreshKey={tabRefreshKey} />
         )}
 
         {activeTab === "products" && (
-          <AdminProducts token={token} />
+          <AdminProducts token={token} refreshKey={tabRefreshKey} />
         )}
 
         {activeTab === "orders" && (
-          <AdminOrders token={token} />
+          <AdminOrders token={token} refreshKey={tabRefreshKey} />
         )}
 
         {activeTab === "coupons" && (
-          <AdminCoupons token={token} />
+          <AdminCoupons token={token} refreshKey={tabRefreshKey} />
         )}
 
         {activeTab === "offers" && (
-          <AdminOffers token={token} />
+          <AdminOffers token={token} refreshKey={tabRefreshKey} />
         )}
 
       </main>
+      <footer className="gl-admin-page-footer">
+        <div className="gl-admin-page-footer-inner">
+          <span className="gl-admin-page-footer-brand">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 4C12 4 5 7 5 14a5 5 0 0 0 5 5c7 0 10-7 10-15Z" />
+              <path d="M4 21c2-5 5-8 11-11" />
+            </svg>
+            GreenLeaf <span>Admin</span>
+          </span>
+          <span>© {new Date().getFullYear()} GreenLeaf</span>
+        </div>
+      </footer>
       </div>
 
       <Modal

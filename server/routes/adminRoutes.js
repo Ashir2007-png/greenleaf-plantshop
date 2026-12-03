@@ -92,7 +92,12 @@ router.get("/users", async (req, res) => {
       filter.isBlocked = true;
     }
 
-    const totalUsers = await User.countDocuments(filter);
+    const [totalUsers, allCustomersCount, activeCustomersCount, blockedCustomersCount] = await Promise.all([
+      User.countDocuments(filter),
+      User.countDocuments({ role: { $ne: "admin" } }),
+      User.countDocuments({ role: { $ne: "admin" }, isBlocked: { $ne: true } }),
+      User.countDocuments({ role: { $ne: "admin" }, isBlocked: true }),
+    ]);
     const skip = (page - 1) * limit;
 
     const users = await User.find(filter)
@@ -106,6 +111,11 @@ router.get("/users", async (req, res) => {
       currentPage: page,
       totalPages: Math.ceil(totalUsers / limit),
       totalUsers,
+      stats: {
+        totalCustomers: allCustomersCount,
+        activeCustomers: activeCustomersCount,
+        blockedCustomers: blockedCustomersCount,
+      },
     });
   } catch {
     return res.status(500).json({

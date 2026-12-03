@@ -119,10 +119,48 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   }
   assert.equal(await stock(), 2);
 
+  // Item returns restore only selected stock and distribute the actual paid total.
+  const partialProduct = await Product.create({ name: "Partial succulent", category: category._id, description: "Fixture", price: 100, stock: 0, images: ["partial.jpg"] });
+  const secondProduct = await Product.create({ name: "Test fern", category: category._id, description: "Fixture", price: 200, stock: 3, images: ["fern.jpg"] });
+  const partialOrder = await Order.create({
+    number: `GL-PARTIAL-${randomUUID()}`, user: owner._id, checkoutKey: randomUUID(),
+    customer: { name: owner.name }, items: [
+      { product: partialProduct._id, name: "Partial succulent", quantity: 2, unitAmount: 100 },
+      { product: secondProduct._id, name: "Test fern", quantity: 1, unitAmount: 200 },
+    ], subtotal: 400, discount: 20, shipping: 20, tax: 0, total: 400,
+    status: "Delivered", payment: { method: "cod", status: "paid" },
+  });
+  const partialPath = `/orders/${partialOrder.id}/return`;
+  const partialAdminPath = `/admin/orders/${partialOrder.id}/return`;
+  const selected = { reason: "Item damaged", items: [{ itemIndex: 0, quantity: 1 }] };
+  assert.equal((await request(partialPath, { user: nonOwner, method: "POST", body: selected })).status, 403);
+  assert.equal((await request(partialPath, { user: owner, method: "POST", body: { ...selected, items: [{ itemIndex: 0, quantity: 3 }] } })).status, 400);
+  const submissions = await Promise.all([request(partialPath, { user: owner, method: "POST", body: selected }), request(partialPath, { user: owner, method: "POST", body: selected })]);
+  assert.deepEqual(submissions.map((r) => r.status).sort(), [200, 409]);
+  const beforeStock = (await Product.findById(partialProduct._id)).stock;
+  const beforeWallet = (await Wallet.findOne({ user: owner._id }))?.balance || 0;
+  const reviews = await Promise.all([request(partialAdminPath, { user: admin, method: "PATCH", body: { decision: "approved" } }), request(partialAdminPath, { user: admin, method: "PATCH", body: { decision: "approved" } })]);
+  assert.ok(reviews.every((r) => r.status === 200));
+  assert.equal((await Product.findById(partialProduct._id)).stock, beforeStock + 1);
+  assert.equal((await Wallet.findOne({ user: owner._id })).balance, beforeWallet + 100);
+  let partialSaved = await Order.findById(partialOrder.id);
+  assert.equal(partialSaved.status, "Delivered");
+  assert.equal(partialSaved.returnHistory.length, 1);
+  assert.equal((await request(partialPath, { user: owner, method: "POST", body: { ...selected, items: [{ itemIndex: 1, quantity: 1 }] } })).status, 200);
+  assert.equal((await request(partialAdminPath, { user: admin, method: "PATCH", body: { decision: "rejected" } })).status, 200);
+  assert.equal((await request(partialPath, { user: owner, method: "POST", body: { ...selected, items: [{ itemIndex: 1, quantity: 1 }] } })).status, 200);
+  assert.equal((await request(partialAdminPath, { user: admin, method: "PATCH", body: { decision: "approved" } })).status, 200);
+  partialSaved = await Order.findById(partialOrder.id);
+  assert.deepEqual(partialSaved.returnHistory.map((r) => r.status), ["approved", "rejected", "approved"]);
+  assert.equal((await Wallet.findOne({ user: owner._id })).balance, beforeWallet + 300);
+
   let issuedGatewayOrders = 0;
   let refunds = 0;
   let captured;
   let refundStatus = "pending";
+  const partialGatewayCalls = [];
+  const partialGatewayRefunds = new Map();
+  let failFirstPartialResponse = true;
   const networkFetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (!String(url).startsWith("https://api.razorpay.com/v1/")) return networkFetch(url, options);
@@ -133,6 +171,20 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
     }
     if (/^\/v1\/orders\/order_test\d+\/payments$/.test(path)) return Response.json({ items: captured ? [captured] : [] });
     if (path === "/v1/payments/pay_test123") return Response.json(captured);
+    if (path === "/v1/payments/pay_partial123/refund") {
+      const body = JSON.parse(options.body);
+      const key = options.headers["X-Refund-Idempotency"];
+      partialGatewayCalls.push({ key, body });
+      if (!partialGatewayRefunds.has(key)) {
+        partialGatewayRefunds.set(key, { id: `rfnd_partial${partialGatewayRefunds.size + 1}`, payment_id: "pay_partial123", amount: body.amount, status: "pending", notes: body.notes });
+      }
+      // The gateway accepted the request, but its response was lost.
+      if (failFirstPartialResponse) {
+        failFirstPartialResponse = false;
+        throw new Error("Gateway response timed out");
+      }
+      return Response.json(partialGatewayRefunds.get(key));
+    }
     if (path === "/v1/payments/pay_test123/refund") {
       refunds++;
       assert.match(options.headers["X-Refund-Idempotency"], /^refund-/);
@@ -191,6 +243,58 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   assert.equal(syncOnline.status, 200);
   assert.equal(syncOnline.value.order.payment.refundStatus, "processed");
   assert.equal(syncOnline.value.order.payment.status, "refunded");
+
+  // Item-level Razorpay refunds use the selected amount and a stable request key.
+  const partialOnline = await Order.create({
+    number: `GL-ONLINE-PARTIAL-${randomUUID()}`, user: owner._id, checkoutKey: randomUUID(),
+    customer: { name: owner.name },
+    items: [{ product: secondProduct._id, name: "Test fern", quantity: 3, unitAmount: 200 }],
+    subtotal: 600, discount: 0, shipping: 0, tax: 0, total: 600,
+    status: "Delivered", payment: { method: "razorpay", status: "paid", gatewayPaymentId: "pay_partial123" },
+  });
+  const partialOnlinePath = `/orders/${partialOnline.id}/return`;
+  const partialOnlineAdminPath = `/admin/orders/${partialOnline.id}`;
+  const onlineSelection = { reason: "Item arrived damaged", items: [{ itemIndex: 0, quantity: 1 }] };
+  const submitOnlineReturn = () => request(partialOnlinePath, { user: owner, method: "POST", body: onlineSelection });
+  const approveOnlineReturn = () => request(`${partialOnlineAdminPath}/return`, { user: admin, method: "PATCH", body: { decision: "approved" } });
+  assert.equal((await submitOnlineReturn()).status, 200);
+  const firstOnlineApproval = await approveOnlineReturn();
+  assert.equal(firstOnlineApproval.status, 200);
+  assert.equal(firstOnlineApproval.value.order.status, "Delivered");
+  assert.equal(firstOnlineApproval.value.order.returnRequest.refundAmount, 200);
+  assert.equal(firstOnlineApproval.value.order.returnRequest.refundStatus, "pending");
+  assert.equal(partialGatewayCalls[0].body.amount, 20000);
+  assert.equal((await submitOnlineReturn()).status, 409);
+
+  const retryPartial = await request(`${partialOnlineAdminPath}/refund-sync`, { user: admin, method: "POST" });
+  assert.equal(retryPartial.status, 200);
+  assert.equal(retryPartial.value.order.returnRequest.refundStatus, "processing");
+  assert.equal(partialGatewayCalls.length, 2);
+  assert.equal(partialGatewayCalls[0].key, partialGatewayCalls[1].key);
+  assert.equal(partialGatewayRefunds.size, 1);
+  const firstPartialRefund = partialGatewayRefunds.get(partialGatewayCalls[0].key);
+  await sendWebhook({ event: "refund.processed", payload: { refund: { entity: { ...firstPartialRefund, status: "processed" } } } });
+  let onlineReturnOrder = await Order.findById(partialOnline.id);
+  assert.equal(onlineReturnOrder.returnHistory[0].refundStatus, "processed");
+  assert.equal(onlineReturnOrder.status, "Delivered");
+  assert.equal(onlineReturnOrder.payment.status, "paid");
+
+  assert.equal((await submitOnlineReturn()).status, 200);
+  const secondOnlineApproval = await approveOnlineReturn();
+  assert.equal(secondOnlineApproval.status, 200);
+  assert.equal(secondOnlineApproval.value.order.returnRequest.refundStatus, "processing");
+  assert.equal(partialGatewayCalls.length, 3);
+  assert.notEqual(partialGatewayCalls[2].key, partialGatewayCalls[0].key);
+  assert.equal(partialGatewayCalls[2].body.amount, 20000);
+  const secondPartialRefund = partialGatewayRefunds.get(partialGatewayCalls[2].key);
+  await sendWebhook({ event: "refund.processed", payload: { refund: { entity: { ...secondPartialRefund, status: "processed" } } } });
+  // A replayed earlier webhook cannot alter the latest return.
+  await sendWebhook({ event: "refund.processed", payload: { refund: { entity: { ...firstPartialRefund, status: "processed" } } } });
+  onlineReturnOrder = await Order.findById(partialOnline.id);
+  assert.deepEqual(onlineReturnOrder.returnHistory.map((r) => r.refundStatus), ["processed", "processed"]);
+  assert.equal(onlineReturnOrder.status, "Delivered");
+  assert.equal(onlineReturnOrder.payment.status, "paid");
+  assert.equal([...partialGatewayRefunds.values()].reduce((sum, refund) => sum + refund.amount, 0), 40000);
 
   captured = null;
   await cart(owner, 1);

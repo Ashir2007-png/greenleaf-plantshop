@@ -1,12 +1,33 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import "./Wishlist.css";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
-import { WISHLIST_API } from "../../config/api.js";
-import { notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { CATEGORIES_API, WISHLIST_API } from "../../config/api.js";
+import { cachedFetch, invalidateClientCache, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
+import { formatINR } from "../../utils/orders.js";
+import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
+import { clearAuthStorage, getAuthToken } from "../../utils/auth.js";
+
+function redirectExpiredSession() {
+  clearAuthStorage();
+  window.location.replace("/login");
+}
+
+function getResolvedWishlistPrice(p) {
+  if (typeof p?.effectivePrice === "number") return p.effectivePrice;
+  if (typeof p?.discountPrice === "number" && p.discountPrice > 0 && p.discountPrice < p.price) {
+    return p.discountPrice;
+  }
+  return p?.price ?? 0;
+}
 
 export default function Wishlist() {
+  const catalogRevision = useCatalogUpdates();
+  const wishlistRequestRef = useRef(0);
+  const toastTimerRef = useRef(null);
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [isClearingAll, setIsClearingAll] = useState(false);
@@ -14,63 +35,100 @@ export default function Wishlist() {
   const [showClearModal, setShowClearModal] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
-  const token =
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token");
+  const token = getAuthToken();
 
   const showToast = useCallback((msg) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage("");
+      toastTimerRef.current = null;
     }, 2800);
   }, []);
 
-  const loadWishlist = useCallback(async () => {
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    cachedFetch(CATEGORIES_API, {}, 60000)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.categories)) {
+          setCategories(data.categories.filter((c) => !c.isDeleted).slice(0, 4));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const loadWishlist = useCallback(async ({ fresh = false } = {}) => {
     if (!token) {
       setLoading(false);
       return;
     }
+    if (fresh) {
+      invalidateClientCache("/wishlist");
+    }
+    const request = ++wishlistRequestRef.current;
     try {
-      const res = await fetch(WISHLIST_API, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await cachedFetch(
+        WISHLIST_API,
+        { headers: { Authorization: `Bearer ${token}` } },
+        8000
+      );
+      if (res.status === 401) {
+        redirectExpiredSession();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
+        if (request !== wishlistRequestRef.current) return;
         setItems(data.items || []);
       }
     } catch {
-      showToast("Unable to fetch wishlist");
+      if (request === wishlistRequestRef.current) showToast("Unable to fetch wishlist");
     } finally {
-      setLoading(false);
+      if (request === wishlistRequestRef.current) setLoading(false);
     }
   }, [token, showToast]);
 
   useEffect(() => {
     loadWishlist();
-  }, [loadWishlist]);
+  }, [loadWishlist, catalogRevision]);
 
   async function handleRemove(productId) {
     if (actionLoadingId) return;
+    wishlistRequestRef.current += 1;
     setActionLoadingId(productId);
     try {
       const res = await fetch(`${WISHLIST_API}/remove/${productId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        redirectExpiredSession();
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         setItems(data.items || []);
         notifyCountsUpdated({
           wishlistCount: typeof data.count === "number" ? data.count : (data.items || []).length,
         });
-        showToast("Specimen removed from Wishlist");
+        showToast("Removed from wishlist");
       } else {
         showToast(data.message || "Could not remove item");
+        loadWishlist({ fresh: true });
       }
     } catch {
       showToast("Error removing item");
+      loadWishlist({ fresh: true });
     } finally {
       setActionLoadingId(null);
     }
@@ -78,12 +136,17 @@ export default function Wishlist() {
 
   async function handleMoveToCart(productId) {
     if (actionLoadingId) return;
+    wishlistRequestRef.current += 1;
     setActionLoadingId(productId);
     try {
       const res = await fetch(`${WISHLIST_API}/move-to-cart/${productId}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        redirectExpiredSession();
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         setItems((prev) => prev.filter((p) => p._id !== productId));
@@ -92,12 +155,14 @@ export default function Wishlist() {
           refreshWishlist: typeof data.count !== "number",
           refreshCart: true,
         });
-        showToast("Moved specimen to Botanical Cart!");
+        showToast("Moved to cart!");
       } else {
         showToast(data.message || "Failed to move item to cart");
+        loadWishlist({ fresh: true });
       }
     } catch {
       showToast("Error moving item to cart");
+      loadWishlist({ fresh: true });
     } finally {
       setActionLoadingId(null);
     }
@@ -105,12 +170,17 @@ export default function Wishlist() {
 
   async function handleMoveAllToCart() {
     if (isMovingAll || !inStockCount) return;
+    wishlistRequestRef.current += 1;
     setIsMovingAll(true);
     try {
       const res = await fetch(`${WISHLIST_API}/move-all-to-cart`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        redirectExpiredSession();
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         setItems(data.items || []);
@@ -121,9 +191,11 @@ export default function Wishlist() {
         showToast(data.message || "Moved all available plants to cart!");
       } else {
         showToast(data.message || "Could not move all items to cart");
+        loadWishlist({ fresh: true });
       }
     } catch {
       showToast("Error moving items to cart");
+      loadWishlist({ fresh: true });
     } finally {
       setIsMovingAll(false);
     }
@@ -131,12 +203,17 @@ export default function Wishlist() {
 
   async function handleConfirmClearWishlist() {
     if (isClearingAll) return;
+    wishlistRequestRef.current += 1;
     setIsClearingAll(true);
     try {
       const res = await fetch(`${WISHLIST_API}/clear`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        redirectExpiredSession();
+        return;
+      }
       if (res.ok) {
         setItems([]);
         notifyCountsUpdated({ wishlistCount: 0 });
@@ -145,9 +222,11 @@ export default function Wishlist() {
       } else {
         const data = await res.json();
         showToast(data.message || "Could not clear wishlist");
+        loadWishlist({ fresh: true });
       }
     } catch {
       showToast("Error clearing wishlist");
+      loadWishlist({ fresh: true });
     } finally {
       setIsClearingAll(false);
     }
@@ -155,17 +234,22 @@ export default function Wishlist() {
 
   const { inStockCount, totalValue, totalSavings } = useMemo(() => {
     let inStock = 0;
-    let value = 0;
-    let savings = 0;
+    let valuePaise = 0;
+    let savingsPaise = 0;
     for (const p of items) {
       if (p.stock > 0) inStock += 1;
-      const finalPrice = p.discountPrice || p.price;
-      value += finalPrice;
-      if (p.discountPrice && p.discountPrice < p.price) {
-        savings += p.price - p.discountPrice;
+      const finalPricePaise = Math.round(getResolvedWishlistPrice(p) * 100);
+      const originalPricePaise = Math.round((p.price ?? 0) * 100);
+      valuePaise += finalPricePaise;
+      if (finalPricePaise < originalPricePaise) {
+        savingsPaise += originalPricePaise - finalPricePaise;
       }
     }
-    return { inStockCount: inStock, totalValue: value, totalSavings: savings };
+    return {
+      inStockCount: inStock,
+      totalValue: valuePaise / 100,
+      totalSavings: savingsPaise / 100,
+    };
   }, [items]);
 
   if (loading) {
@@ -179,8 +263,8 @@ export default function Wishlist() {
               <span className="gl-wishlist-bc-sep">/</span>
               <span className="gl-wishlist-bc-current">Wishlist</span>
             </div>
-            <h1 className="gl-wishlist-title">My Botanical Wishlist</h1>
-            <p className="gl-wishlist-subtitle">Curating your saved living sanctuary...</p>
+            <h1 className="gl-wishlist-title">My Wishlist</h1>
+            <p className="gl-wishlist-subtitle">Loading your wishlist...</p>
           </div>
           <div className="gl-wishlist-skeleton-grid">
             {[1, 2, 3, 4].map((i) => (
@@ -224,9 +308,9 @@ export default function Wishlist() {
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
             </div>
-            <h2 className="gl-wishlist-guest-title">Save Your Favorite Botanicals</h2>
+            <h2 className="gl-wishlist-guest-title">Save Your Favorites</h2>
             <p className="gl-wishlist-guest-desc">
-              Sign in to your GreenLeaf account to curate your personal plant sanctuary, sync your saved specimens across devices, and receive seasonal care reminders.
+              Sign in to save products to your wishlist.
             </p>
             <div className="gl-wishlist-guest-actions">
               <a href="/login" className="gl-wishlist-primary-btn">
@@ -250,7 +334,7 @@ export default function Wishlist() {
                 Create Free Account
               </a>
               <a href="/shop" className="gl-wishlist-ghost-btn">
-                Explore Botanical Catalog
+                Browse Products
               </a>
             </div>
           </div>
@@ -275,13 +359,13 @@ export default function Wishlist() {
         <div className="gl-wishlist-header-row">
           <div>
             <div className="gl-wishlist-title-wrap">
-              <h1 className="gl-wishlist-title">My Botanical Wishlist</h1>
+              <h1 className="gl-wishlist-title">My Wishlist</h1>
               <span className="gl-wishlist-count-badge">
-                {items.length} {items.length === 1 ? "Specimen" : "Specimens"}
+                {items.length} {items.length === 1 ? "item" : "items"}
               </span>
             </div>
             <p className="gl-wishlist-subtitle">
-              Saved living houseplants and organic nursery selections curated for your sanctuary.
+              Your saved products are here.
             </p>
           </div>
 
@@ -316,7 +400,7 @@ export default function Wishlist() {
                 onClick={() => setShowClearModal(true)}
                 disabled={isClearingAll}
                 className="gl-wishlist-clear-btn"
-                title="Clear all saved specimens"
+                title="Clear all saved items"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -340,21 +424,21 @@ export default function Wishlist() {
         {items.length > 0 && (
           <div className="gl-wishlist-stats-banner">
             <div className="gl-wishlist-stat-item">
-              <span className="gl-wishlist-stat-label">Total Curated Value</span>
-              <span className="gl-wishlist-stat-val">₹{totalValue.toLocaleString()}</span>
+              <span className="gl-wishlist-stat-label">Total Value</span>
+              <span className="gl-wishlist-stat-val">{formatINR(totalValue)}</span>
             </div>
             {totalSavings > 0 && (
               <div className="gl-wishlist-stat-item">
-                <span className="gl-wishlist-stat-label">Catalog Savings</span>
-                <span className="gl-wishlist-stat-val savings">Save ₹{totalSavings.toLocaleString()}</span>
+                <span className="gl-wishlist-stat-label">Savings</span>
+                <span className="gl-wishlist-stat-val savings">Save {formatINR(totalSavings)}</span>
               </div>
             )}
             <div className="gl-wishlist-stat-item">
               <span className="gl-wishlist-stat-label">Stock Status</span>
               <span className="gl-wishlist-stat-val stock">
                 {inStockCount === items.length
-                  ? "All specimens in stock"
-                  : `${inStockCount} of ${items.length} specimens ready to ship`}
+                  ? "All items in stock"
+                  : `${inStockCount} of ${items.length} items in stock`}
               </span>
             </div>
             <a href="/shop" className="gl-wishlist-browse-link">
@@ -391,13 +475,13 @@ export default function Wishlist() {
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </svg>
             </div>
-            <h2 className="gl-wishlist-empty-title">Your Botanical Sanctuary is Empty</h2>
+            <h2 className="gl-wishlist-empty-title">Your Wishlist is Empty</h2>
             <p className="gl-wishlist-empty-desc">
-              You haven&rsquo;t saved any living houseplants yet. Browse our hand-picked nursery collection and tap the heart icon on any specimen to curate your personal wish list.
+              You haven&rsquo;t saved anything yet. Browse the shop and select the heart icon to save an item.
             </p>
             <div className="gl-wishlist-empty-actions">
               <a href="/shop" className="gl-wishlist-primary-btn">
-                <span>Explore Plant Catalog</span>
+                <span>Browse Products</span>
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -414,31 +498,30 @@ export default function Wishlist() {
               </a>
             </div>
 
-            <div className="gl-wishlist-empty-cats">
-              <span className="gl-wishlist-empty-cat-label">Explore by category:</span>
-              <div className="gl-wishlist-cat-pills">
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8c" className="gl-wishlist-cat-pill">
-                  Indoor Plants
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8d" className="gl-wishlist-cat-pill">
-                  Outdoor Plants
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8e" className="gl-wishlist-cat-pill">
-                  Succulents &amp; Cacti
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8f" className="gl-wishlist-cat-pill">
-                  Pots &amp; Planters
-                </a>
+            {categories.length > 0 && (
+              <div className="gl-wishlist-empty-cats">
+                <span className="gl-wishlist-empty-cat-label">Explore by category:</span>
+                <div className="gl-wishlist-cat-pills">
+                  {categories.map((cat) => (
+                    <a
+                      key={cat._id}
+                      href={`/shop?category=${encodeURIComponent(cat._id)}`}
+                      className="gl-wishlist-cat-pill"
+                    >
+                      {cat.name}
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         ) : (
           <div className="gl-wishlist-grid">
             {items.map((p) => {
-              const finalPrice = p.discountPrice || p.price;
-              const hasDiscount = p.discountPrice && p.discountPrice < p.price;
-              const discountPercent = hasDiscount
-                ? Math.round(((p.price - p.discountPrice) / p.price) * 100)
+              const finalPrice = getResolvedWishlistPrice(p);
+              const hasDiscount = finalPrice < p.price;
+              const discountPercent = hasDiscount && p.price > 0
+                ? Math.round(((p.price - finalPrice) / p.price) * 100)
                 : 0;
               const img =
                 p.images && p.images[0]
@@ -450,13 +533,14 @@ export default function Wishlist() {
                 <article key={p._id} className="gl-wishlist-card">
                   <div
                     className="gl-wishlist-img-wrap"
-                    onClick={() => (window.location.href = `/product/${p._id}`)}
+                    onClick={() => navigateTo(`/product/${p._id}`)}
                   >
                     <img
                       src={img}
                       alt={p.name}
                       className="gl-wishlist-img"
                       loading="lazy"
+                      decoding="async"
                     />
 
                     <div className="gl-wishlist-badge-stack">
@@ -505,27 +589,33 @@ export default function Wishlist() {
 
                   <div className="gl-wishlist-body">
                     <span className="gl-wishlist-cat">
-                      {p.category?.name || "Botanical Specimen"}
+                      {p.category?.name || "Product"}
                     </span>
 
                     <h3
                       className="gl-wishlist-name"
-                      onClick={() => (window.location.href = `/product/${p._id}`)}
+                      onClick={() => navigateTo(`/product/${p._id}`)}
                     >
                       {p.name}
                     </h3>
 
+                    {p.activeOffer && (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", background: "#fef3c7", color: "#92400e", fontSize: "0.72rem", fontWeight: 700, padding: "2px 7px", borderRadius: "6px", marginBottom: "6px", border: "1px dashed #f59e0b" }}>
+                        <span>Offer: {p.activeOffer.title} ({p.activeOffer.discountPercentage}% OFF)</span>
+                      </div>
+                    )}
+
                     <div className="gl-wishlist-price-wrap">
                       <span className="gl-wishlist-price">
-                        ₹{finalPrice.toLocaleString()}
+                        {formatINR(finalPrice)}
                       </span>
                       {hasDiscount && (
                         <>
                           <span className="gl-wishlist-original">
-                            ₹{p.price.toLocaleString()}
+                            {formatINR(p.price)}
                           </span>
                           <span className="gl-wishlist-save-chip">
-                            Save ₹{(p.price - p.discountPrice).toLocaleString()}
+                            Save {formatINR((Math.round((p.price ?? 0) * 100) - Math.round(finalPrice * 100)) / 100)}
                           </span>
                         </>
                       )}
@@ -606,86 +696,16 @@ export default function Wishlist() {
           </div>
         )}
 
-        <section className="gl-wishlist-perks-section">
-          <div className="gl-wishlist-perk-card">
-            <div className="gl-wishlist-perk-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="1" y="3" width="15" height="13" />
-                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                <circle cx="5.5" cy="18.5" r="2.5" />
-                <circle cx="18.5" cy="18.5" r="2.5" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="gl-wishlist-perk-title">Eco-Safe Plant Transit</h4>
-              <p className="gl-wishlist-perk-desc">
-                Insulated, climate-controlled packaging keeps roots moist and leaves pristine on arrival.
-              </p>
-            </div>
-          </div>
-
-          <div className="gl-wishlist-perk-card">
-            <div className="gl-wishlist-perk-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="gl-wishlist-perk-title">30-Day Living Guarantee</h4>
-              <p className="gl-wishlist-perk-desc">
-                If your plant displays stress or struggles to adjust, we provide a free replacement or refund.
-              </p>
-            </div>
-          </div>
-
-          <div className="gl-wishlist-perk-card">
-            <div className="gl-wishlist-perk-icon">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="gl-wishlist-perk-title">Direct Horticultural Advice</h4>
-              <p className="gl-wishlist-perk-desc">
-                Free guidance on repotting, sunlight, and humidity from our greenhouse botanists anytime.
-              </p>
-            </div>
-          </div>
-        </section>
       </main>
 
       <Modal
         isOpen={showClearModal}
         onClose={() => setShowClearModal(false)}
         title="Clear Wishlist?"
-        subtitle="Are you sure you want to remove all saved botanical specimens from your wishlist? This action cannot be undone."
+        subtitle="Remove all items from your wishlist? This cannot be undone."
         type="warning"
         confirmText={isClearingAll ? "Clearing..." : "Yes, Clear Wishlist"}
-        cancelText="Keep My Saved Plants"
+        cancelText="Keep My Saved Items"
         onConfirm={handleConfirmClearWishlist}
         isLoading={isClearingAll}
       />

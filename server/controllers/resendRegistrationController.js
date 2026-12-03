@@ -68,7 +68,6 @@ export async function resendRegistrationOtp(req, res) {
     }
 
     try {
-      console.log(`[GreenLeaf] Resent OTP for ${pending.email}: ${otp}`);
       const emailHtml = formatOtpEmail({
         title: "Your Fresh GreenLeaf OTP",
         headline: "Fresh Registration Code",

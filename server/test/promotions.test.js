@@ -2,6 +2,48 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOfferToProduct } from "../utils/catalog.js";
 import { topupWallet } from "../controllers/walletController.js";
+import { validateCoupon } from "../controllers/couponController.js";
+import Coupon from "../models/Coupon.js";
+
+test("coupon validation returns the payable breakdown used for checkout", async (t) => {
+  const originalFindOne = Coupon.findOne;
+  t.after(() => { Coupon.findOne = originalFindOne; });
+  Coupon.findOne = async () => ({
+    _id: "coupon1", code: "SAVE10", discountType: "percentage", discountValue: 10,
+    minOrderAmount: 0, maxDiscountAmount: 0, expiryDate: new Date("2099-01-01"),
+    userUsageLimit: 1, usedBy: [],
+  });
+  const res = {
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+
+  await validateCoupon({ user: { _id: "user1" }, body: { code: "SAVE10", subtotal: 1000 } }, res);
+
+  assert.equal(res.body.discountAmount, 100);
+  assert.deepEqual(res.body.breakdown, {
+    subtotal: 1000, discount: 100, discountedSubtotal: 900, shipping: 99,
+    tax: 45, taxRate: 0.05, total: 1044, totalPaise: 104400,
+  });
+});
+
+test("coupon validation compares minOrderAmount safely in integer paise", async (t) => {
+  const originalFindOne = Coupon.findOne;
+  t.after(() => { Coupon.findOne = originalFindOne; });
+  Coupon.findOne = async () => ({
+    _id: "coupon2", code: "MIN500", discountType: "flat", discountValue: 50,
+    minOrderAmount: 0.3, maxDiscountAmount: 0, expiryDate: new Date("2099-01-01"),
+    userUsageLimit: 1, usedBy: [],
+  });
+  const res = {
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+
+  await validateCoupon({ user: { _id: "user1" }, body: { code: "MIN500", subtotal: 0.1 + 0.2 } }, res);
+  assert.equal(res.body.valid, true);
+  assert.equal(res.body.discountAmount, 0.3);
+});
 
 test("Promotional Offers: applyOfferToProduct price resolution and edge cases", async (t) => {
   await t.test("null or missing product returns zero price and null offer", () => {
@@ -35,7 +77,6 @@ test("Promotional Offers: applyOfferToProduct price resolution and edge cases", 
   });
 
   await t.test("offer discount is better than existing product discount", () => {
-    // Regular: 1000, existing discount: 850 (15% off), offer: 20% off (800)
     const product = { _id: "prod1", price: 1000, discountPrice: 850 };
     const offer = {
       _id: "off1",
@@ -54,7 +95,6 @@ test("Promotional Offers: applyOfferToProduct price resolution and edge cases", 
   });
 
   await t.test("existing product discount is better than offer discount (avoids double discounting and clears activeOffer)", () => {
-    // Regular: 1000, existing discount: 700 (30% off), offer: 20% off (800)
     const product = { _id: "prod1", price: 1000, discountPrice: 700 };
     const offer = {
       _id: "off1",
@@ -63,16 +103,11 @@ test("Promotional Offers: applyOfferToProduct price resolution and edge cases", 
       offerType: "category",
     };
     const result = applyOfferToProduct(product, offer);
-    // Must NOT be 700 * 0.8 = 560 (double discount)
-    // Must NOT be 800 (worse price)
-    // Must be 700 (best price for customer)
     assert.equal(result.effectivePrice, 700);
-    // Active offer must be null because the offer was worse and was not applied
     assert.equal(result.activeOffer, null);
   });
 
   await t.test("identical discount percentage preserves active offer metadata", () => {
-    // Regular: 1000, existing discount: 800 (20% off), offer: 20% off (800)
     const product = { _id: "prod1", price: 1000, discountPrice: 800 };
     const offer = {
       _id: "off1",

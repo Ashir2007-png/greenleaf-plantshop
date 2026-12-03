@@ -3,6 +3,7 @@ import verifyPlantImg from "../../assets/verify-plant.jpg";
 import "./VerifyEmail.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import { AUTH_API } from "../../config/api.js";
+import { getAuthToken, syncStoredUser } from "../../utils/auth.js";
 
 export default function VerifyEmail() {
   const params = new URLSearchParams(window.location.search);
@@ -16,16 +17,11 @@ export default function VerifyEmail() {
     if (!userId || !token) {
       return "To verify your email address, please use the secure link sent to your inbox. If you need a new link, you can request one below.";
     }
-    return "Authenticating your email verification token with the GreenLeaf registry...";
+    return "Verifying your email address...";
   });
 
   const tokenInStorage =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+    typeof window !== "undefined" ? getAuthToken() : null;
 
   const started = useRef(false);
 
@@ -58,23 +54,12 @@ export default function VerifyEmail() {
           setVerifiedEmail(newEmail);
           setMessage(
             data.message ||
-              "Your email address has been successfully updated. You can now use your new credentials across the sanctuary."
+              "Your email address has been updated."
           );
 
           try {
-            const rawUser =
-              localStorage.getItem("greenleafUser") ||
-              sessionStorage.getItem("greenleafUser");
-            if (rawUser && newEmail) {
-              const parsed = JSON.parse(rawUser);
-              parsed.email = newEmail;
-              const serialized = JSON.stringify(parsed);
-              if (localStorage.getItem("greenleafUser")) {
-                localStorage.setItem("greenleafUser", serialized);
-              }
-              if (sessionStorage.getItem("greenleafUser")) {
-                sessionStorage.setItem("greenleafUser", serialized);
-              }
+            if (newEmail) {
+              syncStoredUser({ email: newEmail });
             }
           } catch {
           }
@@ -88,7 +73,7 @@ export default function VerifyEmail() {
       } catch {
         setSuccess(false);
         setMessage(
-          "Unable to connect to the sanctuary server. Please check your internet connection and try again."
+          "Unable to connect. Please check your internet connection and try again."
         );
       } finally {
         setLoading(false);
@@ -115,7 +100,7 @@ export default function VerifyEmail() {
             <path d="M7 21h10" />
           </svg>
           <span>
-            GreenLeaf Botanical Sanctuary • Mindful Plant Care & Curated Living
+            GreenLeaf
           </span>
         </div>
       </div>
@@ -170,7 +155,7 @@ export default function VerifyEmail() {
 
               <h1 className="gl-verify-title">
                 {loading
-                  ? "Authenticating link..."
+                  ? "Verifying link..."
                   : success
                   ? "Email verified & updated."
                   : "Verify your email address."}
@@ -178,10 +163,10 @@ export default function VerifyEmail() {
 
               <p className="gl-verify-desc">
                 {loading
-                  ? "Please hold on while we verify your secure cryptographic link with the registry."
+                  ? "Please wait while we verify your email."
                   : success
-                  ? "Your primary sanctuary email address has been authenticated and updated in your account registry."
-                  : "Confirming your email coordinates keeps your botanical orders, delivery updates, and account secure."}
+                  ? "Your email address has been verified and updated."
+                  : "Verify your email address to complete the update."}
               </p>
 
               <div className="gl-verify-plant-card">
@@ -191,17 +176,6 @@ export default function VerifyEmail() {
                   className="gl-verify-plant-img"
                 />
                 <div className="gl-verify-plant-overlay" />
-                <div className="gl-verify-plant-badge">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                  >
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                  <span>End-to-End Cryptographic Handshake</span>
-                </div>
               </div>
             </section>
 
@@ -214,8 +188,7 @@ export default function VerifyEmail() {
                       Verifying Your Email...
                     </h2>
                     <p className="gl-verify-box-text">
-                      Please hold on while we authenticate your secure verification
-                      token with the botanical registry.
+                      Please wait while we verify your email.
                     </p>
                   </div>
                 )}
@@ -311,7 +284,7 @@ export default function VerifyEmail() {
                         >
                           <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                         </svg>
-                        <span>Back to Sanctuary Home</span>
+                        <span>Back to Home</span>
                       </a>
                     </div>
                   </div>
@@ -406,67 +379,6 @@ export default function VerifyEmail() {
         </div>
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-container">
-          <div className="gl-footer-main">
-            <div className="gl-footer-brand-col">
-              <div className="gl-footer-logo-badge">
-                <GreenLeafLogo className="gl-footer-logo-img" />
-              </div>
-              <p className="gl-footer-about">
-                Cultivating tranquil botanical sanctuaries for mindful modern living.
-              </p>
-            </div>
-
-            <div className="gl-footer-contact-col">
-              <h3 className="gl-contact-heading">Direct Contact</h3>
-              <ul className="gl-contact-list">
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect width="20" height="16" x="2" y="4" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                  <a href="mailto:support@greenleafplants.com">
-                    support@greenleafplants.com
-                  </a>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Mon-Fri 9am–6pm EST</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="gl-footer-bottom">
-            <p className="gl-copyright">
-              © 2025 GreenLeaf Botanical Sanctuary Inc. All rights reserved.
-            </p>
-            <div className="gl-legal-links">
-              <a href="#privacy">Privacy Policy</a>
-              <a href="#terms">Terms of Service</a>
-              <a href="#standards">Botanical Standards</a>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

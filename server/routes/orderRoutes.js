@@ -1,5 +1,6 @@
 import express from "express";
 import { protect } from "../middleware/authMiddleware.js";
+import { streamOrderEvents } from "../utils/orderEvents.js";
 import {
   cancelMyOrder,
   downloadOrderInvoice,
@@ -28,6 +29,7 @@ router.use((_req, res, next) => {
 router.get("/payment-config", getPaymentConfig);
 router.get("/checkout-preview", getCheckoutPreview);
 router.post("/checkout-preview", getCheckoutPreview);
+router.get("/events", streamOrderEvents);
 router.post("/", placeOrder);
 router.get("/", getMyOrders);
 router.get("/:orderId", getOrderDetails);

@@ -4,7 +4,7 @@ import "./ForgotPassword.css";
 import "./Register.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 
-import { AUTH_API as authUrl } from "../../config/api.js";
+import { AUTH_API } from "../../config/api.js";
 
 export default function ForgotPassword() {
   const [step, setStep] = useState("email");
@@ -150,7 +150,7 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authUrl}/forgot-password-otp`, {
+      const response = await fetch(`${AUTH_API}/forgot-password-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail }),
@@ -188,7 +188,7 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authUrl}/forgot-password-otp`, {
+      const response = await fetch(`${AUTH_API}/forgot-password-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim().toLowerCase() }),
@@ -236,7 +236,7 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authUrl}/verify-password-otp`, {
+      const response = await fetch(`${AUTH_API}/verify-password-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -290,7 +290,7 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${authUrl}/reset-password-otp`, {
+      const response = await fetch(`${AUTH_API}/reset-password-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -357,20 +357,20 @@ export default function ForgotPassword() {
 
             <h1 className="gl-hero-title">
               {step === "email" && "Recover your account access."}
-              {step === "otp" && "Verify your identity with OTP."}
+              {step === "otp" && "Enter your verification code."}
               {step === "password" && "Set a new secure password."}
-              {step === "success" && "Access restored to sanctuary."}
+              {step === "success" && "Your password has been reset."}
             </h1>
 
             <p className="gl-hero-desc">
               {step === "email" &&
-                "Enter your registered email address to receive a secure 6-digit recovery code and regain access to your account."}
+                "Enter your email address to receive a 6-digit code."}
               {step === "otp" &&
-                "Check your email inbox for the 6-digit code. Entering it ensures only you can update your account password."}
+                "Check your email and enter the 6-digit code."}
               {step === "password" &&
-                "Choose a strong, mindful password to protect your plant orders, delivery addresses, and personal profile."}
+                "Choose a strong password for your account."}
               {step === "success" &&
-                "Your password has been successfully updated. You can now log into your GreenLeaf customer portal."}
+                "Your password has been updated. You can now sign in."}
             </p>
 
             <div className="gl-plant-card">
@@ -380,35 +380,6 @@ export default function ForgotPassword() {
                 className="gl-plant-img"
               />
               <div className="gl-plant-overlay" />
-              <div className="gl-plant-badge">
-                <svg
-                  className="gl-shield-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span>End-to-End Encrypted Verification</span>
-              </div>
-            </div>
-
-            <div className="gl-benefits-row">
-              <div className="gl-benefit-item">
-                <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                <span>6-Digit Secure OTP</span>
-              </div>
-              <div className="gl-benefit-item">
-                <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                <span>Instant Access Recovery</span>
-              </div>
             </div>
           </section>
 
@@ -488,7 +459,7 @@ export default function ForgotPassword() {
                         <path d="M10 22h4" />
                       </svg>
                       <p className="gl-tip-text">
-                        <strong>Tip:</strong> We will send a secure 6-digit OTP code to verify your account ownership.
+                        <strong>Tip:</strong> We will send a 6-digit verification code to your email.
                       </p>
                     </div>
 
@@ -1002,7 +973,7 @@ export default function ForgotPassword() {
                   <h2 className="gl-result-title">Password Reset Complete!</h2>
 
                   <p className="gl-result-desc">
-                    Your account password has been updated securely. You can now sign in with your new credentials to access your GreenLeaf sanctuary.
+                    Your password has been updated. You can now sign in.
                   </p>
 
                   <a
@@ -1052,155 +1023,6 @@ export default function ForgotPassword() {
         </div>
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-container">
-          <div className="gl-footer-main">
-            <div className="gl-footer-brand-col">
-              <div className="gl-footer-logo-badge">
-                <GreenLeafLogo className="gl-footer-logo-img" />
-              </div>
-              <p className="gl-footer-about">
-                Cultivating tranquil botanical sanctuaries for mindful modern living.
-              </p>
-            </div>
-
-            <div className="gl-footer-contact-col">
-              <h3 className="gl-contact-heading">Direct Contact</h3>
-              <ul className="gl-contact-list">
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="20" height="16" x="2" y="4" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                  <a href="mailto:support@greenleafplants.com">
-                    support@greenleafplants.com
-                  </a>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                  </svg>
-                  <span>+1 (800) 456–7890</span>
-                </li>
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Mon-Fri 9am–6pm EST</span>
-                </li>
-              </ul>
-
-              <div className="gl-social-section">
-                <span className="gl-social-title">Cultivate Socially</span>
-                <div className="gl-social-links">
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="GreenLeaf Botanical Website"
-                    className="gl-social-btn"
-                    title="GreenLeaf Botanical Website"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="2" x2="22" y1="12" y2="12" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z" />
-                    </svg>
-                  </a>
-                  <a
-                    href="https://www.instagram.com/houseplantclub/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Plants Community on Instagram"
-                    className="gl-social-btn"
-                    title="Plants Community on Instagram"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                    </svg>
-                  </a>
-                  <a
-                    id="botanical-community"
-                    href="https://www.reddit.com/r/houseplants/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Botanical Plant Community"
-                    className="gl-social-btn"
-                    title="Botanical Plant Community"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                      <path d="M2 21c0-3 1.85-5.36 5.08-6" />
-                    </svg>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="gl-footer-bottom">
-            <p className="gl-copyright">
-              © 2025 GreenLeaf Botanical Sanctuary Inc. All rights reserved.
-            </p>
-            <div className="gl-legal-links">
-              <a href="#privacy">Privacy Policy</a>
-              <a href="#terms">Terms of Service</a>
-              <a href="#standards">Botanical Standards</a>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

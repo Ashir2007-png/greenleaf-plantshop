@@ -114,7 +114,7 @@ export function buildInvoicePdfBuffer(order) {
         doc.addPage();
         y = 54;
       }
-      const lineTotal = (Number(item.unitAmount || 0) * Number(item.quantity || 0));
+      const lineTotal = (Math.round((Number(item.unitAmount) || 0) * 100) * (Number(item.quantity) || 0)) / 100;
       doc.text(item.name || "Botanical Item", 58, y, { width: 240 });
       doc.text(String(item.quantity || 1), 308, y, { width: 45, align: "right" });
       doc.text(formatMoney(item.unitAmount), 365, y, { width: 80, align: "right" });

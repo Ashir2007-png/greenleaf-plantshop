@@ -208,7 +208,8 @@ export async function resetPasswordWithOtp(req, res) {
         "passwordRecovery.resetExpiresAt": { $gt: new Date() },
       },
       {
-        $set: { password },
+        $set: { password, passwordChangedAt: new Date() },
+        $inc: { tokenVersion: 1 },
         $unset: { passwordRecovery: "" },
       }
     );

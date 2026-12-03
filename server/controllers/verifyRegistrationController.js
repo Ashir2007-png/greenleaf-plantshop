@@ -59,28 +59,51 @@ export async function verifyRegistrationOtp(req, res) {
       });
     }
 
-    const verified = await PendingRegistration.findOneAndDelete({
-      _id: pending._id,
-      otpHash: pending.otpHash,
-      expiresAt: { $gt: new Date() },
-    });
+    const now = new Date();
+    const leaseUntil = new Date(now.getTime() + 10_000);
+    const claimed = await PendingRegistration.findOneAndUpdate(
+      {
+        _id: pending._id,
+        otpHash: pending.otpHash,
+        expiresAt: { $gt: now },
+        $or: [{ processingUntil: null }, { processingUntil: { $lte: now } }],
+      },
+      {
+        $set: { processingUntil: leaseUntil },
+      },
+      { returnDocument: "after" }
+    );
 
-    if (!verified) {
+    if (!claimed) {
       return res.status(400).json({
         message: "OTP expired or already used",
       });
     }
 
-    const users = await User.insertMany([
-      {
-        name: verified.name,
-        email: verified.email,
-        password: verified.passwordHash,
-        role: "customer",
-      },
-    ]);
+    let user;
+    try {
+      const users = await User.insertMany([
+        {
+          name: claimed.name,
+          email: claimed.email,
+          password: claimed.passwordHash,
+          role: "customer",
+        },
+      ]);
+      user = users[0];
+    } catch (saveError) {
+      if (saveError.code === 11000) {
+        await PendingRegistration.deleteOne({ _id: claimed._id }).catch(() => {});
+      } else {
+        await PendingRegistration.updateOne(
+          { _id: claimed._id, otpHash: claimed.otpHash },
+          { $set: { processingUntil: null } }
+        ).catch(() => {});
+      }
+      throw saveError;
+    }
 
-    const user = users[0];
+    await PendingRegistration.deleteOne({ _id: claimed._id }).catch(() => {});
 
     return res.status(201).json({
       message: "Email verified. Account created successfully",

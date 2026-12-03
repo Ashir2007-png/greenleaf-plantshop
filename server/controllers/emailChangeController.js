@@ -37,6 +37,18 @@ export async function requestEmailChange(req, res) {
 
     const user = await User.findById(req.user._id);
 
+    if (!user) {
+      return res.status(404).json({
+        message: "Account not found",
+      });
+    }
+
+    if (!user.password) {
+      return res.status(400).json({
+        message: "Email change via password is not available for Google-authenticated accounts",
+      });
+    }
+
     const passwordIsCorrect = await bcrypt.compare(
       currentPassword,
       user.password
@@ -72,6 +84,7 @@ export async function requestEmailChange(req, res) {
         newEmail: cleanEmail,
         tokenHash: tokenHash,
         expiresAt: expiresAt,
+        verified: false,
       },
       { upsert: true }
     );

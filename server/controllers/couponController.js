@@ -1,4 +1,5 @@
 import Coupon from "../models/Coupon.js";
+import { calculateOrderBreakdown, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
 
 export async function getAdminCoupons(req, res) {
   try {
@@ -23,7 +24,15 @@ export async function getAdminCoupons(req, res) {
       filter.isActive = false;
     }
 
-    const total = await Coupon.countDocuments(filter);
+    const [total, allCouponsCount, activeNowCount, redemptionAgg] = await Promise.all([
+      Coupon.countDocuments(filter),
+      Coupon.countDocuments({ isDeleted: false }),
+      Coupon.countDocuments({ isDeleted: false, isActive: true, expiryDate: { $gte: new Date() } }),
+      Coupon.aggregate([
+        { $match: { isDeleted: false } },
+        { $group: { _id: null, totalRedeemed: { $sum: { $ifNull: ["$usedCount", 0] } } } },
+      ]),
+    ]);
     const coupons = await Coupon.find(filter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -33,6 +42,11 @@ export async function getAdminCoupons(req, res) {
     return res.json({
       success: true,
       coupons,
+      stats: {
+        totalCoupons: allCouponsCount,
+        activeCoupons: activeNowCount,
+        totalRedeemed: redemptionAgg[0]?.totalRedeemed || 0,
+      },
       pagination: {
         page,
         limit,
@@ -81,9 +95,14 @@ export async function createCoupon(req, res) {
     if (!expiryDate) {
       return res.status(400).json({ message: "Expiry date is required" });
     }
-    const expiry = new Date(expiryDate);
+    const expiry = parseIstEndDate(expiryDate);
     if (isNaN(expiry.getTime()) || expiry <= new Date()) {
       return res.status(400).json({ message: "Expiry date must be in the future" });
+    }
+
+    const parsedStartDate = startDate ? parseIstStartDate(startDate) : new Date();
+    if (isNaN(parsedStartDate.getTime())) {
+      return res.status(400).json({ message: "Invalid start date" });
     }
 
     const coupon = await Coupon.create({
@@ -93,7 +112,7 @@ export async function createCoupon(req, res) {
       discountValue: parsedDiscountValue,
       minOrderAmount: Math.max(0, Number(minOrderAmount) || 0),
       maxDiscountAmount: Math.max(0, Number(maxDiscountAmount) || 0),
-      startDate: startDate ? new Date(startDate) : new Date(),
+      startDate: parsedStartDate,
       expiryDate: expiry,
       usageLimit: Math.max(1, Number(usageLimit) || 100),
       userUsageLimit: Math.max(1, Number(userUsageLimit) || 1),
@@ -105,6 +124,9 @@ export async function createCoupon(req, res) {
       coupon,
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "A coupon with this code already exists" });
+    }
     return res.status(500).json({ message: error.message || "Failed to create coupon" });
   }
 }
@@ -147,7 +169,7 @@ export async function updateCoupon(req, res) {
     if (userUsageLimit !== undefined) coupon.userUsageLimit = Math.max(1, Number(userUsageLimit) || 1);
 
     if (expiryDate) {
-      const expiry = new Date(expiryDate);
+      const expiry = parseIstEndDate(expiryDate);
       if (isNaN(expiry.getTime())) {
         return res.status(400).json({ message: "Invalid expiry date" });
       }
@@ -214,6 +236,12 @@ export async function getActiveCoupons(req, res) {
       isDeleted: false,
       startDate: { $lte: now },
       expiryDate: { $gte: now },
+      $expr: {
+        $or: [
+          { $lte: ["$usageLimit", 0] },
+          { $lt: ["$usedCount", "$usageLimit"] },
+        ],
+      },
     })
       .select("code description discountType discountValue minOrderAmount maxDiscountAmount expiryDate")
       .sort({ discountValue: -1 })
@@ -232,7 +260,7 @@ export async function validateCoupon(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
     const code = (req.body.code || "").trim().toUpperCase();
-    const subtotal = Math.max(0, Number(req.body.subtotal) || 0);
+    const subtotal = Math.round(Math.max(0, Number(req.body.subtotal) || 0) * 100) / 100;
 
     if (!code) {
       return res.status(400).json({ message: "Enter a coupon code" });
@@ -270,7 +298,9 @@ export async function validateCoupon(req, res) {
       }
     }
 
-    if (subtotal < coupon.minOrderAmount) {
+    const subtotalPaise = Math.round(subtotal * 100);
+    const minOrderPaise = Math.round((Number(coupon.minOrderAmount) || 0) * 100);
+    if (subtotalPaise < minOrderPaise) {
       return res.status(400).json({
         message: `Minimum order amount of ₹${coupon.minOrderAmount.toFixed(2)} required for this coupon`,
       });
@@ -283,10 +313,10 @@ export async function validateCoupon(req, res) {
         discountAmount = coupon.maxDiscountAmount;
       }
     } else {
-      discountAmount = coupon.discountValue;
+      discountAmount = Number(coupon.discountValue) || 0;
     }
 
-    discountAmount = Math.min(discountAmount, subtotal);
+    discountAmount = Math.round(Math.min(discountAmount, subtotal) * 100) / 100;
 
     return res.json({
       success: true,
@@ -302,7 +332,8 @@ export async function validateCoupon(req, res) {
       },
       discountAmount,
       subtotal,
-      discountedSubtotal: Math.max(0, subtotal - discountAmount),
+      discountedSubtotal: Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100),
+      breakdown: calculateOrderBreakdown(subtotal, discountAmount),
     });
   } catch (error) {
     return res.status(500).json({ message: error.message || "Failed to validate coupon" });

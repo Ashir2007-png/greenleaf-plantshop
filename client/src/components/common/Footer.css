@@ -1,0 +1,74 @@
+.site-footer {
+  background: #102e21;
+  color: #edf5ee;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  padding: 64px max(24px, calc((100vw - 1240px) / 2)) 0;
+}
+
+.site-footer__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.75fr);
+  gap: 64px;
+  padding-bottom: 56px;
+}
+
+.site-footer__intro { max-width: 360px; }
+.site-footer__brand { display: inline-block; line-height: 0; }
+.site-footer__logo { width: 205px; height: auto; }
+.site-footer__intro p {
+  color: #b8cbbd;
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 20px 0 22px;
+}
+.site-footer__shop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  border: 1px solid #718e7a;
+  border-radius: 999px;
+  color: #f5faf5;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 11px 17px;
+  text-decoration: none;
+  transition: background 0.2s, border-color 0.2s;
+}
+.site-footer__shop-link:hover { background: #28563a; border-color: #a0bba7; }
+.site-footer__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
+.site-footer__nav h2 {
+  color: #8ab99a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  margin: 5px 0 22px;
+  text-transform: uppercase;
+}
+.site-footer__nav a {
+  display: block;
+  color: #d8e7da;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 13px;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.site-footer__nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.site-footer a:focus-visible { outline: 2px solid #b7efc5; outline-offset: 4px; }
+.site-footer__bottom {
+  border-top: 1px solid #385347;
+  color: #a7bead;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-size: 12px;
+  padding: 20px 0 24px;
+}
+.site-footer__bottom span span { color: #8fcca0; margin-left: 5px; }
+@media (max-width: 640px) {
+  .site-footer { padding-top: 44px; }
+  .site-footer__inner { grid-template-columns: 1fr; gap: 40px; padding-bottom: 36px; }
+  .site-footer__nav { gap: 24px; }
+  .site-footer__bottom { font-size: 11px; }
+}

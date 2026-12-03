@@ -38,6 +38,14 @@ export async function loginUser(req, res) {
       });
     }
 
+    if (!user.password) {
+      return res.status(401).json({
+        message: user.googleId
+          ? "This account uses Google Sign-In. Please continue with Google."
+          : "Email or password is incorrect",
+      });
+    }
+
     const correctPassword = await bcrypt.compare(
       password,
       user.password
@@ -56,7 +64,7 @@ export async function loginUser(req, res) {
     }
 
     const token = jwt.sign(
-      { userId: user._id, role: user.role },
+      { userId: user._id, role: user.role, tokenVersion: user.tokenVersion || 0 },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );

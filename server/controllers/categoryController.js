@@ -7,10 +7,14 @@ import { invalidateCatalogCache } from "./productController.js";
 
 let publicCategoriesCache = null;
 let publicCategoriesCacheTime = 0;
+let inFlightPublicCategories = null;
+let categoryCacheGeneration = 0;
 
 export function invalidateCategoryCache() {
+  categoryCacheGeneration += 1;
   publicCategoriesCache = null;
   publicCategoriesCacheTime = 0;
+  inFlightPublicCategories = null;
   invalidateCatalogCache();
 }
 
@@ -97,19 +101,28 @@ export async function getAdminCategories(req, res) {
       filter.isDeleted = true;
     }
 
-    const [total, allCategoriesCount] = await Promise.all([
+    const [total, allCategoriesCount, initialCategories] = await Promise.all([
       Category.countDocuments(filter),
       Category.countDocuments({}),
+      requestedPage === 1
+        ? Category.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit)
+            .lean()
+        : Promise.resolve(null),
     ]);
     const totalPages = Math.ceil(total / limit) || 1;
     const page = Math.min(requestedPage, totalPages);
     const skip = (page - 1) * limit;
 
-    const categories = await Category.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
+    const categories =
+      initialCategories !== null && page === 1
+        ? initialCategories
+        : await Category.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean();
 
     const categoryIds = categories.map((c) => c._id);
     const counts = await Product.aggregate([
@@ -299,6 +312,41 @@ export async function restoreCategory(req, res) {
   }
 }
 
+async function loadPublicCategoriesPayload() {
+  const generation = categoryCacheGeneration;
+  if (inFlightPublicCategories) {
+    return inFlightPublicCategories;
+  }
+
+  const promise = (async () => {
+    const categories = await Category.find({ isDeleted: false })
+      .select("_id name description image isDeleted")
+      .sort({ name: 1 })
+      .lean();
+    const payload = { categories };
+    if (generation === categoryCacheGeneration) {
+      publicCategoriesCache = payload;
+      publicCategoriesCacheTime = Date.now();
+    }
+    return payload;
+  })();
+
+  inFlightPublicCategories = promise;
+  try {
+    return await promise;
+  } finally {
+    if (inFlightPublicCategories === promise) {
+      inFlightPublicCategories = null;
+    }
+  }
+}
+
+export async function warmCategoryCache() {
+  try {
+    await loadPublicCategoriesPayload();
+  } catch {}
+}
+
 export async function getPublicCategories(req, res) {
   try {
     const now = Date.now();
@@ -308,13 +356,7 @@ export async function getPublicCategories(req, res) {
       return res.json(publicCategoriesCache);
     }
 
-    const categories = await Category.find({ isDeleted: false })
-      .sort({ name: 1 })
-      .lean();
-
-    const payload = { categories };
-    publicCategoriesCache = payload;
-    publicCategoriesCacheTime = now;
+    const payload = await loadPublicCategoriesPayload();
 
     res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
     res.set("X-Cache", "MISS");

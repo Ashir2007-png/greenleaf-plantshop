@@ -3,32 +3,18 @@ import plantImg from "../../assets/profile-sanctuary.jpg";
 import "../auth/ForgotPassword.css";
 import "./Profile.css";
 import Header from "../../components/common/Header.jsx";
-import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import { AUTH_API } from "../../config/api.js";
-
-function getCachedUserData() {
-  try {
-    const raw =
-      localStorage.getItem("greenleafUser") ||
-      sessionStorage.getItem("greenleafUser");
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
+import { cachedFetch, invalidateClientCache } from "../../utils/cachedFetch.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+  syncStoredUser,
+} from "../../utils/auth.js";
 
 export default function Profile() {
-  const cachedUser = getCachedUserData();
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const cachedUser = getStoredUser();
+  const token = typeof window !== "undefined" ? getAuthToken() : null;
 
   const [name, setName] = useState(cachedUser?.name || "Botanical Member");
   const [email, setEmail] = useState(
@@ -48,16 +34,7 @@ export default function Profile() {
 
   function syncCachedUser(updates) {
     try {
-      const existing = getCachedUserData() || {};
-      const updated = { ...existing, ...updates };
-      const serialized = JSON.stringify(updated);
-      if (localStorage.getItem("greenleafUser")) {
-        localStorage.setItem("greenleafUser", serialized);
-      } else if (sessionStorage.getItem("greenleafUser")) {
-        sessionStorage.setItem("greenleafUser", serialized);
-      } else {
-        localStorage.setItem("greenleafUser", serialized);
-      }
+      syncStoredUser(updates);
     } catch {
       return;
     }
@@ -69,11 +46,7 @@ export default function Profile() {
 
     if (!file || loading) return;
 
-    const currentToken =
-      localStorage.getItem("greenleafToken") ||
-      sessionStorage.getItem("greenleafToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("token");
+    const currentToken = getAuthToken();
 
     if (!currentToken || !isLiveMember) {
       setIsSuccess(false);
@@ -118,7 +91,7 @@ export default function Profile() {
         throw new Error("Please choose a smaller photo under 5MB.");
       }
 
-      const response = await fetch(`${AUTH_API}/me/photo`, {
+      const response = await cachedFetch(`${AUTH_API}/me/photo`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -147,27 +120,22 @@ export default function Profile() {
   }
 
   useEffect(() => {
-    const currentToken =
-      localStorage.getItem("greenleafToken") ||
-      sessionStorage.getItem("greenleafToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("token");
+    const currentToken = getAuthToken();
 
     if (!currentToken) return;
 
     async function fetchUser() {
       try {
-        const response = await fetch(`${AUTH_API}/me`, {
-          headers: { Authorization: `Bearer ${currentToken}` },
-        });
+        const response = await cachedFetch(
+          `${AUTH_API}/me`,
+          {
+            headers: { Authorization: `Bearer ${currentToken}` },
+          },
+          15000
+        );
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("greenleafToken");
-          sessionStorage.removeItem("greenleafToken");
-          localStorage.removeItem("token");
-          sessionStorage.removeItem("token");
-          localStorage.removeItem("greenleafUser");
-          sessionStorage.removeItem("greenleafUser");
+          clearAuthStorage();
           window.location.replace("/login");
           return;
         }
@@ -205,18 +173,14 @@ export default function Profile() {
     setMessage("");
 const cleanName = name.trim();
 
-if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-]{2,}$/.test(cleanName)) {
+if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(cleanName)) {
   setIsSuccess(false);
   setMessage("Please enter a valid full name without numbers (letters only).");
   return;
 }
     
 
-    const currentToken =
-      localStorage.getItem("greenleafToken") ||
-      sessionStorage.getItem("greenleafToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("token");
+    const currentToken = getAuthToken();
 
     if (!currentToken) {
       setIsSuccess(true);
@@ -229,7 +193,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
     setLoading(true);
 
     try {
-      const response = await fetch(`${AUTH_API}/me`, {
+      const response = await cachedFetch(`${AUTH_API}/me`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -242,7 +206,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
 
       if (response.ok) {
         setIsSuccess(true);
-        setMessage("Your sanctuary profile name has been successfully updated!");
+        setMessage("Your profile name has been updated.");
         syncCachedUser({ name: name.trim() });
       } else {
         setIsSuccess(false);
@@ -259,12 +223,8 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
   }
 
   function handleSignOut() {
-    localStorage.removeItem("greenleafToken");
-    sessionStorage.removeItem("greenleafToken");
-    localStorage.removeItem("token");
-    sessionStorage.removeItem("token");
-    localStorage.removeItem("greenleafUser");
-    sessionStorage.removeItem("greenleafUser");
+    invalidateClientCache();
+    clearAuthStorage();
     window.location.replace("/login");
   }
 
@@ -280,7 +240,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
   }
 
   return (
-    <div className="gl-page-wrapper">
+    <div className="gl-page-wrapper profile-page">
       <Header activeNav="profile" />
 
       <main className="gl-hero-section">
@@ -300,17 +260,15 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                 <path d="M7 21h10" />
               </svg>
               <span>
-                {role === "Admin" ? "SANCTUARY SYSTEM ADMINISTRATOR" : "BOTANICAL SANCTUARY MEMBER"}
+                {role === "Admin" ? "ADMINISTRATOR" : "MEMBER"}
               </span>
             </div>
 
             <h1 className="gl-hero-title">
-              {role === "Admin" ? "Your admin sanctuary profile." : "Your botanical sanctuary profile."}
+              Welcome to your <em>space.</em>
             </h1>
             <p className="gl-hero-desc">
-              {role === "Admin"
-                ? "Manage your administrator account credentials, profile photograph, and security access permissions."
-                : "Manage your personal living plant collection, secure delivery addresses, and botanical member credentials."}
+              Everything you need to manage your GreenLeaf account, in one place.
             </p>
 
             <div className="profile-plant-card">
@@ -327,12 +285,12 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                   <circle cx="12" cy="12" r="10" />
                   <path d="m9 12 2 2 4-4" />
                 </svg>
-                <span>Nursery Specimen · Grade A</span>
+                <span>GreenLeaf</span>
               </div>
 
               <img
                 src={plantImg}
-                alt="Curated Botanical Sanctuary Specimen"
+                alt="Green leaves"
                 className="profile-plant-img"
               />
               <div className="profile-plant-overlay" />
@@ -351,83 +309,26 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                     <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
                     <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
                   </svg>
-                  <span>Curated Botanical Specimen</span>
+                  <span>Your GreenLeaf account</span>
                 </div>
                 <p className="profile-plant-note">
-                  Monstera Deliciosa · Potted in organic nursery living soil
+                  A little space just for you.
                 </p>
               </div>
             </div>
 
-            <div className="profile-perks-row">
-              <div className="profile-perk-card">
-                <div className="profile-perk-icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </div>
-                <div className="profile-perk-text">
-                  <strong>30-Day Guarantee</strong>
-                  <span>Living plant replacement</span>
-                </div>
-              </div>
-
-              <div className="profile-perk-card">
-                <div className="profile-perk-icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="1" y="3" width="15" height="13" />
-                    <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                    <circle cx="5.5" cy="18.5" r="2.5" />
-                    <circle cx="18.5" cy="18.5" r="2.5" />
-                  </svg>
-                </div>
-                <div className="profile-perk-text">
-                  <strong>Climate Packaging</strong>
-                  <span>Thermal secure dispatch</span>
-                </div>
-              </div>
-
-              <div className="profile-perk-card">
-                <div className="profile-perk-icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                    <polyline points="22 4 12 14.01 9 11.01" />
-                  </svg>
-                </div>
-                <div className="profile-perk-text">
-                  <strong>Pest Free Check</strong>
-                  <span>Inspected by botanists</span>
-                </div>
-              </div>
-            </div>
           </section>
 
           <section className="gl-card-column">
             <div className="gl-reset-card">
+              <div className="profile-card-heading">
+                <div>
+                  <span>YOUR ACCOUNT</span>
+                  <h2>Personal details</h2>
+                  <p>Make this space yours.</p>
+                </div>
+                <span className="profile-heading-leaf" aria-hidden="true">✳</span>
+              </div>
               <div className="profile-user-badge-header">
                 <label
                   className="profile-avatar-circle"
@@ -438,7 +339,8 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                     accept="image/png, image/jpeg, image/webp"
                     onChange={handleAvatarChange}
                     disabled={!isLiveMember || loading}
-                    style={{ display: "none" }}
+                    aria-label="Change profile photo"
+                    className="profile-avatar-input"
                   />
 
                   {avatarUrl ? (
@@ -472,6 +374,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                 <div className="profile-user-info">
                   <h2 className="profile-user-name">{name}</h2>
                   <p className="profile-user-email">{email}</p>
+                  <p className="profile-photo-help">{isLiveMember ? "Select your photo to change it" : "Sign in to add a photo"}</p>
                   <div className="profile-status-row">
                     <span
                       className={`profile-status-pill ${
@@ -479,7 +382,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                       }`}
                     >
                       <span className="profile-status-dot" />
-                      <span>{role === "Admin" ? "Sanctuary Admin" : "Active Member"}</span>
+                      <span>{role === "Admin" ? "Admin" : "Member"}</span>
                     </span>
                     {isGoogleAuth && (
                       <span
@@ -515,9 +418,6 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                         <span>Google Account</span>
                       </span>
                     )}
-                    <span className="profile-tier-tag">
-                      {role === "Admin" ? "System Administrator" : "Verified Cultivator"}
-                    </span>
                   </div>
                 </div>
               </div>
@@ -538,7 +438,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                     <line x1="12" x2="12.01" y1="16" y2="16" />
                   </svg>
                   <span>
-                    Sanctuary Preview Mode. Sign in anytime to sync your orders and settings.
+                    Sign in to view your orders and account settings.
                   </span>
                 </div>
               )}
@@ -634,7 +534,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
 
               <div className="profile-section-divider">
                 <span className="profile-divider-line" />
-                <span className="profile-divider-label">Sanctuary Actions</span>
+                <span className="profile-divider-label">Account Actions</span>
                 <span className="profile-divider-line" />
               </div>
 
@@ -660,7 +560,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                         Edit Profile
                       </span>
                       <span className="profile-action-desc">
-                        Update your sanctuary display name & member details
+                        Update your name and profile details
                       </span>
                     </div>
                   </div>
@@ -699,10 +599,10 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                         </div>
                         <div className="profile-action-text">
                           <span className="profile-action-title">
-                            My Botanical Orders
+                            My Orders
                           </span>
                           <span className="profile-action-desc">
-                            Track shipments, download PDF invoices, and manage returns
+                            View and manage your orders
                           </span>
                         </div>
                       </div>
@@ -741,7 +641,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                           Saved Addresses
                         </span>
                         <span className="profile-action-desc">
-                          Manage botanical delivery destinations & default address
+                          Manage your delivery addresses
                         </span>
                       </div>
                     </div>
@@ -780,7 +680,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                           GreenLeaf Wallet
                         </span>
                         <span className="profile-action-desc">
-                          Manage balance, instant refunds, top-ups & ledger history
+                          View your balance and transactions
                         </span>
                       </div>
                     </div>
@@ -829,7 +729,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                           className="profile-action-title"
                           style={{ color: "#16533c", fontWeight: 700 }}
                         >
-                          Admin Sanctuary Console
+                          Admin Dashboard
                         </span>
                         <span className="profile-action-desc">
                           Access customer directories, account controls, and metrics
@@ -920,7 +820,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                             Change Password
                           </span>
                           <span className="profile-action-desc">
-                            Update sanctuary account security credentials
+                            Change your account password
                           </span>
                         </div>
                       </div>
@@ -973,54 +873,15 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
                       </div>
                       <div className="profile-action-text">
                         <span className="profile-action-title">
-                          Google Managed Credentials
+                          Google Account
                         </span>
                         <span className="profile-action-desc">
-                          Authenticated via Google ({email}). Email and password management are handled securely by Google.
+                          Signed in with Google ({email}). Your email and password are managed by Google.
                         </span>
                       </div>
                     </div>
                   </div>
                 )}
-
-                <a href="/forgot-password" className="profile-action-btn">
-                  <div className="profile-action-btn-left">
-                    <div className="profile-action-icon-box">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                        <path d="m9 12 2 2 4-4" />
-                      </svg>
-                    </div>
-                    <div className="profile-action-text">
-                      <span className="profile-action-title">
-                        Reset Password
-                      </span>
-                      <span className="profile-action-desc">
-                        Send automated recovery instructions to your email
-                      </span>
-                    </div>
-                  </div>
-                  <svg
-                    className="profile-action-chevron"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                </a>
 
                 {isLiveMember ? (
                   <button
@@ -1111,166 +972,6 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[a-zA-Z\s.-
         </div>
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-container">
-          <div className="gl-footer-main">
-            <div className="gl-footer-brand-col">
-              <div className="gl-footer-logo-badge">
-                <GreenLeafLogo className="gl-footer-logo-img" />
-              </div>
-              <p className="gl-footer-about">
-                Cultivating tranquil botanical sanctuaries for mindful modern living.
-              </p>
-            </div>
-
-            <div className="gl-footer-contact-col">
-              <h4 className="gl-contact-heading">Direct Contact</h4>
-              <ul className="gl-contact-list">
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="20" height="16" x="2" y="4" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                  <a href="mailto:support@greenleafplants.com">
-                    support@greenleafplants.com
-                  </a>
-                </li>
-
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                  </svg>
-                  <span>+1 (800) 456–7890</span>
-                </li>
-
-                <li>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Mon-Fri 9am–6pm EST</span>
-                </li>
-              </ul>
-
-              <div className="gl-social-section">
-                <span className="gl-social-title">Cultivate Socially</span>
-                <div className="gl-social-links">
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="GreenLeaf Botanical Website"
-                    className="gl-social-btn"
-                    title="GreenLeaf Botanical Website"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="2" x2="22" y1="12" y2="12" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z" />
-                    </svg>
-                  </a>
-
-                  <a
-                    href="https://www.instagram.com/houseplantclub/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Plants Community on Instagram"
-                    className="gl-social-btn"
-                    title="Plants Community on Instagram"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect
-                        width="20"
-                        height="20"
-                        x="2"
-                        y="2"
-                        rx="5"
-                        ry="5"
-                      />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                    </svg>
-                  </a>
-
-                  <a
-                    id="botanical-community"
-                    href="https://www.reddit.com/r/houseplants/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Botanical Plant Community"
-                    className="gl-social-btn"
-                    title="Botanical Plant Community"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                      <path d="M2 21c0-3 1.85-5.36 5.08-6" />
-                    </svg>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="gl-footer-bottom">
-            <p className="gl-copyright">
-              © 2026 GreenLeaf Botanical Sanctuary Inc. All rights reserved.
-            </p>
-            <div className="gl-legal-links">
-              <a href="#privacy">Privacy Policy</a>
-              <a href="#terms">Terms of Service</a>
-              <a href="#standards">Botanical Standards</a>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

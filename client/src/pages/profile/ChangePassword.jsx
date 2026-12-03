@@ -1,8 +1,14 @@
 import { useState } from "react";
 import plantImg from "../../assets/change-password-plant.jpg";
 import "../auth/ForgotPassword.css";
-import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
+import Header from "../../components/common/Header.jsx";
+import "./ChangePassword.css";
 import { AUTH_API } from "../../config/api.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+} from "../../utils/auth.js";
 
 export default function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -42,22 +48,9 @@ export default function ChangePassword() {
   const newPasswordError = getNewPasswordError(newPassword, touched.newPassword);
   const confirmPasswordError = getConfirmPasswordError(confirmPassword, newPassword, touched.confirmPassword);
 
-  const token =
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token");
+  const token = getAuthToken();
 
-  const storedUser = (() => {
-    try {
-      const s =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      return s ? JSON.parse(s) : null;
-    } catch {
-      return null;
-    }
-  })();
+  const storedUser = getStoredUser();
   const isGoogleUser = Boolean(
     storedUser?.isGoogleAuth || storedUser?.googleId
   );
@@ -114,10 +107,7 @@ export default function ChangePassword() {
       );
 
       if (response.status === 401 || response.status === 403) {
-        localStorage.removeItem("greenleafToken");
-        sessionStorage.removeItem("greenleafToken");
-        localStorage.removeItem("token");
-        sessionStorage.removeItem("token");
+        clearAuthStorage();
         window.location.replace("/login");
         return;
       }
@@ -129,10 +119,7 @@ export default function ChangePassword() {
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
-        localStorage.removeItem("greenleafToken");
-        sessionStorage.removeItem("greenleafToken");
-        localStorage.removeItem("token");
-        sessionStorage.removeItem("token");
+        clearAuthStorage();
         setMessage(
           data.message || "Password changed successfully! Redirecting to sign in..."
         );
@@ -154,13 +141,15 @@ export default function ChangePassword() {
   }
 
   return (
-    <div className="gl-page-wrapper">
+    <div className="gl-page-wrapper change-password-page">
+      <Header activeNav="profile" />
       <main className="gl-hero-section">
-        <div className="gl-container gl-hero-grid">
+        <div className="gl-container">
+          <nav className="password-breadcrumb" aria-label="Breadcrumb">
+            <a href="/profile">My account</a><span aria-hidden="true">/</span><span>Change password</span>
+          </nav>
+          <div className="gl-hero-grid">
           <section className="gl-hero-content">
-            <a href="/" className="gl-page-brand-badge" title="Back to GreenLeaf Home">
-              <GreenLeafLogo className="gl-page-brand-logo" />
-            </a>
             <div className="gl-recovery-badge">
               <svg
                 className="gl-badge-icon"
@@ -175,29 +164,36 @@ export default function ChangePassword() {
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 <path d="m9 12 2 2 4-4" />
               </svg>
-              <span>ACCOUNT CREDENTIALS</span>
+              <span>YOUR ACCOUNT</span>
             </div>
 
-            <h1 className="gl-hero-title">Update your password.</h1>
+            <h1 className="gl-hero-title">A little care for <em>your account.</em></h1>
 
             <p className="gl-hero-desc">
-              Keep your botanical sanctuary account secure by choosing a strong, unique master password.
+              Update your password to keep your GreenLeaf account yours.
             </p>
 
             <div className="gl-plant-card">
               <img
                 src={plantImg}
-                alt="Curated botanical monstera specimen"
+                alt=""
                 className="gl-plant-img"
               />
               <div className="gl-plant-overlay" />
+              <div className="password-plant-caption">
+                <span>GREENLEAF ACCOUNT</span>
+                <p>Take care of the details.</p>
+              </div>
             </div>
-
+            <div className="password-tip">
+              <span className="password-tip-icon" aria-hidden="true">✦</span>
+              <p><strong>A good password is unique.</strong><br />Choose one you don't use for other accounts.</p>
+            </div>
           </section>
 
           <section className="gl-card-column">
             <div className="gl-reset-card">
-              <div className="gl-card-avatar" aria-hidden="true">
+              <div className="password-card-header"><div className="gl-card-avatar" aria-hidden="true">
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -209,13 +205,19 @@ export default function ChangePassword() {
                   <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
-              </div>
+              </div><span className="password-card-kicker">ACCOUNT SETTINGS</span></div>
 
-              {!token ? (
+              {isSuccess ? (
+                <div className="gl-result-card" role="status">
+                  <h2 className="gl-card-title">Password updated</h2>
+                  <p className="gl-card-desc">Your password has been changed. Please sign in again with your new password.</p>
+                  <a href="/login" className="gl-submit-btn password-result-link">Sign in</a>
+                </div>
+              ) : !token ? (
                 <div className="gl-result-card">
                   <h2 className="gl-card-title">Sign In Required</h2>
                   <p className="gl-card-desc">
-                    You must be logged into your GreenLeaf account to update your master password.
+                    Please sign in to change your password.
                   </p>
                   <a
                     href="/login"
@@ -264,68 +266,21 @@ export default function ChangePassword() {
                   </div>
                   <h2 className="gl-card-title">Google Managed Account</h2>
                   <p className="gl-card-desc">
-                    Your account authenticates directly through Google. Password modifications are not required on GreenLeaf; your security is safely managed by Google.
+                    You sign in with Google, so your password is managed in your Google account.
                   </p>
-                  <a
-                    href="/profile"
-                    className="gl-submit-btn"
-                    style={{ textDecoration: "none", marginTop: "20px" }}
-                  >
-                    <span>Return to Sanctuary Profile</span>
-                  </a>
-                </div>
-              ) : isSuccess ? (
-                <div className="gl-result-card">
-                  <div className="gl-result-icon-circle gl-result-icon-success">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <h2 className="gl-card-title">Password Updated!</h2>
-                  <p className="gl-card-desc">
-                    Your password has been changed successfully. You can return to your profile or sign in again whenever needed.
-                  </p>
-
                   <a
                     href="/profile"
                     className="gl-submit-btn"
                     style={{ textDecoration: "none", marginTop: "20px" }}
                   >
                     <span>Return to Profile</span>
-                    <svg
-                      className="gl-btn-arrow"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
                   </a>
-
-                  <div className="gl-links-row" style={{ marginTop: "16px" }}>
-                    <a href="/login" className="gl-return-link">
-                      Sign in with new password
-                    </a>
-                  </div>
                 </div>
               ) : (
                 <>
                   <h2 className="gl-card-title">Change Password</h2>
                   <p className="gl-card-desc">
-                    Enter your existing password and choose a secure new password for your account.
+                    Enter your current password, then choose a new one.
                   </p>
 
                   <form onSubmit={handleSubmit} className="gl-form">
@@ -453,6 +408,8 @@ export default function ChangePassword() {
                           }`}
                           placeholder="Enter new strong password"
                           autoComplete="new-password"
+                          aria-invalid={Boolean(newPasswordError)}
+                          aria-describedby={newPasswordError ? "new-password-error" : undefined}
                           value={newPassword}
                           onChange={(e) => {
                             setNewPassword(e.target.value);
@@ -505,7 +462,7 @@ export default function ChangePassword() {
                         </button>
                       </div>
                       {newPasswordError && (
-                        <div className="gl-field-inline-error">
+                        <div id="new-password-error" className="gl-field-inline-error">
                           <svg
                             viewBox="0 0 24 24"
                             fill="none"
@@ -657,6 +614,8 @@ export default function ChangePassword() {
                           }`}
                           placeholder="Re-type new password"
                           autoComplete="new-password"
+                          aria-invalid={Boolean(confirmPasswordError)}
+                          aria-describedby={confirmPasswordError ? "confirm-password-error" : undefined}
                           value={confirmPassword}
                           onChange={(e) => {
                             setConfirmPassword(e.target.value);
@@ -711,7 +670,7 @@ export default function ChangePassword() {
                         </button>
                       </div>
                       {confirmPasswordError && (
-                        <div className="gl-field-inline-error">
+                        <div id="confirm-password-error" className="gl-field-inline-error">
                           <svg
                             viewBox="0 0 24 24"
                             fill="none"
@@ -792,10 +751,12 @@ export default function ChangePassword() {
                       )}
                     </button>
                   </form>
+                  <a className="password-back-link" href="/profile">← Back to profile</a>
                 </>
               )}
             </div>
           </section>
+          </div>
         </div>
       </main>
     </div>

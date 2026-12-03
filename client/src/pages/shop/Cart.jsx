@@ -2,36 +2,42 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import "./Cart.css";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
-import { CART_API, WISHLIST_API } from "../../config/api.js";
-import { notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { CART_API, CATEGORIES_API, WISHLIST_API } from "../../config/api.js";
+import { cachedFetch, invalidateClientCache, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
+import { getCartSummaryAmounts } from "../../utils/cartSummary.js";
+import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
+import { clearAuthStorage, getAuthToken } from "../../utils/auth.js";
 
 function redirectExpiredSession() {
-  localStorage.removeItem("greenleafToken");
-  sessionStorage.removeItem("greenleafToken");
-  localStorage.removeItem("token");
-  sessionStorage.removeItem("token");
-  localStorage.removeItem("greenleafUser");
-  sessionStorage.removeItem("greenleafUser");
+  clearAuthStorage();
   window.location.replace("/login");
 }
 
 export default function Cart() {
+  const catalogRevision = useCatalogUpdates();
   const [cartData, setCartData] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [selectedProductIds, setSelectedProductIds] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionItemId, setActionItemId] = useState(null);
+  const [pendingQuantities, setPendingQuantities] = useState({});
   const [showClearModal, setShowClearModal] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const toastTimerRef = useRef(null);
+  const cartRequestRef = useRef(0);
+  const qtyTimersRef = useRef({});
+  const pendingQtyRef = useRef({});
+  const inFlightCountRef = useRef(0);
+  const inFlightQtyPromisesRef = useRef(new Map());
+  const latestCartDataRef = useRef(null);
+  const hasLoadedCartRef = useRef(false);
 
-  const token =
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token");
+  const token = getAuthToken();
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -42,57 +48,163 @@ export default function Cart() {
   }, []);
 
   useEffect(() => {
+    const timers = qtyTimersRef.current;
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      Object.values(timers).forEach((timerId) => clearTimeout(timerId));
     };
   }, []);
 
-  const loadCart = useCallback(async () => {
+  useEffect(() => {
+    cachedFetch(CATEGORIES_API, {}, 60000)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.categories)) {
+          setCategories(data.categories.filter((c) => !c.isDeleted).slice(0, 4));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const loadCart = useCallback(async ({ background = false } = {}) => {
     if (!token) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const request = ++cartRequestRef.current;
+    if (!background) {
+      setLoading(true);
+    } else {
+      invalidateClientCache("/cart");
+    }
     setLoadError("");
     try {
-      const res = await fetch(CART_API, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await cachedFetch(
+        CART_API,
+        { headers: { Authorization: `Bearer ${token}` } },
+        4000
+      );
       if (res.status === 401) {
         redirectExpiredSession();
         return;
       }
       const data = await res.json().catch(() => null);
+      if (request !== cartRequestRef.current) return;
       if (res.ok && data) {
+        hasLoadedCartRef.current = true;
+        latestCartDataRef.current = data;
         setCartData(data);
         notifyCountsUpdated({ cartCount: data.itemsCount ?? 0 });
       } else {
-        setLoadError(data?.message || "Unable to fetch botanical cart");
+        setLoadError(data?.message || "Unable to load your cart");
       }
     } catch {
-      setLoadError("Unable to fetch botanical cart. Please check your connection.");
+      if (request === cartRequestRef.current) setLoadError("Unable to load your cart. Please check your connection.");
     } finally {
-      setLoading(false);
+      if (request === cartRequestRef.current) setLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
-    loadCart();
-  }, [loadCart]);
+    loadCart({ background: hasLoadedCartRef.current });
+  }, [loadCart, catalogRevision]);
 
-  async function handleUpdateQuantity(productId, newQty) {
+  useEffect(() => {
+    if (!cartData?.items || selectedProductIds === null) return;
+    const validIds = new Set(
+      cartData.items
+        .map((item) => String(item.product?._id || item.product || ""))
+        .filter(Boolean)
+    );
+    setSelectedProductIds((prev) => {
+      if (prev === null) return null;
+      const filtered = prev.filter((id) => validIds.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [cartData, selectedProductIds]);
+
+  const commitQuantityUpdate = useCallback(
+    async (productId, newQty) => {
+      const key = String(productId);
+      delete pendingQtyRef.current[key];
+      cartRequestRef.current += 1;
+      inFlightCountRef.current += 1;
+      setActionLoading(true);
+      setActionItemId(productId);
+      const task = (async () => {
+        try {
+          const res = await fetch(`${CART_API}/item/${productId}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ quantity: newQty }),
+          });
+          if (res.status === 401) {
+            redirectExpiredSession();
+            return false;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            latestCartDataRef.current = data;
+            setCartData(data);
+            setPendingQuantities((prev) => {
+              if (!(key in prev)) return prev;
+              const next = { ...prev };
+              delete next[key];
+              return next;
+            });
+            notifyCountsUpdated({ cartCount: data.itemsCount ?? 0 });
+            return true;
+          } else {
+            showToast(data.message || "Could not update quantity");
+            setPendingQuantities((prev) => {
+              if (!(key in prev)) return prev;
+              const next = { ...prev };
+              delete next[key];
+              return next;
+            });
+            loadCart({ background: true });
+            return false;
+          }
+        } catch {
+          showToast("Error updating cart quantity");
+          setPendingQuantities((prev) => {
+            if (!(key in prev)) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+          loadCart({ background: true });
+          return false;
+        } finally {
+          inFlightQtyPromisesRef.current.delete(key);
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+          setActionLoading(inFlightCountRef.current > 0);
+          setActionItemId((curr) => (curr === productId ? null : curr));
+        }
+      })();
+      inFlightQtyPromisesRef.current.set(key, task);
+      return task;
+    },
+    [token, showToast, loadCart]
+  );
+
+  function handleUpdateQuantity(productId, newQty, immediate = false) {
     if (newQty < 1 || actionLoading) return;
+    const key = String(productId);
     const targetItem = (cartData?.items || []).find((item) => {
       const pId = item.product?._id || item.product;
-      return String(pId) === String(productId);
+      return String(pId) === key;
     });
     if (!targetItem || !targetItem.product || targetItem.isAvailable === false) {
-      showToast("This botanical specimen is currently unavailable");
+      showToast("This product is currently unavailable");
       return;
     }
     const currentStock = targetItem.product.stock;
     if (typeof currentStock !== "number" || currentStock <= 0) {
-      showToast("This botanical specimen is currently out of stock");
+      showToast("This product is currently out of stock");
       return;
     }
     if (newQty > currentStock) {
@@ -100,41 +212,51 @@ export default function Cart() {
       return;
     }
     if (newQty > 10) {
-      showToast("Maximum 10 units per plant specimen");
+      showToast("Maximum 10 units per product");
       return;
     }
-    setActionLoading(true);
-    setActionItemId(productId);
-    try {
-      const res = await fetch(`${CART_API}/item/${productId}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ quantity: newQty }),
-      });
-      if (res.status === 401) {
-        redirectExpiredSession();
-        return;
-      }
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setCartData(data);
-        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0, refreshCart: true });
-      } else {
-        showToast(data.message || "Could not update quantity");
-      }
-    } catch {
-      showToast("Error updating cart quantity");
-    } finally {
-      setActionLoading(false);
-      setActionItemId(null);
+    if (qtyTimersRef.current[key]) {
+      clearTimeout(qtyTimersRef.current[key]);
+      delete qtyTimersRef.current[key];
     }
+    if (immediate) {
+      delete pendingQtyRef.current[key];
+      setPendingQuantities((prev) => {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      commitQuantityUpdate(productId, newQty);
+      return;
+    }
+    pendingQtyRef.current[key] = newQty;
+    setPendingQuantities((prev) => ({ ...prev, [key]: newQty }));
+    qtyTimersRef.current[key] = setTimeout(() => {
+      delete qtyTimersRef.current[key];
+      const latestQty = pendingQtyRef.current[key];
+      if (typeof latestQty === "number") {
+        commitQuantityUpdate(productId, latestQty);
+      }
+    }, 300);
   }
 
   async function handleRemoveItem(productId) {
-    if (actionLoading) return;
+    if (inFlightCountRef.current > 0) return;
+    const key = String(productId);
+    if (qtyTimersRef.current[key]) {
+      clearTimeout(qtyTimersRef.current[key]);
+      delete qtyTimersRef.current[key];
+    }
+    delete pendingQtyRef.current[key];
+    setPendingQuantities((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    cartRequestRef.current += 1;
+    inFlightCountRef.current += 1;
     setActionLoading(true);
     setActionItemId(productId);
     try {
@@ -148,22 +270,34 @@ export default function Cart() {
       }
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        latestCartDataRef.current = data;
         setCartData(data);
-        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0, refreshCart: true });
-        showToast("Specimen removed from cart");
+        notifyCountsUpdated({ cartCount: data.itemsCount ?? 0 });
+        showToast("Product removed from cart");
       } else {
         showToast(data.message || "Error removing item");
+        loadCart({ background: true });
       }
     } catch {
       showToast("Error removing item");
+      loadCart({ background: true });
     } finally {
-      setActionLoading(false);
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+      setActionLoading(inFlightCountRef.current > 0);
       setActionItemId(null);
     }
   }
 
   async function handleMoveToWishlist(productId) {
-    if (actionLoading) return;
+    if (inFlightCountRef.current > 0) return;
+    const key = String(productId);
+    if (qtyTimersRef.current[key]) {
+      clearTimeout(qtyTimersRef.current[key]);
+      delete qtyTimersRef.current[key];
+    }
+    delete pendingQtyRef.current[key];
+    cartRequestRef.current += 1;
+    inFlightCountRef.current += 1;
     setActionLoading(true);
     setActionItemId(productId);
     try {
@@ -195,6 +329,7 @@ export default function Cart() {
       }
       const cData = await cRes.json().catch(() => ({}));
       if (cRes.ok) {
+        latestCartDataRef.current = cData;
         setCartData(cData);
         notifyCountsUpdated({
           cartCount: cData.itemsCount ?? 0,
@@ -203,17 +338,25 @@ export default function Cart() {
         showToast("Saved to Wishlist and removed from cart");
       } else {
         showToast(cData.message || "Saved to Wishlist, but could not remove from cart");
+        loadCart({ background: true });
       }
     } catch {
       showToast("Error saving to wishlist");
+      loadCart({ background: true });
     } finally {
-      setActionLoading(false);
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+      setActionLoading(inFlightCountRef.current > 0);
       setActionItemId(null);
     }
   }
 
   async function handleConfirmClearCart() {
     if (isClearing) return;
+    Object.values(qtyTimersRef.current).forEach((timerId) => clearTimeout(timerId));
+    qtyTimersRef.current = {};
+    pendingQtyRef.current = {};
+    setPendingQuantities({});
+    cartRequestRef.current += 1;
     setIsClearing(true);
     try {
       const res = await fetch(`${CART_API}/clear`, {
@@ -226,86 +369,148 @@ export default function Cart() {
       }
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        latestCartDataRef.current = data;
         setCartData(data);
-        notifyCountsUpdated({ cartCount: 0, refreshCart: true });
+        notifyCountsUpdated({ cartCount: 0 });
         setShowClearModal(false);
-        showToast("Botanical cart emptied");
+        showToast("Cart emptied");
       } else {
         showToast(data.message || "Error clearing cart");
+        loadCart({ background: true });
       }
     } catch {
       showToast("Error emptying cart");
+      loadCart({ background: true });
     } finally {
       setIsClearing(false);
     }
   }
 
-  const items = cartData?.items || [];
-  const outOfStockItems = items.filter((item) => {
+  const rawItems = cartData?.items || [];
+  const productIdOf = (item) => String(item.product?._id || item.product || "");
+  const items = rawItems.map((item) => {
+    const id = productIdOf(item);
+    const pendingQty = pendingQuantities[id];
+    if (typeof pendingQty !== "number") {
+      return item;
+    }
+    const prod = item.product;
+    const unitPrice =
+      typeof prod?.effectivePrice === "number"
+        ? prod.effectivePrice
+        : prod?.discountPrice && prod.discountPrice > 0 && prod.discountPrice < prod.price
+        ? prod.discountPrice
+        : prod?.price || 0;
+    const itemTotal = Math.round(unitPrice * 100 * pendingQty) / 100;
+    return {
+      ...item,
+      quantity: pendingQty,
+      itemTotal,
+    };
+  });
+  const selectedItems = items.filter((item) => selectedProductIds === null || selectedProductIds.includes(productIdOf(item)));
+  const selectedIds = selectedItems.map(productIdOf).filter(Boolean);
+  const outOfStockItems = selectedItems.filter((item) => {
     const prod = item.product;
     return !prod || typeof prod.stock !== "number" || prod.stock <= 0 || item.isAvailable === false;
   });
-  const overStockItems = items.filter((item) => {
+  const overStockItems = selectedItems.filter((item) => {
     const prod = item.product;
     return prod && typeof prod.stock === "number" && prod.stock > 0 && item.quantity > prod.stock;
   });
-  const outOfStockIssues = cartData?.outOfStockIssues || [];
-  const hasIssues = outOfStockIssues.length > 0 || outOfStockItems.length > 0 || overStockItems.length > 0;
+  const hasIssues = selectedItems.some((item) => item.validationMessage) || outOfStockItems.length > 0 || overStockItems.length > 0;
   const isCartEmpty = items.length === 0;
 
+  function toggleProductSelection(productId) {
+    setSelectedProductIds((current) => {
+      const ids = current === null ? items.map(productIdOf) : current;
+      return ids.includes(productId) ? ids.filter((id) => id !== productId) : [...ids, productId];
+    });
+  }
+
   async function handleCheckout() {
-    if (!token || !cartData || !cartData.items || cartData.items.length === 0) return;
-    if (hasIssues) {
-      if (outOfStockItems.length > 0) {
-        showToast("Please remove or move sold-out specimens to wishlist before checkout");
-      } else if (overStockItems.length > 0) {
+    if (!token || selectedIds.length === 0) return;
+    const pendingEntries = Object.entries(pendingQtyRef.current);
+    for (const [id, qty] of pendingEntries) {
+      if (qtyTimersRef.current[id]) {
+        clearTimeout(qtyTimersRef.current[id]);
+        delete qtyTimersRef.current[id];
+      }
+      const ok = await commitQuantityUpdate(id, qty);
+      if (!ok) return;
+    }
+    if (inFlightQtyPromisesRef.current.size > 0) {
+      const results = await Promise.all(Array.from(inFlightQtyPromisesRef.current.values()));
+      if (results.some((ok) => ok === false)) return;
+    }
+    const freshSelected = (latestCartDataRef.current?.items || []).filter((item) =>
+      selectedIds.includes(productIdOf(item))
+    );
+    const freshOutOfStock = freshSelected.filter((item) => {
+      const prod = item.product;
+      return !prod || typeof prod.stock !== "number" || prod.stock <= 0 || item.isAvailable === false;
+    });
+    const freshOverStock = freshSelected.filter((item) => {
+      const prod = item.product;
+      return prod && typeof prod.stock === "number" && prod.stock > 0 && item.quantity > prod.stock;
+    });
+    const freshHasIssues =
+      freshSelected.some((item) => item.validationMessage) ||
+      freshOutOfStock.length > 0 ||
+      freshOverStock.length > 0;
+    if (freshHasIssues) {
+      if (freshOutOfStock.length > 0) {
+        showToast("Deselect sold-out items or move them to your wishlist before checkout");
+      } else if (freshOverStock.length > 0) {
         showToast("Some item quantities exceed available stock. Adjust quantity to proceed.");
       } else {
         showToast("Please resolve cart stock issues before checkout");
       }
       return;
     }
+    inFlightCountRef.current += 1;
     setActionLoading(true);
     try {
       const res = await fetch(`${CART_API}/validate-checkout`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedProductIds: selectedIds }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.isValid) {
         showToast((data && data.message) || "Some items in your cart are no longer available");
-        if (data && Array.isArray(data.items)) {
-          setCartData(data);
-        } else {
-          await loadCart();
-        }
+        loadCart({ background: true });
       } else {
-        window.location.assign("/checkout");
+        sessionStorage.setItem("greenleafSelectedCartProducts", JSON.stringify(selectedIds));
+        navigateTo("/checkout?selected=1");
       }
     } catch {
       showToast("Error validating checkout");
+      loadCart({ background: true });
     } finally {
-      setActionLoading(false);
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+      setActionLoading(inFlightCountRef.current > 0);
     }
   }
 
-  const subtotal = cartData?.subtotal || 0;
-  const shippingFee = cartData?.shippingFee ?? (cartData?.shipping ?? 0);
-  const taxAmount = cartData?.tax ?? 0;
-  const total = cartData?.total || 0;
-  const freeShippingThreshold = cartData?.freeShippingThreshold || 999;
-  const freeShippingProgress = Math.min(
-    100,
-    Math.round((subtotal / freeShippingThreshold) * 100)
-  );
-  const remainingForFree = Math.max(0, freeShippingThreshold - subtotal);
-  let totalSavings = 0;
-  for (const item of items) {
-    const prod = item.product;
-    if (prod?.discountPrice && prod.discountPrice > 0 && prod.discountPrice < prod.price) {
-      totalSavings += (prod.price - prod.discountPrice) * item.quantity;
-    }
-  }
+  const subtotalPaise = selectedItems.reduce((sum, item) => item.validationMessage ? sum : sum + Math.round((item.itemTotal || 0) * 100), 0);
+  const subtotal = subtotalPaise / 100;
+  const freeShippingThreshold = cartData?.freeShippingThreshold ?? 999;
+  const freeShippingThresholdPaise = Math.round(freeShippingThreshold * 100);
+  const shippingFeePaise =
+    subtotalPaise > 0 && subtotalPaise < freeShippingThresholdPaise
+      ? Math.round((cartData?.standardShippingFee ?? 0) * 100)
+      : 0;
+  const shippingFee = shippingFeePaise / 100;
+  const taxAmountPaise = Math.round(subtotalPaise * (cartData?.taxRate ?? 0));
+  const taxAmount = taxAmountPaise / 100;
+  const total = (subtotalPaise + shippingFeePaise + taxAmountPaise) / 100;
+  const freeShippingProgress = freeShippingThresholdPaise > 0
+    ? Math.min(100, Math.round((subtotalPaise / freeShippingThresholdPaise) * 100))
+    : 100;
+  const remainingForFree = Math.max(0, freeShippingThresholdPaise - subtotalPaise) / 100;
+  const { originalSubtotal, totalSavings } = getCartSummaryAmounts({ subtotal, items: selectedItems });
+  const taxRatePercent = Math.round((cartData?.taxRate ?? 0) * 10000) / 100;
 
   if (loading) {
     return (
@@ -318,7 +523,7 @@ export default function Cart() {
             <span className="gl-cart-bc-current">Cart</span>
           </div>
           <div className="gl-cart-heading-wrap">
-            <h1 className="gl-cart-title">My Botanical Cart</h1>
+            <h1 className="gl-cart-title">My Cart</h1>
             <p className="gl-cart-subtitle">Reviewing your living plants...</p>
           </div>
           <div className="gl-cart-skeleton-layout">
@@ -370,7 +575,7 @@ export default function Cart() {
             </div>
             <h2 className="gl-cart-guest-title">Sign In to View Your Cart</h2>
             <p className="gl-cart-guest-desc">
-              Sign in to your GreenLeaf account to retrieve your reserved botanical specimens, complete checkout, and organize delivery to your sanctuary.
+              Sign in to view your cart and complete your order.
             </p>
             <div className="gl-cart-guest-actions">
               <a href="/login" className="gl-cart-primary-btn">
@@ -413,19 +618,19 @@ export default function Cart() {
           <span className="gl-cart-bc-sep">/</span>
           <a href="/shop" className="gl-cart-bc-link">Shop</a>
           <span className="gl-cart-bc-sep">/</span>
-          <span className="gl-cart-bc-current">Botanical Cart</span>
+          <span className="gl-cart-bc-current">Cart</span>
         </div>
 
         <div className="gl-cart-heading-wrap">
           <div>
             <div className="gl-cart-title-row">
-              <h1 className="gl-cart-title">My Botanical Cart</h1>
+              <h1 className="gl-cart-title">My Cart</h1>
               <span className="gl-cart-count-badge">
                 {cartData?.itemsCount || 0} {cartData?.itemsCount === 1 ? "Plant" : "Plants"}
               </span>
             </div>
             <p className="gl-cart-subtitle">
-              Carefully chosen houseplants and botanical accessories prepared for climate-safe packaging.
+              Review your items before checkout.
             </p>
           </div>
 
@@ -492,7 +697,7 @@ export default function Cart() {
               </svg>
             </div>
             <div className="gl-cart-alert-text">
-              <strong>Stock &amp; Availability Notice:</strong> One or more specimens in your cart have stock limitations or are sold out. Adjust your quantities below to unlock checkout.
+              <strong>Stock &amp; Availability:</strong> Some selected items are sold out or have limited stock. Deselect them or update their quantities to continue.
             </div>
           </div>
         )}
@@ -502,7 +707,7 @@ export default function Cart() {
             <h2 className="gl-cart-empty-title">Unable to Load Your Cart</h2>
             <p className="gl-cart-empty-desc">{loadError}</p>
             <div className="gl-cart-empty-actions">
-              <button type="button" onClick={loadCart} className="gl-cart-primary-btn">
+              <button type="button" onClick={() => loadCart()} className="gl-cart-primary-btn">
                 Try Again
               </button>
               <a href="/shop" className="gl-cart-secondary-btn">
@@ -527,9 +732,9 @@ export default function Cart() {
                 <path d="M16 10a4 4 0 0 1-8 0" />
               </svg>
             </div>
-            <h2 className="gl-cart-empty-title">Your Botanical Cart is Empty</h2>
+            <h2 className="gl-cart-empty-title">Your cart is empty</h2>
             <p className="gl-cart-empty-desc">
-              You haven&rsquo;t selected any living foliage or botanical essentials yet. Explore our nursery greenhouse for lush air-purifiers, pet-friendly plants, and ceramic planters.
+              Browse the shop to add items to your cart.
             </p>
             <div className="gl-cart-empty-actions">
               <a href="/shop" className="gl-cart-primary-btn">
@@ -553,23 +758,22 @@ export default function Cart() {
               </a>
             </div>
 
-            <div className="gl-cart-empty-cats">
-              <span className="gl-cart-empty-cat-label">Explore popular collections:</span>
-              <div className="gl-cart-cat-pills">
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8c" className="gl-cart-cat-pill">
-                  Indoor Plants
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8d" className="gl-cart-cat-pill">
-                  Outdoor Plants
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8e" className="gl-cart-cat-pill">
-                  Succulents &amp; Cacti
-                </a>
-                <a href="/shop?category=6afc33c5a24983b2fed0eb8f" className="gl-cart-cat-pill">
-                  Pots &amp; Planters
-                </a>
+            {categories.length > 0 && (
+              <div className="gl-cart-empty-cats">
+                <span className="gl-cart-empty-cat-label">Explore popular collections:</span>
+                <div className="gl-cart-cat-pills">
+                  {categories.map((cat) => (
+                    <a
+                      key={cat._id}
+                      href={`/shop?category=${encodeURIComponent(cat._id)}`}
+                      className="gl-cart-cat-pill"
+                    >
+                      {cat.name}
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         ) : (
           <div className="gl-cart-layout">
@@ -594,8 +798,8 @@ export default function Cart() {
                     </svg>
                     <span>
                       {remainingForFree > 0
-                        ? `Add ${formatINR(remainingForFree)} more to unlock FREE Express Courier!`
-                        : "You unlocked FREE Botanical Express Shipping!"}
+                        ? `Add ${formatINR(remainingForFree)} more for free shipping.`
+                        : "You qualify for free shipping."}
                     </span>
                   </span>
                   <span className="gl-shipping-progress-percent">
@@ -611,8 +815,12 @@ export default function Cart() {
               </div>
 
               <div className="gl-cart-items-card">
+                <label className="gl-cart-select-all">
+                  <input type="checkbox" checked={items.length > 0 && selectedItems.length === items.length} onChange={(e) => setSelectedProductIds(e.target.checked ? items.map(productIdOf) : [])} disabled={actionLoading} />
+                  Select all <span>({selectedItems.length} of {items.length} selected)</span>
+                </label>
                 <div className="gl-cart-card-header">
-                  <span className="gl-cart-col-head plant">Botanical Specimen</span>
+                  <span className="gl-cart-col-head plant">Product</span>
                   <span className="gl-cart-col-head qty">Quantity</span>
                   <span className="gl-cart-col-head total">Total</span>
                 </div>
@@ -642,11 +850,11 @@ export default function Cart() {
                     <article key={itemId} className={`gl-cart-item-row ${isOutOfStock ? "out-of-stock" : ""}`}>
                       <div
                         className="gl-cart-thumb-wrap"
-                        onClick={() => prod?._id && (window.location.href = `/product/${prod._id}`)}
+                        onClick={() => prod?._id && navigateTo(`/product/${prod._id}`)}
                       >
                         <img
                           src={img}
-                          alt={prod?.name || "Plant Specimen"}
+                          alt={prod?.name || "Product"}
                           className="gl-cart-thumb-img"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
@@ -656,14 +864,18 @@ export default function Cart() {
                       </div>
 
                       <div className="gl-cart-item-info">
+                        <label className="gl-cart-select-item">
+                          <input type="checkbox" checked={selectedProductIds === null || selectedProductIds.includes(String(itemId))} onChange={() => toggleProductSelection(String(itemId))} disabled={actionLoading} />
+                          Select for checkout
+                        </label>
                         <span className="gl-cart-item-cat">
-                          {prod?.category?.name || "Botanical Specimen"}
+                          {prod?.category?.name || "Product"}
                         </span>
                         <a
                           href={prod?._id ? `/product/${prod._id}` : "#"}
                           className="gl-cart-item-name"
                         >
-                          {prod?.name || "Unavailable Specimen"}
+                          {prod?.name || "Unavailable product"}
                         </a>
 
                         {prod?.activeOffer && (
@@ -686,8 +898,8 @@ export default function Cart() {
                         {isOutOfStock ? (
                           <div className="gl-cart-warning-chip danger">
                             {item.isAvailable === false && prod?.stock > 0
-                              ? "Currently unavailable. Remove from cart to checkout."
-                              : "Currently sold out. Remove or move to wishlist to checkout."}
+                              ? "Currently unavailable. Deselect this item to continue."
+                              : "Currently sold out. Deselect or move to wishlist to continue."}
                           </div>
                         ) : exceedsStock ? (
                           <div className="gl-cart-warning-chip danger">
@@ -707,7 +919,7 @@ export default function Cart() {
                           <button
                             type="button"
                             className="gl-cart-quick-fix-btn"
-                            onClick={() => handleUpdateQuantity(itemId, prod.stock)}
+                            onClick={() => handleUpdateQuantity(itemId, prod.stock, true)}
                             disabled={actionLoading}
                           >
                             Set to available stock ({prod.stock})
@@ -814,7 +1026,7 @@ export default function Cart() {
 
                       <div className="gl-cart-total-column">
                         <span className="gl-cart-line-total">
-                          {formatINR(lineTotal)}
+                          {item.validationMessage ? "Not included" : formatINR(lineTotal)}
                         </span>
                       </div>
                     </article>
@@ -826,46 +1038,45 @@ export default function Cart() {
             <aside className="gl-cart-right-col">
               <div className="gl-cart-summary-card">
                 <h2 className="gl-summary-title">Order Summary</h2>
+                <p className="gl-cart-selected-count">{selectedItems.length} of {items.length} products selected for checkout</p>
 
                 <div className="gl-summary-rows">
                   <div className="gl-summary-row">
-                    <span>Botanical Subtotal ({cartData?.itemsCount || 0} items)</span>
-                    <strong>{formatINR(subtotal)}</strong>
+                    <span>Items subtotal</span>
+                    <strong>{formatINR(originalSubtotal)}</strong>
                   </div>
+
+                  {selectedItems.some((item) => item.validationMessage) && (
+                    <p>Unavailable items are not included in this estimate. Deselect them or update your cart before checkout.</p>
+                  )}
 
                   {totalSavings > 0 && (
                     <div className="gl-summary-row savings">
-                      <span>Catalog Discounts</span>
+                      <span>Product Discount</span>
                       <strong className="savings">-{formatINR(totalSavings)}</strong>
                     </div>
                   )}
 
                   <div className="gl-summary-row">
-                    <span>Express Plant Courier</span>
-                    <strong className={shippingFee === 0 ? "free-ship" : ""}>
-                      {shippingFee === 0 ? "FREE" : formatINR(shippingFee)}
+                    <span>Shipping</span>
+                    <strong className={subtotalPaise > 0 && shippingFee === 0 ? "free-ship" : ""}>
+                      {subtotalPaise === 0
+                        ? formatINR(0)
+                        : shippingFee === 0
+                        ? "FREE"
+                        : formatINR(shippingFee)}
                     </strong>
                   </div>
 
                   <div className="gl-summary-row">
-                    <span>Estimated Tax (5% GST)</span>
+                    <span>Estimated Tax ({taxRatePercent}% GST)</span>
                     <strong>{formatINR(taxAmount)}</strong>
-                  </div>
-
-                  <div className="gl-summary-row">
-                    <span>Moisture-Locked Eco Packaging</span>
-                    <strong className="free-ship">Complimentary</strong>
-                  </div>
-
-                  <div className="gl-summary-row">
-                    <span>30-Day Living Guarantee</span>
-                    <strong className="free-ship">Included</strong>
                   </div>
 
                   <div className="gl-summary-total-row">
                     <div className="gl-total-label-wrap">
                       <span className="gl-total-label">Estimated Total</span>
-                      <span className="gl-total-sublabel">Includes shipping &amp; 5% GST</span>
+                      <span className="gl-total-sublabel">Includes shipping &amp; {taxRatePercent}% GST</span>
                     </div>
                     <span className="gl-total-price">{formatINR(total)}</span>
                   </div>
@@ -873,7 +1084,7 @@ export default function Cart() {
 
                 <button
                   type="button"
-                  disabled={isCartEmpty || hasIssues || actionLoading}
+                  disabled={isCartEmpty || selectedIds.length === 0 || hasIssues || actionLoading}
                   onClick={handleCheckout}
                   className="gl-checkout-btn"
                 >
@@ -891,9 +1102,11 @@ export default function Cart() {
                     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                   </svg>
                   <span>
-                    {actionLoading ? "Verifying Inventory..." : "Proceed to Secure Checkout"}
+                    {actionLoading ? "Checking availability..." : "Proceed to Checkout"}
                   </span>
                 </button>
+
+                {selectedIds.length === 0 && <p className="gl-cart-selected-count">Select at least one product to continue.</p>}
 
                 {hasIssues && (
                   <div className="gl-cart-checkout-blocker-alert">
@@ -904,71 +1117,14 @@ export default function Cart() {
                     </svg>
                     <span>
                       {outOfStockItems.length > 0 && overStockItems.length > 0
-                        ? "Checkout is disabled: remove sold-out items and reduce quantities exceeding stock."
+                        ? "Deselect sold-out items and reduce quantities exceeding stock."
                         : outOfStockItems.length > 0
-                        ? "Checkout is disabled: remove sold-out specimens to proceed."
-                        : "Checkout is disabled: reduce quantities to available nursery stock to proceed."}
+                        ? "Deselect sold-out items to continue to checkout."
+                        : "Reduce quantities to match available stock."}
                     </span>
                   </div>
                 )}
 
-                <div className="gl-cart-security-badge">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{ width: "16px", height: "16px", color: "#166534" }}
-                    aria-hidden="true"
-                  >
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                  <span>256-Bit SSL Encrypted Botanical Checkout</span>
-                </div>
-              </div>
-
-              <div className="gl-cart-support-card">
-                <div className="gl-support-card-item">
-                  <div className="gl-support-icon">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <strong>30-Day Freshness Guarantee</strong>
-                    <p>Free plant replacement if stressed on arrival.</p>
-                  </div>
-                </div>
-
-                <div className="gl-support-card-item">
-                  <div className="gl-support-icon">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <strong>Horticultural Care Advice</strong>
-                    <p>Direct watering &amp; lighting guidance anytime.</p>
-                  </div>
-                </div>
               </div>
             </aside>
           </div>
@@ -978,8 +1134,8 @@ export default function Cart() {
       <Modal
         isOpen={showClearModal}
         onClose={() => setShowClearModal(false)}
-        title="Empty your botanical cart?"
-        subtitle="Are you sure you want to remove all live plants from your cart? You can also save individual specimens to your wishlist for later."
+        title="Empty your cart?"
+        subtitle="Remove all items from your cart? You can also save items to your wishlist."
         type="warning"
         confirmText={isClearing ? "Emptying..." : "Yes, Empty Cart"}
         cancelText="Keep My Plants"

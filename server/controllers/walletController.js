@@ -16,7 +16,7 @@ export async function getMyWallet(req, res) {
     const wallet = await getOrCreateWallet(userId);
     return res.json({
       success: true,
-      balance: wallet.balance,
+      balance: Math.round((Number(wallet.balance) || 0) * 100) / 100,
       currency: wallet.currency,
       transactions: wallet.transactions || [],
       razorpayAvailable: razorpayAvailable(),
@@ -79,26 +79,38 @@ export async function verifyTopupPayment(req, res) {
       return res.status(401).json({ message: "Authentication required" });
     }
 
-    const { orderId, paymentId, signature, amount } = req.body;
+    const { orderId, paymentId, signature, amount } = req.body ?? {};
     const numericAmount = Number(amount);
 
-    if (!orderId || !paymentId || !signature || !numericAmount || numericAmount <= 0) {
+    if (
+      typeof orderId !== "string" ||
+      typeof paymentId !== "string" ||
+      typeof signature !== "string" ||
+      !orderId.trim() ||
+      !/^pay_[a-z0-9]+$/i.test(paymentId.trim()) ||
+      !signature.trim() ||
+      !Number.isFinite(numericAmount) ||
+      numericAmount <= 0
+    ) {
       return res.status(400).json({ message: "Invalid payment verification parameters" });
     }
 
+    const cleanOrderId = orderId.trim();
+    const cleanPaymentId = paymentId.trim();
+    const cleanSignature = signature.trim();
+
     const isValid = verifyRazorpayPaymentSignature({
-      orderId,
-      paymentId,
-      signature,
+      orderId: cleanOrderId,
+      paymentId: cleanPaymentId,
+      signature: cleanSignature,
     });
 
     if (!isValid) {
       return res.status(400).json({ message: "Payment verification failed: invalid signature" });
     }
 
-    // Replay attack protection: check if this paymentId was already credited anywhere
     const existingWallet = await Wallet.findOne({
-      "transactions.gatewayPaymentId": paymentId,
+      "transactions.gatewayPaymentId": cleanPaymentId,
     });
     if (existingWallet) {
       if (existingWallet.user.toString() !== userId.toString()) {
@@ -107,44 +119,70 @@ export async function verifyTopupPayment(req, res) {
       return res.json({
         success: true,
         message: `₹${numericAmount.toFixed(2)} previously added to your wallet!`,
-        balance: existingWallet.balance,
+        balance: Math.round((Number(existingWallet.balance) || 0) * 100) / 100,
         transactions: existingWallet.transactions,
         alreadyProcessed: true,
       });
     }
 
-    // Verify actual captured amount directly against Razorpay payment entity if gateway is configured
-    let verifiedAmount = numericAmount;
-    if (razorpayAvailable()) {
-      const paymentEntity = await razorpay(`payments/${paymentId}`);
-      if (!paymentEntity || paymentEntity.status !== "captured") {
-        return res.status(400).json({ message: "Payment has not been captured by Razorpay" });
-      }
-      if (paymentEntity.order_id && paymentEntity.order_id !== orderId) {
-        return res.status(400).json({ message: "Payment does not match the specified order" });
-      }
-      verifiedAmount = Math.round(paymentEntity.amount) / 100;
-      if (verifiedAmount <= 0) {
-        return res.status(400).json({ message: "Invalid payment amount from gateway" });
-      }
+    if (!razorpayAvailable()) {
+      return res.status(503).json({ message: "Razorpay payment gateway is not configured" });
+    }
+
+    const paymentEntity = await razorpay(`payments/${cleanPaymentId}`);
+    if (!paymentEntity || paymentEntity.status !== "captured") {
+      return res.status(400).json({ message: "Payment has not been captured by Razorpay" });
+    }
+    if (!paymentEntity.order_id || paymentEntity.order_id !== cleanOrderId) {
+      return res.status(400).json({ message: "Payment does not match the specified order" });
+    }
+    if (paymentEntity.currency && paymentEntity.currency !== "INR") {
+      return res.status(400).json({ message: "Invalid payment currency" });
+    }
+
+    const orderEntity = await razorpay(`orders/${cleanOrderId}`);
+    if (!orderEntity || orderEntity.id !== cleanOrderId) {
+      return res.status(400).json({ message: "Could not verify Razorpay top-up order" });
+    }
+    if (orderEntity.currency && orderEntity.currency !== "INR") {
+      return res.status(400).json({ message: "Invalid order currency" });
+    }
+    if (Number.isFinite(orderEntity.amount) && paymentEntity.amount !== orderEntity.amount) {
+      return res.status(400).json({ message: "Payment amount does not match the top-up order" });
+    }
+
+    const orderNotes =
+      orderEntity.notes && typeof orderEntity.notes === "object" ? orderEntity.notes : {};
+
+    if (orderNotes.type !== "wallet_topup") {
+      return res.status(400).json({ message: "Payment is not a valid wallet top-up transaction" });
+    }
+    if (String(orderNotes.userId || "") !== String(userId)) {
+      return res.status(403).json({ message: "This top-up payment does not belong to your account" });
+    }
+
+    const verifiedAmount = Math.round(paymentEntity.amount) / 100;
+    if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
+      return res.status(400).json({ message: "Invalid payment amount from gateway" });
     }
 
     const updated = await creditWallet({
       userId,
       amount: verifiedAmount,
       source: "wallet_topup",
-      description: `Added ₹${verifiedAmount.toFixed(2)} via Razorpay (${paymentId})`,
-      gatewayPaymentId: paymentId,
+      description: `Added ₹${verifiedAmount.toFixed(2)} via Razorpay (${cleanPaymentId})`,
+      gatewayPaymentId: cleanPaymentId,
     });
 
     return res.json({
       success: true,
       message: `₹${verifiedAmount.toFixed(2)} successfully added to your wallet!`,
-      balance: updated.balance,
+      balance: Math.round((Number(updated.balance) || 0) * 100) / 100,
       transactions: updated.transactions,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Failed to verify top-up" });
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    return res.status(status).json({ message: error.message || "Failed to verify top-up" });
   }
 }
 
@@ -153,6 +191,11 @@ export async function topupWallet(req, res) {
     const userId = req.user?._id || req.user?.id;
     if (!userId) {
       return res.status(401).json({ message: "Authentication required" });
+    }
+
+    const amount = Number(req.body?.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 50000) {
+      return res.status(400).json({ message: "Enter a valid top-up amount between ₹1 and ₹50,000" });
     }
 
     if (process.env.NODE_ENV === "production" && req.user?.role !== "admin") {
@@ -167,11 +210,6 @@ export async function topupWallet(req, res) {
       });
     }
 
-    const amount = Number(req.body.amount);
-    if (!amount || amount <= 0 || amount > 50000) {
-      return res.status(400).json({ message: "Enter a valid top-up amount between ₹1 and ₹50,000" });
-    }
-
     const updated = await creditWallet({
       userId,
       amount,
@@ -182,7 +220,7 @@ export async function topupWallet(req, res) {
     return res.json({
       success: true,
       message: `₹${amount.toFixed(2)} added to your wallet successfully`,
-      balance: updated.balance,
+      balance: Math.round((Number(updated.balance) || 0) * 100) / 100,
       transactions: updated.transactions,
     });
   } catch (error) {

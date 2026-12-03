@@ -4,12 +4,6 @@ import crypto from "crypto";
 
 const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
 
-/**
-
- * @param {string} base64Data 
- * @param {string} subfolder 
- * @returns {Promise<string|null>} 
- */
 export async function saveBase64ImageLocally(base64Data, subfolder = "general") {
   if (typeof base64Data !== "string") return null;
 
@@ -29,7 +23,8 @@ export async function saveBase64ImageLocally(base64Data, subfolder = "general") 
   const filePath = path.join(targetDir, fileName);
   await fs.writeFile(filePath, buffer);
 
-  const port = process.env.PORT || 5001;
-  const baseUrl = (process.env.SERVER_BASE_URL || `http://localhost:${port}`).replace(/\/$/, "");
-  return `${baseUrl}/uploads/${subfolder}/${fileName}`;
+  const configuredBaseUrl = (process.env.SERVER_BASE_URL || "").trim().replace(/\/$/, "");
+  return configuredBaseUrl
+    ? `${configuredBaseUrl}/uploads/${subfolder}/${fileName}`
+    : `/uploads/${subfolder}/${fileName}`;
 }

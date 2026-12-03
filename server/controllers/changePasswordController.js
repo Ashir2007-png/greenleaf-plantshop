@@ -42,6 +42,12 @@ export async function changePassword(req, res) {
       });
     }
 
+    if (!user.password) {
+      return res.status(400).json({
+        message: "Password login is not enabled for Google-authenticated accounts",
+      });
+    }
+
     const currentIsCorrect = await bcrypt.compare(
       currentPassword,
       user.password

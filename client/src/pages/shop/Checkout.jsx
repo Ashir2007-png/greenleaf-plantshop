@@ -3,6 +3,7 @@ import Header from "../../components/common/Header.jsx";
 import { ADDRESSES_API, ORDERS_API, COUPONS_API } from "../../config/api.js";
 import { apiFetch, formatINR, launchRazorpayForOrder } from "../../utils/orders.js";
 import "./Checkout.css";
+import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 
 const EMPTY_ADDRESS = {
   fullName: "",
@@ -16,12 +17,16 @@ const EMPTY_ADDRESS = {
 };
 
 export default function Checkout() {
+  const catalogRevision = useCatalogUpdates();
+  const checkoutRequestRef = useRef(0);
+  const pendingCatalogRefreshRef = useRef(false);
   const [preview, setPreview] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState("");
 
   const [addressForm, setAddressForm] = useState(null);
@@ -29,10 +34,20 @@ export default function Checkout() {
   const [addressError, setAddressError] = useState("");
   const [pincodeHint, setPincodeHint] = useState({ status: "idle", text: "" });
   const pincodeSeqRef = useRef(0);
+  const pincodeTimerRef = useRef(null);
+  const pincodeAbortRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (pincodeTimerRef.current) clearTimeout(pincodeTimerRef.current);
+      if (pincodeAbortRef.current) pincodeAbortRef.current.abort();
+    };
+  }, []);
 
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const couponLoadingRef = useRef(false);
   const [couponError, setCouponError] = useState("");
   const [availableCoupons, setAvailableCoupons] = useState([]);
 
@@ -52,18 +67,44 @@ export default function Checkout() {
 
   const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const isBuyNow = searchParams.get("buyNow") === "1" || searchParams.get("buyNow") === "true";
+  const isSelectedCheckout = !isBuyNow && searchParams.get("selected") === "1";
+  const [selectedProductIds] = useState(() => {
+    try {
+      const ids = JSON.parse(sessionStorage.getItem("greenleafSelectedCartProducts") || "null");
+      return Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === "string" && id) ? ids : null;
+    } catch {
+      return null;
+    }
+  });
   const buyNowProductId = searchParams.get("productId");
   const buyNowQuantity = Math.max(1, parseInt(searchParams.get("quantity") || "1", 10));
 
-  const loadCheckout = useCallback(async ({ preserveError = false } = {}) => {
-    setLoading(true);
+  const loadCheckout = useCallback(async ({ preserveError = false, background = false } = {}) => {
+    const request = ++checkoutRequestRef.current;
+    if (!background) {
+      setLoading(true);
+    }
     if (!preserveError) setError("");
     try {
+      if (isSelectedCheckout && !selectedProductIds) {
+        throw new Error("Your item selection has expired. Please select items in your cart again.");
+      }
       const body = isBuyNow && buyNowProductId
         ? { buyNow: true, productId: buyNowProductId, quantity: buyNowQuantity }
-        : {};
+        : isSelectedCheckout ? { selectedProductIds } : {};
       const data = await apiFetch(`${ORDERS_API}/checkout-preview`, { method: "POST", body });
+      if (request !== checkoutRequestRef.current) return;
       setPreview(data);
+      setAppliedCoupon((current) => {
+        if (!current) return null;
+        const stillMatches =
+          Math.round((current.subtotal || 0) * 100) === Math.round((data.subtotal || 0) * 100);
+        if (!stillMatches) {
+          setCouponError("Your cart subtotal changed. Please re-apply your coupon.");
+          return null;
+        }
+        return current;
+      });
       const list = Array.isArray(data.addresses) ? data.addresses : [];
       setAddresses(list);
       const defaultAddr = list.find((a) => a.isDefault) || list[0];
@@ -74,15 +115,31 @@ export default function Checkout() {
         setPaymentMethod((prev) => (prev === "razorpay" ? "cod" : prev));
       }
     } catch (err) {
-      setError(err.message || "Could not load checkout");
+      if (request === checkoutRequestRef.current) {
+        if (!background) {
+          setPreview(null);
+        }
+        setError(err.message || "Could not load checkout");
+      }
     } finally {
-      setLoading(false);
+      if (request === checkoutRequestRef.current) setLoading(false);
     }
-  }, [isBuyNow, buyNowProductId, buyNowQuantity]);
+  }, [isBuyNow, isSelectedCheckout, selectedProductIds, buyNowProductId, buyNowQuantity]);
 
   useEffect(() => {
     loadCheckout();
   }, [loadCheckout]);
+
+  useEffect(() => {
+    if (!catalogRevision) return;
+    pendingCatalogRefreshRef.current = true;
+  }, [catalogRevision]);
+
+  useEffect(() => {
+    if (!pendingCatalogRefreshRef.current || submitting || couponLoading) return;
+    pendingCatalogRefreshRef.current = false;
+    loadCheckout({ background: true, preserveError: true });
+  }, [catalogRevision, submitting, couponLoading, loadCheckout]);
 
   const cartIdentity = useMemo(() => {
     if (isBuyNow && buyNowProductId) {
@@ -102,9 +159,9 @@ export default function Checkout() {
     });
   }, [preview, isBuyNow, buyNowProductId, buyNowQuantity]);
 
-  function getOrCreateCheckoutKey(addrId, method) {
+  function getOrCreateCheckoutKey(addrId, method, coupon = "", totalPaise = 0) {
     const keyStore = "greenleafCheckoutIdempotency";
-    const sig = JSON.stringify({ cartIdentity, addrId, method });
+    const sig = JSON.stringify({ cartIdentity, addrId, method, coupon, totalPaise });
     try {
       const cached = JSON.parse(sessionStorage.getItem(keyStore) || "null");
       if (cached && cached.sig === sig && cached.key) {
@@ -144,9 +201,17 @@ export default function Checkout() {
     });
   }
 
-  async function handlePincodeInput(rawValue) {
+  function handlePincodeInput(rawValue) {
     const clean = (rawValue || "").replace(/[^\d]/g, "").slice(0, 6);
     const seq = ++pincodeSeqRef.current;
+    if (pincodeTimerRef.current) {
+      clearTimeout(pincodeTimerRef.current);
+      pincodeTimerRef.current = null;
+    }
+    if (pincodeAbortRef.current) {
+      pincodeAbortRef.current.abort();
+      pincodeAbortRef.current = null;
+    }
     setAddressForm((prev) => (prev ? { ...prev, postalCode: clean } : null));
     if (clean.length < 6) {
       setPincodeHint({
@@ -157,29 +222,36 @@ export default function Checkout() {
     }
 
     setPincodeHint({ status: "loading", text: "Looking up PIN code..." });
-    try {
-      const res = await fetch(`https://api.postalpincode.in/pincode/${clean}`);
-      const data = await res.json();
-      if (seq !== pincodeSeqRef.current) return;
-      if (
-        Array.isArray(data) &&
-        data[0]?.Status === "Success" &&
-        data[0]?.PostOffice?.length > 0
-      ) {
-        const po = data[0].PostOffice[0];
-        const city = po.District || po.Name || "";
-        const state = po.State || "";
-        setAddressForm((prev) =>
-          prev && prev.postalCode === clean ? { ...prev, city, state, country: "India" } : prev
-        );
-        setPincodeHint({ status: "valid", text: `Verified: ${city}, ${state}` });
-      } else {
-        setPincodeHint({ status: "invalid", text: "PIN code not found; enter city & state manually" });
+    pincodeTimerRef.current = setTimeout(async () => {
+      pincodeTimerRef.current = null;
+      const controller = new AbortController();
+      pincodeAbortRef.current = controller;
+      try {
+        const res = await fetch(`https://api.postalpincode.in/pincode/${clean}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (seq !== pincodeSeqRef.current) return;
+        if (
+          Array.isArray(data) &&
+          data[0]?.Status === "Success" &&
+          data[0]?.PostOffice?.length > 0
+        ) {
+          const po = data[0].PostOffice[0];
+          const city = po.District || po.Name || "";
+          const state = po.State || "";
+          setAddressForm((prev) =>
+            prev && prev.postalCode === clean ? { ...prev, city, state, country: "India" } : prev
+          );
+          setPincodeHint({ status: "valid", text: `Verified: ${city}, ${state}` });
+        } else {
+          setPincodeHint({ status: "invalid", text: "PIN code not found; enter city & state manually" });
+        }
+      } catch (err) {
+        if (err?.name === "AbortError" || seq !== pincodeSeqRef.current) return;
+        setPincodeHint({ status: "idle", text: "Could not look up PIN code; fill city & state manually" });
       }
-    } catch {
-      if (seq !== pincodeSeqRef.current) return;
-      setPincodeHint({ status: "idle", text: "Could not look up PIN code; fill city & state manually" });
-    }
+    }, 350);
   }
 
   async function handleSaveAddress(e) {
@@ -255,7 +327,8 @@ export default function Checkout() {
 
   async function applyCouponByCode(codeToApply) {
     const cleanCode = (codeToApply || "").trim().toUpperCase();
-    if (!cleanCode || couponLoading) return;
+    if (!cleanCode || submitting || submittingRef.current || couponLoading || couponLoadingRef.current) return;
+    couponLoadingRef.current = true;
     setCouponLoading(true);
     setCouponError("");
     try {
@@ -273,6 +346,7 @@ export default function Checkout() {
     } catch (err) {
       setCouponError(err.message || "Invalid coupon code");
     } finally {
+      couponLoadingRef.current = false;
       setCouponLoading(false);
     }
   }
@@ -283,25 +357,30 @@ export default function Checkout() {
   }
 
   function handleRemoveCoupon() {
+    if (submitting || submittingRef.current) return;
     setAppliedCoupon(null);
     setCouponError("");
   }
 
-  const subPaise = Math.max(0, Math.round((preview?.subtotal || 0) * 100));
-  const discountAmount = appliedCoupon?.discountAmount || 0;
-  const discountPaise = Math.min(subPaise, Math.max(0, Math.round(discountAmount * 100)));
-  const discountedSubPaise = subPaise - discountPaise;
-  const calculatedShippingPaise =
-    discountedSubPaise === 0 || discountedSubPaise >= 99900 ? 0 : 9900;
-  const calculatedTaxPaise = Math.round(discountedSubPaise * 0.05);
-  const finalPayableTotalPaise = discountedSubPaise + calculatedShippingPaise + calculatedTaxPaise;
-  const finalPayableTotal = finalPayableTotalPaise / 100;
-  const calculatedShipping = calculatedShippingPaise / 100;
-  const calculatedTax = calculatedTaxPaise / 100;
+  const breakdown = appliedCoupon?.breakdown || preview;
+  const discountAmount = appliedCoupon?.breakdown?.discount || 0;
+  const finalPayableTotal = breakdown?.total || 0;
+  const finalPayableTotalPaise = Math.round(finalPayableTotal * 100);
+  const walletBalancePaise = Math.round((Number(preview?.walletBalance) || 0) * 100);
+  const hasEnoughWalletBalance = walletBalancePaise >= finalPayableTotalPaise;
+  const calculatedShipping = breakdown?.shipping || 0;
+  const calculatedTax = breakdown?.tax || 0;
+  const taxRatePercent = Math.round((breakdown?.taxRate || 0) * 10000) / 100;
+
+  useEffect(() => {
+    if (paymentMethod === "wallet" && !hasEnoughWalletBalance) {
+      setPaymentMethod("cod");
+    }
+  }, [paymentMethod, hasEnoughWalletBalance]);
 
   async function handlePlaceOrder(e) {
     e.preventDefault();
-    if (submitting || !preview?.canCheckout || addressForm) return;
+    if (submitting || submittingRef.current || couponLoading || couponLoadingRef.current || !preview?.canCheckout || addressForm) return;
 
     if (!selectedAddressId) {
       setError("Please select or add a delivery address to continue.");
@@ -309,9 +388,15 @@ export default function Checkout() {
     }
 
     setError("");
+    submittingRef.current = true;
     setSubmitting(true);
 
-    const checkoutKey = getOrCreateCheckoutKey(selectedAddressId, paymentMethod);
+    const checkoutKey = getOrCreateCheckoutKey(
+      selectedAddressId,
+      paymentMethod,
+      appliedCoupon?.coupon?.code || "",
+      finalPayableTotalPaise
+    );
 
     try {
       const data = await apiFetch(ORDERS_API, {
@@ -323,10 +408,12 @@ export default function Checkout() {
           expectedTotal: finalPayableTotalPaise,
           couponCode: appliedCoupon?.coupon?.code || undefined,
           ...(isBuyNow && buyNowProductId ? { buyNow: true, productId: buyNowProductId, quantity: buyNowQuantity } : {}),
+          ...(isSelectedCheckout ? { selectedProductIds } : {}),
         },
       });
 
       sessionStorage.removeItem("greenleafCheckoutIdempotency");
+      if (isSelectedCheckout) sessionStorage.removeItem("greenleafSelectedCartProducts");
       const order = data.order;
 
       if (
@@ -349,6 +436,7 @@ export default function Checkout() {
               window.location.assign(`/payment/success?orderId=${verifiedOrder._id}`);
             },
             onFailed: (reason) => {
+              submittingRef.current = false;
               setSubmitting(false);
               window.location.assign(
                 `/payment/failed?orderId=${order._id}&reason=${encodeURIComponent(reason || "Payment not completed")}`
@@ -356,6 +444,7 @@ export default function Checkout() {
             },
           });
         } catch (launchErr) {
+          submittingRef.current = false;
           setSubmitting(false);
           window.location.assign(
             `/payment/failed?orderId=${order._id}&reason=${encodeURIComponent(launchErr?.message || "Could not launch Razorpay checkout")}`
@@ -364,7 +453,7 @@ export default function Checkout() {
         return;
       }
 
-      window.location.assign(`/payment/failed?orderId=${order._id}&reason=${encodeURIComponent("Could not initialize Razorpay gateway")}`);
+      window.location.assign(`/payment/failed?orderId=${order._id}&reason=${encodeURIComponent("Could not open Razorpay payment")}`);
     } catch (err) {
       if (err?.data?.order?._id && err?.data?.canRetry) {
         sessionStorage.removeItem("greenleafCheckoutIdempotency");
@@ -374,7 +463,8 @@ export default function Checkout() {
         return;
       }
       setError(err.message || "Could not complete checkout");
-      await loadCheckout({ preserveError: true });
+      await loadCheckout({ preserveError: true, background: true });
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -397,9 +487,9 @@ export default function Checkout() {
         </div>
 
         <div className="gl-checkout-header">
-          <h1 className="gl-checkout-title">{isBuyNow ? "Instant Plant Checkout" : "Secure Botanical Checkout"}</h1>
+          <h1 className="gl-checkout-title">Checkout</h1>
           <p className="gl-checkout-sub">
-            Confirm your delivery destination, review your plant order, and choose a payment method.
+            Choose a delivery address, review your order, and select a payment method.
           </p>
         </div>
 
@@ -432,9 +522,9 @@ export default function Checkout() {
           </div>
         ) : !preview.items?.length ? (
           <div className="gl-checkout-card">
-            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Specimen Unavailable" : "Your cart is empty"}</h2>
+            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Product unavailable" : "Your cart is empty"}</h2>
             <p style={{ color: "#5d7568" }}>
-              {isBuyNow ? "This botanical specimen is not available for purchase." : "Add living plants or planters before checking out."}
+              {isBuyNow ? "This product is not available for purchase." : "Add items to your cart before checking out."}
             </p>
             <a href="/shop" className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
               Browse Shop
@@ -442,10 +532,10 @@ export default function Checkout() {
           </div>
         ) : !preview.canCheckout ? (
           <div className="gl-checkout-card">
-            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Specimen Out of Stock" : "Cart Needs Attention"}</h2>
+            <h2 style={{ marginTop: 0 }}>{isBuyNow ? "Product out of stock" : "Cart Needs Attention"}</h2>
             <p style={{ color: "#b91c1c" }}>
               {preview.outOfStockIssues?.[0]?.validationMessage ||
-                (isBuyNow ? "This specimen ran out of stock." : "Some items in your cart are out of stock or exceed available inventory.")}
+                (isBuyNow ? "This product is out of stock." : "Some items in your cart are out of stock or exceed available inventory.")}
             </p>
             <a href={isBuyNow && buyNowProductId ? `/product/${buyNowProductId}` : "/cart"} className="gl-cart-primary-btn" style={{ display: "inline-flex", marginTop: "8px" }}>
               {isBuyNow ? "Return to Plant Page" : "Return to Cart"}
@@ -654,7 +744,17 @@ export default function Checkout() {
                       <button
                         type="button"
                         className="gl-cart-secondary-btn"
-                        onClick={() => setAddressForm(null)}
+                        onClick={() => {
+                          if (pincodeTimerRef.current) {
+                            clearTimeout(pincodeTimerRef.current);
+                            pincodeTimerRef.current = null;
+                          }
+                          if (pincodeAbortRef.current) {
+                            pincodeAbortRef.current.abort();
+                            pincodeAbortRef.current = null;
+                          }
+                          setAddressForm(null);
+                        }}
                         disabled={addressSaving}
                       >
                         Cancel
@@ -679,7 +779,7 @@ export default function Checkout() {
                     <span>Review Items ({preview.itemCount})</span>
                   </h2>
                   {isBuyNow ? (
-                    <a href={buyNowProductId ? `/product/${buyNowProductId}` : "/shop"} className="gl-cart-continue-link">Change Specimen</a>
+                    <a href={buyNowProductId ? `/product/${buyNowProductId}` : "/shop"} className="gl-cart-continue-link">Change product</a>
                   ) : (
                     <a href="/cart" className="gl-cart-continue-link">Edit Cart</a>
                   )}
@@ -725,7 +825,7 @@ export default function Checkout() {
                 <div className="gl-checkout-pay-options">
                   <label
                     className={`gl-checkout-pay-option ${paymentMethod === "wallet" ? "selected" : ""} ${
-                      (preview.walletBalance || 0) < finalPayableTotal ? "disabled" : ""
+                      !hasEnoughWalletBalance ? "disabled" : ""
                     }`}
                   >
                     <input
@@ -733,16 +833,16 @@ export default function Checkout() {
                       name="paymentMethod"
                       value="wallet"
                       checked={paymentMethod === "wallet"}
-                      onChange={() => (preview.walletBalance || 0) >= finalPayableTotal && setPaymentMethod("wallet")}
-                      disabled={submitting || (preview.walletBalance || 0) < finalPayableTotal}
+                      onChange={() => hasEnoughWalletBalance && setPaymentMethod("wallet")}
+                      disabled={submitting || !hasEnoughWalletBalance}
                     />
                     <div>
                       <div className="gl-checkout-pay-title">
                         GreenLeaf Wallet ({formatINR(preview.walletBalance || 0)} available)
                       </div>
                       <div className="gl-checkout-pay-desc">
-                        {(preview.walletBalance || 0) >= finalPayableTotal
-                          ? "Instant 1-click checkout with your wallet balance. Zero gateway redirects."
+                        {hasEnoughWalletBalance
+                          ? "Pay using your wallet balance."
                           : `Insufficient balance (${formatINR(preview.walletBalance || 0)} available). Top up your wallet or choose another payment method.`}
                       </div>
                     </div>
@@ -760,7 +860,7 @@ export default function Checkout() {
                     <div>
                       <div className="gl-checkout-pay-title">Cash on Delivery (COD)</div>
                       <div className="gl-checkout-pay-desc">
-                        Pay securely in cash or UPI upon delivery of your live plants. Order confirms immediately.
+                        Pay when your order is delivered.
                       </div>
                     </div>
                   </label>
@@ -784,7 +884,7 @@ export default function Checkout() {
                       </div>
                       <div className="gl-checkout-pay-desc">
                         {preview.razorpayEnabled
-                          ? "Instant encrypted online payment with server-side signature verification."
+                          ? "Pay online using Razorpay."
                           : "Online payments are currently unavailable. Choose cash on delivery."}
                       </div>
                     </div>
@@ -810,21 +910,21 @@ export default function Checkout() {
                   )}
 
                   <div className="gl-summary-row">
-                    <span>Express Plant Courier</span>
+                    <span>Shipping</span>
                     <strong className={calculatedShipping === 0 ? "free-ship" : ""}>
                       {calculatedShipping === 0 ? "FREE" : formatINR(calculatedShipping)}
                     </strong>
                   </div>
 
                   <div className="gl-summary-row">
-                    <span>GST (5% Botanical Tax)</span>
+                    <span>GST ({taxRatePercent}%)</span>
                     <strong>{formatINR(calculatedTax)}</strong>
                   </div>
 
                   <div className="gl-summary-total-row">
                     <div className="gl-total-label-wrap">
                       <span className="gl-total-label">Final Payable Amount</span>
-                      <span className="gl-total-sublabel">Includes shipping &amp; 5% GST</span>
+                      <span className="gl-total-sublabel">Includes shipping &amp; {taxRatePercent}% GST</span>
                     </div>
                     <span className="gl-total-price">{formatINR(finalPayableTotal)}</span>
                   </div>
@@ -841,6 +941,7 @@ export default function Checkout() {
                         type="button"
                         className="gl-checkout-coupon-remove-btn"
                         onClick={handleRemoveCoupon}
+                        disabled={submitting}
                       >
                         Remove
                       </button>
@@ -853,13 +954,21 @@ export default function Checkout() {
                           placeholder="ENTER CODE"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleApplyCoupon();
+                            }
+                          }}
+                          disabled={submitting || couponLoading}
                           className="gl-checkout-coupon-input"
                         />
                         <button
                           type="button"
                           className="gl-checkout-coupon-btn"
                           onClick={handleApplyCoupon}
-                          disabled={couponLoading || !couponCode.trim()}
+                          disabled={submitting || couponLoading || !couponCode.trim()}
                         >
                           {couponLoading ? "..." : "Apply"}
                         </button>
@@ -883,7 +992,7 @@ export default function Checkout() {
                                 <button
                                   type="button"
                                   className="gl-checkout-avail-btn"
-                                  disabled={couponLoading}
+                                  disabled={submitting || couponLoading}
                                   onClick={() => applyCouponByCode(c.code)}
                                 >
                                   Apply
@@ -900,10 +1009,12 @@ export default function Checkout() {
                 <button
                   type="submit"
                   className="gl-checkout-place-btn"
-                  disabled={submitting || !selectedAddressId || Boolean(addressForm)}
+                  disabled={submitting || couponLoading || !selectedAddressId || Boolean(addressForm)}
                 >
                   {submitting
                     ? "Processing Order..."
+                    : couponLoading
+                    ? "Applying Coupon..."
                     : paymentMethod === "wallet"
                     ? `Pay ${formatINR(finalPayableTotal)} with Wallet`
                     : paymentMethod === "cod"

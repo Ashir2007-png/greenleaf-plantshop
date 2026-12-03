@@ -441,13 +441,13 @@
   border: 1px solid #e3ede7;
 }
 
-.gl-shop-products-grid {
+.gl-related-section .gl-shop-products-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
 }
 
-.gl-product-card {
+.gl-related-section .gl-product-card {
   background: #ffffff;
   border: 1px solid #e3ede7;
   border-radius: 14px;
@@ -458,12 +458,12 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.gl-product-card:hover {
+.gl-related-section .gl-product-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 8px 24px rgba(18, 56, 38, 0.08);
 }
 
-.gl-product-img-wrap {
+.gl-related-section .gl-product-img-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -471,18 +471,18 @@
   overflow: hidden;
 }
 
-.gl-product-img {
+.gl-related-section .gl-product-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition: transform 0.3s ease;
 }
 
-.gl-product-card:hover .gl-product-img {
+.gl-related-section .gl-product-card:hover .gl-product-img {
   transform: scale(1.05);
 }
 
-.gl-product-discount-pill {
+.gl-related-section .gl-product-discount-pill {
   position: absolute;
   top: 10px;
   left: 10px;
@@ -494,14 +494,14 @@
   border-radius: 4px;
 }
 
-.gl-product-body {
+.gl-related-section .gl-product-body {
   padding: 14px;
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
-.gl-product-category {
+.gl-related-section .gl-product-category {
   font-size: 11px;
   font-weight: 600;
   color: #5d7568;
@@ -509,7 +509,7 @@
   margin-bottom: 4px;
 }
 
-.gl-product-name {
+.gl-related-section .gl-product-name {
   font-size: 15px;
   font-weight: 600;
   color: #173827;
@@ -517,7 +517,7 @@
   line-height: 1.3;
 }
 
-.gl-product-footer {
+.gl-related-section .gl-product-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -526,7 +526,7 @@
   border-top: 1px solid #f1f6f3;
 }
 
-.gl-product-price {
+.gl-related-section .gl-product-price {
   font-size: 16px;
   font-weight: 700;
   color: #1b5336;
@@ -557,13 +557,13 @@
   .gl-details-title {
     font-size: 26px;
   }
-  .gl-shop-products-grid {
+  .gl-related-section .gl-shop-products-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 500px) {
-  .gl-shop-products-grid {
+  .gl-related-section .gl-shop-products-grid {
     grid-template-columns: 1fr;
   }
 }

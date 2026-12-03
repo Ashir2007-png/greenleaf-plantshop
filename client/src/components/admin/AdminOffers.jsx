@@ -1,14 +1,28 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "../common/Modal.jsx";
-import { ADMIN_OFFERS_API, PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { ADMIN_OFFERS_API, ADMIN_PRODUCTS_API, PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
+import { getAuthToken } from "../../utils/auth.js";
 import "./AdminCoupons.css";
 import "./AdminOffers.css";
 
-export default function AdminOffers() {
+function toIstDateInput(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   const [offers, setOffers] = useState([]);
+  const [stats, setStats] = useState({ totalOffers: 0, activeOffers: 0, productOffers: 0, categoryOffers: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 350);
+  const [activeSearch, setActiveSearch] = useState("");
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
   const [typeFilter, setTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -33,55 +47,92 @@ export default function AdminOffers() {
     endDate: "",
   });
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const token = propToken || (typeof window !== "undefined" ? getAuthToken() : null);
+
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch]);
 
   const fetchOffers = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     setError("");
     try {
-      const q = new URLSearchParams({
+      const params = new URLSearchParams({
         page: String(page),
         limit: "10",
-        ...(search ? { search } : {}),
+        ...(activeSearch ? { search: activeSearch } : {}),
         ...(typeFilter !== "all" ? { type: typeFilter } : {}),
       });
-      const res = await fetch(`${ADMIN_OFFERS_API}?${q}`, {
+      const response = await fetch(`${ADMIN_OFFERS_API}?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await response.json();
+      if (requestId !== requestIdRef.current) return;
+      if (response.ok && data.success) {
         setOffers(data.offers || []);
         setTotalPages(data.pagination?.totalPages || 1);
+        if (data.stats) {
+          setStats(data.stats);
+        }
       } else {
         setError(data.message || "Failed to load offers");
       }
-    } catch {
+    } catch (err) {
+      if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
       setError("Network error fetching offers");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [token, page, search, typeFilter]);
+  }, [token, page, activeSearch, typeFilter]);
 
   useEffect(() => {
     fetchOffers();
-  }, [fetchOffers]);
+    return () => {
+      requestIdRef.current += 1;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchOffers, refreshKey]);
 
   useEffect(() => {
     async function loadSelectOptions() {
       try {
-        const [prodRes, catRes] = await Promise.all([
-          fetch(`${PRODUCTS_API}?limit=100`),
+        const productsEndpoint = token ? ADMIN_PRODUCTS_API : PRODUCTS_API;
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+        const [firstProdRes, catRes] = await Promise.all([
+          fetch(`${productsEndpoint}?limit=100&page=1`, { headers }),
           fetch(CATEGORIES_API),
         ]);
-        if (prodRes.ok) {
-          const prodData = await prodRes.json();
-          setAvailableProducts(prodData.products || []);
+        if (firstProdRes.ok) {
+          const firstData = await firstProdRes.json();
+          let allProducts = firstData.products || [];
+          const totalPagesCount = Math.max(1, Number(firstData.totalPages) || 1);
+          if (totalPagesCount > 1) {
+            const restPages = await Promise.all(
+              Array.from({ length: totalPagesCount - 1 }, (_, i) =>
+                fetch(`${productsEndpoint}?limit=100&page=${i + 2}`, { headers })
+                  .then((r) => (r.ok ? r.json() : { products: [] }))
+                  .catch(() => ({ products: [] }))
+              )
+            );
+            for (const pageData of restPages) {
+              if (Array.isArray(pageData.products)) {
+                allProducts = allProducts.concat(pageData.products);
+              }
+            }
+          }
+          setAvailableProducts(allProducts.filter((p) => !p.isDeleted));
         }
         if (catRes.ok) {
           const catData = await catRes.json();
@@ -90,7 +141,7 @@ export default function AdminOffers() {
       } catch {}
     }
     loadSelectOptions();
-  }, []);
+  }, [token]);
 
   function handleOpenCreate() {
     setEditingOffer(null);
@@ -108,7 +159,7 @@ export default function AdminOffers() {
 
   function handleOpenEdit(o) {
     setEditingOffer(o);
-    const end = o.endDate ? new Date(o.endDate).toISOString().slice(0, 10) : "";
+    const end = toIstDateInput(o.endDate);
     setForm({
       title: o.title,
       offerType: o.offerType,
@@ -225,16 +276,17 @@ export default function AdminOffers() {
   }
 
   const [currentTime] = useState(() => Date.now());
-  const activeOffers = offers.filter((o) => o.isActive && new Date(o.endDate).getTime() > currentTime).length;
-  const productOffers = offers.filter((o) => o.offerType === "product").length;
-  const categoryOffers = offers.filter((o) => o.offerType === "category").length;
+  const totalOffersCount = stats.totalOffers || offers.length;
+  const activeOffers = stats.activeOffers ?? offers.filter((o) => o.isActive && new Date(o.endDate).getTime() > currentTime).length;
+  const productOffers = stats.productOffers ?? offers.filter((o) => o.offerType === "product").length;
+  const categoryOffers = stats.categoryOffers ?? offers.filter((o) => o.offerType === "category").length;
 
   return (
     <div className="gl-admin-offers-page">
       <div className="gl-admin-stats-row">
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Total Offers</div>
-          <div className="gl-admin-stat-value">{offers.length}</div>
+          <div className="gl-admin-stat-value">{totalOffersCount}</div>
         </div>
         <div className="gl-admin-stat-card">
           <div className="gl-admin-stat-title">Active Now</div>
@@ -262,10 +314,7 @@ export default function AdminOffers() {
             type="text"
             placeholder="Search offer title..."
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             className="gl-admin-search-input"
           />
           <select
@@ -324,7 +373,7 @@ export default function AdminOffers() {
                 const isExpired = new Date(o.endDate).getTime() < currentTime;
                 const targetName =
                   o.offerType === "product"
-                    ? o.product?.title || o.product?.name || "Selected Product"
+                    ? o.product?.name || "Selected Product"
                     : o.offerType === "category"
                     ? o.category?.name || "Selected Category"
                     : "Referral Program";
@@ -346,6 +395,7 @@ export default function AdminOffers() {
                     <td>
                       <span style={{ color: isExpired ? "#dc2626" : "inherit" }}>
                         {new Date(o.endDate).toLocaleDateString("en-IN", {
+                          timeZone: "Asia/Kolkata",
                           day: "numeric",
                           month: "short",
                           year: "numeric",
@@ -512,7 +562,7 @@ export default function AdminOffers() {
                     <option value="">Select a product...</option>
                     {availableProducts.map((p) => (
                       <option key={p._id} value={p._id}>
-                        {p.title || p.name} (₹{p.price})
+                        {p.name} (₹{p.price})
                       </option>
                     ))}
                   </select>

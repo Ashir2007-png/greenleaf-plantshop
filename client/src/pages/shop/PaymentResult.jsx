@@ -153,7 +153,7 @@ export default function PaymentResult({ mode = "success" }) {
     : "This pending order has been cancelled.";
 
   const heroSubtitle = isSuccessPage
-    ? `Thank you for your order (${order.number}). Our nursery team is preparing your botanical specimens for dispatch.`
+    ? `Thank you for your order (${order.number}). Your order has been placed.`
     : order?.status === "Cancelled"
     ? cancelledSubtitle
     : order?.status === "Returned"
@@ -251,15 +251,36 @@ export default function PaymentResult({ mode = "success" }) {
                   <span>
                     {item.name} × {item.quantity}
                   </span>
-                  <strong>{formatINR(item.unitAmount * item.quantity)}</strong>
+                  <strong>{formatINR((Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100)}</strong>
                 </div>
               ))}
+              <div
+                className="gl-payres-item-row"
+                style={{ color: "#5d7568", borderTop: "1px solid #e2e8f0", marginTop: "6px", paddingTop: "8px" }}
+              >
+                <span>Subtotal</span>
+                <span>
+                  {formatINR(
+                    order.subtotal ??
+                      (order.items || []).reduce(
+                        (sumPaise, i) => sumPaise + Math.round((i.unitAmount || 0) * 100) * (i.quantity || 0),
+                        0
+                      ) / 100
+                  )}
+                </span>
+              </div>
+              {Number(order.discount || order.coupon?.discount || 0) > 0 && (
+                <div className="gl-payres-item-row" style={{ color: "#15803d", fontWeight: 600 }}>
+                  <span>Discount{order.coupon?.code ? ` (${order.coupon.code})` : ""}</span>
+                  <span>-{formatINR(order.discount || order.coupon?.discount)}</span>
+                </div>
+              )}
               <div className="gl-payres-item-row" style={{ color: "#5d7568" }}>
-                <span>Express Shipping</span>
+                <span>Shipping</span>
                 <span>{Number(order.shipping || 0) === 0 ? "FREE" : formatINR(order.shipping)}</span>
               </div>
               <div className="gl-payres-item-row" style={{ color: "#5d7568" }}>
-                <span>GST (5% Botanical Tax)</span>
+                <span>GST (5%)</span>
                 <span>{formatINR(order.tax || 0)}</span>
               </div>
             </div>

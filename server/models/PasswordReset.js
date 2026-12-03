@@ -16,6 +16,10 @@ const passwordResetSchema = new mongoose.Schema({
     required: true,
     expires: 0,
   },
+  processingUntil: {
+    type: Date,
+    default: null,
+  },
 });
 
 const PasswordReset = mongoose.model("PasswordReset", passwordResetSchema);

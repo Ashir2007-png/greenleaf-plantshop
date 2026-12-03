@@ -31,9 +31,9 @@ export function calculateOrderBreakdown(subtotal, discount = 0) {
 }
 
 export const activeProducts = {
-  isDeleted: { $ne: true },
+  isDeleted: false,
   isPublished: true,
-  isBlocked: { $ne: true },
+  isBlocked: false,
 };
 
 export const visibleProducts = {
@@ -76,7 +76,7 @@ export function applyOfferToProduct(product, offer = null) {
     };
   }
   const discountPct = Math.max(0, Math.min(100, numericValue(offer.discountPercentage) || 0));
-  const offerPrice = Math.max(0, Math.round(basePrice * (1 - discountPct / 100)));
+  const offerPrice = Math.max(0, Math.round((basePrice * (100 - discountPct)) / 100));
   const finalEffective = Math.max(0, Math.min(baseEffective, offerPrice));
   const isOfferApplied = offerPrice <= baseEffective;
   const activeOffer = isOfferApplied
@@ -109,4 +109,22 @@ export function numericValue(value) {
   return typeof value === "number" || (typeof value === "string" && value.trim())
     ? Number(value)
     : NaN;
+}
+
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function parseIstStartDate(value) {
+  if (value instanceof Date) return new Date(value.getTime());
+  if (typeof value === "string" && DATE_ONLY_PATTERN.test(value.trim())) {
+    return new Date(`${value.trim()}T00:00:00.000+05:30`);
+  }
+  return new Date(value);
+}
+
+export function parseIstEndDate(value) {
+  if (value instanceof Date) return new Date(value.getTime());
+  if (typeof value === "string" && DATE_ONLY_PATTERN.test(value.trim())) {
+    return new Date(`${value.trim()}T23:59:59.999+05:30`);
+  }
+  return new Date(value);
 }

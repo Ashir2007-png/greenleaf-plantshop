@@ -50,7 +50,9 @@
 
 .gl-store-search-form {
   flex: 1;
+  min-width: 0;
   max-width: 440px;
+  min-height: 40px;
   position: relative;
   display: flex;
   align-items: center;
@@ -81,6 +83,38 @@
   background: #ffffff;
   border-color: #2e7d32;
   box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.12);
+}
+
+@media (min-width: 901px) {
+  .gl-store-search-form:focus-within {
+    background: #f4f8f5;
+    border: 1px solid #d4e4db;
+    border-radius: 999px;
+  }
+
+  .gl-store-search-form:focus-within::before {
+    content: "Search";
+    padding: 0 14px;
+    color: #7d9688;
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gl-store-search-form:focus-within .gl-store-search-input {
+    position: absolute;
+    top: calc(100% + 16px);
+    left: 0;
+    width: min(440px, calc(100vw - 32px));
+    z-index: 1;
+    box-shadow: 0 8px 25px rgba(18, 56, 38, 0.16), 0 0 0 3px rgba(46, 125, 50, 0.12);
+  }
+
+  .gl-store-search-form:focus-within .gl-store-search-icon {
+    top: calc(100% + 28px);
+    z-index: 2;
+  }
 }
 
 .gl-store-nav {
@@ -286,6 +320,15 @@
     order: 3;
     max-width: 100%;
     width: 100%;
+  }
+  .gl-store-nav {
+    order: 2;
+    flex: 0 0 100%;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .gl-store-nav > * {
+    flex-shrink: 0;
   }
   .gl-store-nav-link.hide-mobile {
     display: none;

@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Addresses.css";
 import Header from "../../components/common/Header.jsx";
-import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import Modal from "../../components/common/Modal.jsx";
 
-import { ADDRESSES_API as addressApiUrl } from "../../config/api.js";
+import { ADDRESSES_API } from "../../config/api.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+} from "../../utils/auth.js";
 
 const emptyAddressState = {
   fullName: "",
@@ -18,13 +22,19 @@ const emptyAddressState = {
 };
 
 export default function SavedAddresses() {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token")
-      : null;
+  const token = typeof window !== "undefined" ? getAuthToken() : null;
+  const pincodeSeqRef = useRef(0);
+  const pincodeTimerRef = useRef(null);
+  const pincodeAbortRef = useRef(null);
+  const messageTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (pincodeTimerRef.current) clearTimeout(pincodeTimerRef.current);
+      if (pincodeAbortRef.current) pincodeAbortRef.current.abort();
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    };
+  }, []);
 
   const [addresses, setAddresses] = useState(!token ? [] : null);
   const [addressForm, setAddressForm] = useState(null);
@@ -50,19 +60,7 @@ export default function SavedAddresses() {
     return "";
   }
 
-  const [currentUser] = useState(() => {
-    try {
-      const saved =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  });
+  const [currentUser] = useState(() => getStoredUser());
 
   const isAdmin = currentUser?.role === "admin";
 
@@ -79,15 +77,12 @@ export default function SavedAddresses() {
 
     async function loadAddresses() {
       try {
-        const response = await fetch(addressApiUrl, {
+        const response = await fetch(ADDRESSES_API, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("greenleafToken");
-          sessionStorage.removeItem("greenleafToken");
-          localStorage.removeItem("token");
-          sessionStorage.removeItem("token");
+          clearAuthStorage();
           window.location.replace("/login");
           return;
         }
@@ -124,7 +119,7 @@ export default function SavedAddresses() {
   }, [token]);
 
   async function refreshAddressList() {
-    const response = await fetch(addressApiUrl, {
+    const response = await fetch(ADDRESSES_API, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const data = await response.json().catch(() => ({}));
@@ -141,8 +136,17 @@ export default function SavedAddresses() {
     setAddresses(list);
   }
 
-  async function handlePincodeChange(rawValue) {
+  function handlePincodeChange(rawValue) {
     const raw = (rawValue || "").slice(0, 10);
+    const seq = ++pincodeSeqRef.current;
+    if (pincodeTimerRef.current) {
+      clearTimeout(pincodeTimerRef.current);
+      pincodeTimerRef.current = null;
+    }
+    if (pincodeAbortRef.current) {
+      pincodeAbortRef.current.abort();
+      pincodeAbortRef.current = null;
+    }
     setAddressForm((prev) => (prev ? { ...prev, postalCode: raw } : null));
 
     if (!raw) {
@@ -168,80 +172,92 @@ export default function SavedAddresses() {
     setPincodeStatus("loading");
     setPincodeMessage("Verifying PIN code & fetching location...");
 
-    try {
-      if (clean.length === 6) {
-        const response = await fetch(
-          `https://api.postalpincode.in/pincode/${clean}`
-        );
-        const data = await response.json();
+    pincodeTimerRef.current = setTimeout(async () => {
+      pincodeTimerRef.current = null;
+      const controller = new AbortController();
+      pincodeAbortRef.current = controller;
+      try {
+        if (clean.length === 6) {
+          const response = await fetch(
+            `https://api.postalpincode.in/pincode/${clean}`,
+            { signal: controller.signal }
+          );
+          const data = await response.json();
+          if (seq !== pincodeSeqRef.current) return;
 
-        if (
-          Array.isArray(data) &&
-          data[0]?.Status === "Success" &&
-          Array.isArray(data[0]?.PostOffice) &&
-          data[0].PostOffice.length > 0
-        ) {
-          const po = data[0].PostOffice[0];
-          const detectedCity = po.District || po.Name || "";
-          const detectedState = po.State || "";
-          const detectedCountry = po.Country || "India";
+          if (
+            Array.isArray(data) &&
+            data[0]?.Status === "Success" &&
+            Array.isArray(data[0]?.PostOffice) &&
+            data[0].PostOffice.length > 0
+          ) {
+            const po = data[0].PostOffice[0];
+            const detectedCity = po.District || po.Name || "";
+            const detectedState = po.State || "";
+            const detectedCountry = po.Country || "India";
 
-          setAddressForm((prev) => {
-            if (!prev) return null;
-            return {
-              ...prev,
-              postalCode: clean,
-              city: detectedCity,
-              state: detectedState,
-              country: prev.country || detectedCountry || "India",
-            };
-          });
-
-          setPincodeStatus("valid");
-          setPincodeMessage(`Verified: ${detectedCity}, ${detectedState}`);
-        } else {
-          setPincodeStatus("invalid");
-          setPincodeMessage("Invalid PIN code. No postal records found.");
-          setAddressForm((prev) => {
-            if (!prev) return null;
-            return {
-              ...prev,
-              postalCode: clean,
-              city: "",
-              state: "",
-            };
-          });
-        }
-      } else if (clean.length === 5) {
-        const usRes = await fetch(`https://api.zippopotam.us/us/${clean}`);
-        if (usRes.ok) {
-          const usData = await usRes.json();
-          if (usData.places && usData.places.length > 0) {
-            const place = usData.places[0];
             setAddressForm((prev) => {
               if (!prev) return null;
               return {
                 ...prev,
                 postalCode: clean,
-                city: place["place name"],
-                state: place["state"],
-                country: "United States",
+                city: detectedCity,
+                state: detectedState,
+                country: prev.country || detectedCountry || "India",
               };
             });
+
             setPincodeStatus("valid");
-            setPincodeMessage(
-              `Verified: ${place["place name"]}, ${place["state"]}`
-            );
-            return;
+            setPincodeMessage(`Verified: ${detectedCity}, ${detectedState}`);
+          } else {
+            setPincodeStatus("invalid");
+            setPincodeMessage("Invalid PIN code. No postal records found.");
+            setAddressForm((prev) => {
+              if (!prev) return null;
+              return {
+                ...prev,
+                postalCode: clean,
+                city: "",
+                state: "",
+              };
+            });
           }
+        } else if (clean.length === 5) {
+          const usRes = await fetch(`https://api.zippopotam.us/us/${clean}`, {
+            signal: controller.signal,
+          });
+          if (seq !== pincodeSeqRef.current) return;
+          if (usRes.ok) {
+            const usData = await usRes.json();
+            if (seq !== pincodeSeqRef.current) return;
+            if (usData.places && usData.places.length > 0) {
+              const place = usData.places[0];
+              setAddressForm((prev) => {
+                if (!prev) return null;
+                return {
+                  ...prev,
+                  postalCode: clean,
+                  city: place["place name"],
+                  state: place["state"],
+                  country: "United States",
+                };
+              });
+              setPincodeStatus("valid");
+              setPincodeMessage(
+                `Verified: ${place["place name"]}, ${place["state"]}`
+              );
+              return;
+            }
+          }
+          setPincodeStatus("incomplete");
+          setPincodeMessage("Enter full 6-digit PIN code (or 5-digit US ZIP)");
         }
-        setPincodeStatus("incomplete");
-        setPincodeMessage("Enter full 6-digit PIN code (or 5-digit US ZIP)");
+      } catch (err) {
+        if (err?.name === "AbortError" || seq !== pincodeSeqRef.current) return;
+        setPincodeStatus("invalid");
+        setPincodeMessage("Could not verify PIN code. Check connection.");
       }
-    } catch {
-      setPincodeStatus("invalid");
-      setPincodeMessage("Could not verify PIN code. Check connection.");
-    }
+    }, 350);
   }
 
   const phoneError = getPhoneError(
@@ -313,7 +329,7 @@ export default function SavedAddresses() {
     };
 
     const targetId = addressForm._id || addressForm.id;
-    const url = targetId ? `${addressApiUrl}/${targetId}` : addressApiUrl;
+    const url = targetId ? `${ADDRESSES_API}/${targetId}` : ADDRESSES_API;
     const method = targetId ? "PATCH" : "POST";
 
     setBusy(true);
@@ -346,7 +362,8 @@ export default function SavedAddresses() {
           ? "Delivery address updated successfully."
           : "New delivery address added successfully."
       );
-      setTimeout(() => setMessage(""), 4000);
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = setTimeout(() => setMessage(""), 4000);
     } catch {
       setIsSuccess(false);
       setMessage("Could not connect to the server. Please try again.");
@@ -367,7 +384,7 @@ export default function SavedAddresses() {
     setMessage("");
 
     try {
-      const response = await fetch(`${addressApiUrl}/${addressId}`, {
+      const response = await fetch(`${ADDRESSES_API}/${addressId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -384,7 +401,8 @@ export default function SavedAddresses() {
       setIsSuccess(true);
       setMessage("Address removed successfully.");
       setAddressToDelete(null);
-      setTimeout(() => setMessage(""), 4000);
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = setTimeout(() => setMessage(""), 4000);
     } catch {
       setIsSuccess(false);
       setMessage("Could not remove address. Try again later.");
@@ -398,7 +416,7 @@ export default function SavedAddresses() {
     setMessage("");
 
     try {
-      const response = await fetch(`${addressApiUrl}/${addressId}/default`, {
+      const response = await fetch(`${ADDRESSES_API}/${addressId}/default`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -465,8 +483,8 @@ export default function SavedAddresses() {
               </h1>
               <p className="gl-addresses-desc">
                 {addressForm
-                  ? "Enter your 6-digit PIN code to automatically detect your city and state for botanical shipping."
-                  : "Manage your primary shipping destinations, living plant dispatches, and greenhouse delivery coordinates."}
+                  ? "Enter your 6-digit PIN code to find your city and state."
+                  : "Manage your delivery addresses."}
               </p>
             </div>
 
@@ -502,6 +520,14 @@ export default function SavedAddresses() {
                   type="button"
                   className="gl-btn-secondary-back"
                   onClick={() => {
+                    if (pincodeTimerRef.current) {
+                      clearTimeout(pincodeTimerRef.current);
+                      pincodeTimerRef.current = null;
+                    }
+                    if (pincodeAbortRef.current) {
+                      pincodeAbortRef.current.abort();
+                      pincodeAbortRef.current = null;
+                    }
                     setAddressForm(null);
                     setPincodeStatus("idle");
                     setPincodeMessage("");
@@ -525,49 +551,6 @@ export default function SavedAddresses() {
           </div>
         </div>
       </section>
-
-      <div className="gl-addresses-trust-row">
-        <div className="gl-trust-card">
-          <div className="gl-trust-icon-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="1" y="3" width="15" height="13" />
-              <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-              <circle cx="5.5" cy="18.5" r="2.5" />
-              <circle cx="18.5" cy="18.5" r="2.5" />
-            </svg>
-          </div>
-          <div className="gl-trust-content">
-            <span className="gl-trust-title">Thermal Packaging</span>
-            <span className="gl-trust-sub">Insulated climate-safe transit</span>
-          </div>
-        </div>
-
-        <div className="gl-trust-card">
-          <div className="gl-trust-icon-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z" />
-              <path d="M7 21h10" />
-            </svg>
-          </div>
-          <div className="gl-trust-content">
-            <span className="gl-trust-title">Root Hydration Lock</span>
-            <span className="gl-trust-sub">Moist organic living wrap</span>
-          </div>
-        </div>
-
-        <div className="gl-trust-card">
-          <div className="gl-trust-icon-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </div>
-          <div className="gl-trust-content">
-            <span className="gl-trust-title">30-Day Guarantee</span>
-            <span className="gl-trust-sub">Free living plant replacement</span>
-          </div>
-        </div>
-      </div>
 
       <main className="gl-addresses-body">
         {message && (
@@ -618,7 +601,7 @@ export default function SavedAddresses() {
             </div>
             <h2 className="gl-logged-out-title">Sign In to Manage Addresses</h2>
             <p className="gl-logged-out-desc">
-              Please sign into your GreenLeaf account to view your saved delivery coordinates, set a default dispatch address, and ensure timely arrival of live plants.
+              Sign in to view and manage your delivery addresses.
             </p>
             <div className="gl-logged-out-actions">
               <a href="/login" className="gl-btn-primary-add">
@@ -664,7 +647,7 @@ export default function SavedAddresses() {
                     : "Add New Delivery Address"}
                 </h2>
                 <p className="gl-form-header-sub">
-                  Enter your PIN code to auto-populate City and State for verified dispatch.
+                  Enter your PIN code to fill in your city and state.
                 </p>
               </div>
             </div>
@@ -1209,7 +1192,7 @@ export default function SavedAddresses() {
                 fontWeight: 500,
               }}
             >
-              Retrieving your saved botanical addresses...
+              Loading your saved addresses...
             </p>
           </div>
         ) : addresses.length === 0 ? (
@@ -1229,8 +1212,7 @@ export default function SavedAddresses() {
             </div>
             <h2 className="gl-logged-out-title">No Saved Addresses Yet</h2>
             <p className="gl-logged-out-desc">
-              Add your delivery address so your potted monsteras, olive trees,
-              and living sanctuary plants reach your home with ease.
+              Add a delivery address for your orders.
             </p>
             <div className="gl-logged-out-actions">
               <button
@@ -1483,65 +1465,13 @@ export default function SavedAddresses() {
               </div>
               <h3 className="gl-add-tile-title">Add Another Address</h3>
               <p className="gl-add-tile-desc">
-                Deliver living plants to an office, greenhouse, or send a botanical gift.
+                Add a delivery address for your order.
               </p>
             </button>
           </div>
         )}
       </main>
 
-      <footer className="gl-footer">
-        <div className="gl-footer-inner">
-          <div>
-            <a href="/" className="gl-brand">
-              <GreenLeafLogo className="gl-brand-logo" />
-            </a>
-            <p className="gl-footer-desc">
-              Simple, healthy plants delivered directly to your home. Ethically grown and carefully packed.
-            </p>
-          </div>
-
-          <div>
-            <h4 className="gl-footer-col-title">Quick Links</h4>
-            <ul className="gl-footer-links">
-              <li><a href="/" className="gl-footer-link">Home Store</a></li>
-              <li><a href="/#popular-plants" className="gl-footer-link">All Plants</a></li>
-              <li><a href="/#categories" className="gl-footer-link">Categories</a></li>
-              <li><a href="/profile" className="gl-footer-link">My Account</a></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="gl-footer-col-title">Customer Support</h4>
-            <div className="gl-footer-contact-item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                <polyline points="22,6 12,13 2,6" />
-              </svg>
-              <span>support@greenleafplants.com</span>
-            </div>
-            <div className="gl-footer-contact-item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-              </svg>
-              <span>+1 (800) 456-7890</span>
-            </div>
-            <div className="gl-footer-contact-item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-              <span>Mon–Fri: 9:00 AM – 6:00 PM EST</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="gl-footer-bottom">
-          <p style={{ margin: 0 }}>
-            © 2026 GreenLeaf Plants Inc. All rights reserved.
-          </p>
-        </div>
-      </footer>
 
       <Modal
         isOpen={Boolean(addressToDelete)}

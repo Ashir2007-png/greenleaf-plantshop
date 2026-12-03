@@ -17,10 +17,15 @@ import walletRoutes from "./routes/walletRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
 import offerRoutes from "./routes/offerRoutes.js";
 import Order from "./models/Order.js";
+import Coupon from "./models/Coupon.js";
 import { handleRazorpayWebhook } from "./controllers/orderController.js";
 import { seedCatalogIfNeeded } from "./utils/seedCatalog.js";
+import { closeAllCatalogEventStreams } from "./utils/catalogEvents.js";
+import { closeAllOrderEventStreams } from "./utils/orderEvents.js";
+import { warmCatalogCache } from "./controllers/productController.js";
+import { warmCategoryCache } from "./controllers/categoryController.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -77,26 +82,38 @@ app.get("/", (req, res) => {
 });
 
 let server;
+let shuttingDown = false;
 
 async function startServer() {
   try {
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, {
+      maxPoolSize: 20,
+      minPoolSize: 5,
+    });
     console.log("MongoDB connected successfully");
-    await seedCatalogIfNeeded();
-    await Order.init();
-    await mongoose.model("Product").updateMany({ isBlocked: { $exists: false } }, { $set: { isBlocked: false } });
-    await mongoose.model("Category").updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } });
+    await Promise.all([
+      seedCatalogIfNeeded(),
+      Order.init(),
+      Coupon.syncIndexes().catch(() => {}),
+      mongoose.model("Product").init().catch(() => {}),
+      mongoose.model("Offer").init().catch(() => {}),
+      mongoose.model("Product").updateMany({ isBlocked: { $exists: false } }, { $set: { isBlocked: false } }),
+      mongoose.model("Product").updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } }),
+      mongoose.model("Category").updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } }),
+    ]);
+    await Promise.all([warmCatalogCache(), warmCategoryCache()]);
 
     server = app.listen(PORT, () => {
       console.log(`Server running at http://localhost:${PORT}`);
     });
 
-    server.on("error", (error) => {
+    server.on("error", async (error) => {
       if (error.code === "EADDRINUSE") {
         console.error(`Port ${PORT} is already in use by another process.`);
       } else {
         console.error("Server error:", error.message);
       }
+      await mongoose.connection.close(false).catch(() => {});
       process.exit(1);
     });
   } catch (error) {
@@ -105,27 +122,52 @@ async function startServer() {
   }
 }
 
-async function gracefulShutdown(signal) {
+async function gracefulShutdown(signal, { rethrow = false } = {}) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`Received ${signal}. Shutting down gracefully...`);
+  closeAllCatalogEventStreams();
+  closeAllOrderEventStreams();
+
+  const finishExit = async (code = 0) => {
+    try {
+      await mongoose.connection.close(false);
+      console.log("MongoDB connection closed.");
+    } catch (err) {
+      console.error("Error closing MongoDB connection:", err);
+      code = 1;
+    }
+    if (rethrow) {
+      process.kill(process.pid, signal);
+      return;
+    }
+    process.exit(code);
+  };
+
   if (server) {
-    server.close(async () => {
-      console.log("HTTP server closed.");
-      try {
-        await mongoose.connection.close(false);
-        console.log("MongoDB connection closed.");
-        process.exit(0);
-      } catch (err) {
-        console.error("Error closing MongoDB connection:", err);
+    const forceTimer = setTimeout(() => {
+      if (rethrow) {
+        process.kill(process.pid, signal);
+      } else {
         process.exit(1);
       }
+    }, 2000);
+    forceTimer.unref();
+
+    server.close(async () => {
+      clearTimeout(forceTimer);
+      console.log("HTTP server closed.");
+      await finishExit(0);
     });
+    server.closeAllConnections?.();
   } else {
-    process.exit(0);
+    await finishExit(0);
   }
 }
 
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.once("SIGUSR2", () => gracefulShutdown("SIGUSR2", { rethrow: true }));
 
 if (process.env.DISABLE_AUTO_START !== "true") {
   startServer();

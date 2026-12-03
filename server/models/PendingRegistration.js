@@ -35,6 +35,10 @@ const pendingRegistrationSchema = new mongoose.Schema({
     type: Date,
     required: true,
   },
+  processingUntil: {
+    type: Date,
+    default: null,
+  },
 });
 
 const PendingRegistration = mongoose.model(

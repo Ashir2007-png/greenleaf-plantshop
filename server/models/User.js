@@ -40,6 +40,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
     passwordRecovery: {
       type: new mongoose.Schema(
         {
@@ -67,6 +75,10 @@ userSchema.pre("save", async function () {
   }
 
   this.password = await bcrypt.hash(this.password, 10);
+  if (!this.isNew) {
+    this.passwordChangedAt = new Date();
+    this.tokenVersion = (this.tokenVersion || 0) + 1;
+  }
 });
 
 userSchema.index({ role: 1, isBlocked: 1, createdAt: -1 });

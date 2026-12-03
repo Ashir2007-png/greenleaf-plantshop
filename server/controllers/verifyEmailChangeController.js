@@ -20,6 +20,7 @@ export async function verifyEmailChange(req, res) {
       userId,
       tokenHash,
       expiresAt: { $gt: new Date() },
+      verified: { $ne: true },
     });
 
     const user = await User.findById(userId);
@@ -29,24 +30,22 @@ export async function verifyEmailChange(req, res) {
     }
 
     if (emailChange) {
-      if (!emailChange.verified) {
-        user.email = emailChange.newEmail;
-        await user.save();
+      user.email = emailChange.newEmail;
+      await user.save();
 
-        emailChange.verified = true;
-        await emailChange.save();
-      }
+      await EmailChange.updateOne(
+        { _id: emailChange._id, tokenHash },
+        { $set: { verified: true } }
+      );
 
       return res.json({
         message: "Your email address has been successfully updated.",
         email: user.email,
-        alreadyVerified: emailChange.verified,
       });
     }
 
     return res.status(400).json({
       message: "This verification link is invalid, expired, or has already been used.",
-      currentEmail: user.email,
     });
   } catch (error) {
     if (error.code === 11000) {

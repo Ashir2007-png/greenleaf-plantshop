@@ -77,7 +77,7 @@ Green-leaf(p)/
 ## 🚀 Getting Started
 
 ### Prerequisites
-- **Node.js** (v18 or higher)
+- **Node.js** (v20 or higher; tested on Node.js v26)
 - **npm** (v9 or higher)
 - **MongoDB Atlas** connection string (or local MongoDB replica set)
 
@@ -114,17 +114,21 @@ npm run client:dev
 The project includes automated regression tests for both frontend and backend:
 
 ```bash
-# Run all automated tests (client build + backend baseline)
+# Run all automated tests (backend suites + frontend lint & build)
 npm test
 
 # Run backend baseline suite (Bcrypt, JWT, MongoDB Atlas, API Health, Performance Caching)
 npm run server:test
 
+# Run backend fixes & promotions suites
+npm run server:test:fixes
+npm run server:test:promotions
+
 # Run frontend build & lint verification (Oxlint + Vite bundle)
 npm run client:test
 
-# Run transactional order lifecycle integration test (requires local replica set)
-npm run server:test:orders
+# Run transactional order lifecycle integration test (requires GREENLEAF_ORDERS_TEST_URI)
+GREENLEAF_ORDERS_TEST_URI="mongodb://127.0.0.1:27017" npm run server:test:orders
 ```
 
 ---

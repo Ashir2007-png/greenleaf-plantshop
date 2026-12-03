@@ -1,10 +1,13 @@
 export const API_ORIGIN = (
-  import.meta.env.VITE_API_URL || "http://localhost:5001"
+  import.meta.env?.VITE_API_URL || "http://localhost:5001"
 ).replace(/\/$/, "");
 
 export const API_BASE = `${API_ORIGIN}/api`;
 export const AUTH_API = `${API_BASE}/auth`;
 export const ADMIN_API = `${API_BASE}/admin`;
+export const ADMIN_USERS_API = `${ADMIN_API}/users`;
+export const ADMIN_CATEGORIES_API = `${ADMIN_API}/categories`;
+export const ADMIN_PRODUCTS_API = `${ADMIN_API}/products`;
 export const ADDRESSES_API = `${API_BASE}/addresses`;
 export const CATEGORIES_API = `${API_BASE}/categories`;
 export const PRODUCTS_API = `${API_BASE}/products`;

@@ -1,7 +1,8 @@
 import Order, { fulfillmentStatuses } from "../models/Order.js";
 import Address from "../models/Address.js";
 import Product from "../models/Product.js";
-import { readCheckoutCart } from "./cartController.js";
+import User from "../models/User.js";
+import { CartError, readCheckoutCart } from "./cartController.js";
 import { catalogSearch, isObjectId, isProductVisible, queryText, TAX_RATE } from "../utils/catalog.js";
 import {
   OrderError,
@@ -21,10 +22,11 @@ import {
   sanitizeOrderForResponse,
 } from "../utils/orderService.js";
 import { buildInvoicePdfBuffer } from "../utils/invoicePdf.js";
-import { getOrCreateWallet } from "../utils/walletService.js";
+import { creditWallet, getOrCreateWallet } from "../utils/walletService.js";
+import { validateReturnItems, returnRefundAmount } from "../utils/returnItems.js";
 
 function handleOrderError(res, err, fallbackMessage) {
-  if (err instanceof OrderError) {
+  if (err instanceof OrderError || err instanceof CartError) {
     return res.status(err.status).json({ message: err.message });
   }
   if (err?.name === "VersionError") {
@@ -47,14 +49,14 @@ export async function getCheckoutPreview(req, res) {
       return res.status(403).json({ message: "Administrators cannot place customer orders" });
     }
 
-    const { productId, quantity, buyNow } = { ...req.query, ...req.body };
+    const { productId, quantity, buyNow, selectedProductIds } = { ...req.query, ...req.body };
     const isDirectBuy = Boolean(buyNow && productId && isObjectId(productId));
 
     let totalsPromise;
     if (isDirectBuy) {
       totalsPromise = readBuyNowTotals(productId, quantity);
     } else {
-      totalsPromise = readCheckoutCart(req.user._id, null).then((r) => r.totals);
+      totalsPromise = readCheckoutCart(req.user._id, null, selectedProductIds).then((r) => r.totals);
     }
 
     const [totals, addresses, wallet] = await Promise.all([
@@ -68,7 +70,7 @@ export async function getCheckoutPreview(req, res) {
       ...totals,
       taxRate: TAX_RATE,
       addresses,
-      walletBalance: wallet.balance,
+      walletBalance: Math.round((Number(wallet.balance) || 0) * 100) / 100,
       razorpayEnabled: enabled,
       keyId: enabled ? process.env.RAZORPAY_KEY_ID : null,
       isBuyNow: isDirectBuy,
@@ -93,6 +95,7 @@ export async function placeOrder(req, res) {
       buyNow,
       productId,
       quantity,
+      selectedProductIds,
     } = req.body ?? {};
     const result = await createOrderFromCart({
       user: req.user,
@@ -104,6 +107,7 @@ export async function placeOrder(req, res) {
       buyNow: Boolean(buyNow),
       productId,
       quantity,
+      selectedProductIds,
     });
 
     if (result.paymentInitError) {
@@ -318,7 +322,36 @@ export async function retryOrderPayment(req, res) {
         });
         return res.json({ ...confirmed, alreadyPaid: true });
       }
-      if (candidates.some((payment) => payment.status === "authorized")) {
+      const authorized = candidates.find((payment) => payment.status === "authorized");
+      if (authorized) {
+        let capturedPayment = null;
+        try {
+          const captureResult = await razorpay(`payments/${authorized.id}/capture`, {
+            body: { amount: Math.round(order.total * 100), currency: "INR" },
+          });
+          if (captureResult?.status === "captured") {
+            capturedPayment = captureResult;
+          }
+        } catch {
+          try {
+            const refreshed = await razorpay(`payments/${authorized.id}`);
+            if (refreshed?.status === "captured") {
+              capturedPayment = refreshed;
+            }
+          } catch {}
+        }
+
+        if (capturedPayment) {
+          const confirmed = await confirmPaidOrder({
+            orderId: order._id,
+            paymentId: capturedPayment.id,
+            actorId: req.user._id,
+            actorRole: "user",
+            source: "retry_capture_reconcile",
+          });
+          return res.json({ ...confirmed, alreadyPaid: true });
+        }
+
         return res.json({ order: sanitizeOrderForResponse(order), processing: true });
       }
     }
@@ -382,6 +415,67 @@ export async function handleRazorpayWebhook(req, res) {
 
     const order = await Order.findOne({ "payment.gatewayOrderId": gatewayOrderId });
     if (!order) {
+      if (
+        (event === "payment.captured" || event === "order.paid") &&
+        paymentEntity?.status === "captured" &&
+        paymentEntity.currency === "INR" &&
+        /^pay_[a-z0-9]+$/i.test(paymentEntity.id) &&
+        Number(paymentEntity.amount) > 0
+      ) {
+        const payloadOrderEntity = req.body?.payload?.order?.entity;
+        const payloadOrderMatches =
+          payloadOrderEntity &&
+          typeof payloadOrderEntity === "object" &&
+          payloadOrderEntity.id === gatewayOrderId;
+        const webhookOrderNotes =
+          payloadOrderMatches &&
+          payloadOrderEntity.notes &&
+          typeof payloadOrderEntity.notes === "object" &&
+          !Array.isArray(payloadOrderEntity.notes)
+            ? payloadOrderEntity.notes
+            : {};
+        let orderNotes = webhookOrderNotes;
+        let verifiedOrderCurrency = payloadOrderMatches ? payloadOrderEntity.currency : undefined;
+        let verifiedOrderAmount = payloadOrderMatches ? payloadOrderEntity.amount : undefined;
+        if (!orderNotes.type || !orderNotes.userId) {
+          if (!razorpayAvailable()) {
+            return res.status(503).json({ message: "Razorpay gateway credentials unavailable for webhook order lookup" });
+          }
+          const rzpOrder = await razorpay(`orders/${gatewayOrderId}`);
+          if (!rzpOrder || rzpOrder.id !== gatewayOrderId) {
+            return res.status(502).json({ message: "Could not verify Razorpay order during webhook recovery" });
+          }
+          orderNotes =
+            rzpOrder.notes && typeof rzpOrder.notes === "object" && !Array.isArray(rzpOrder.notes)
+              ? rzpOrder.notes
+              : {};
+          verifiedOrderCurrency = rzpOrder.currency;
+          verifiedOrderAmount = rzpOrder.amount;
+        }
+        const orderMatchesPayment =
+          (!verifiedOrderCurrency || verifiedOrderCurrency === "INR") &&
+          (!Number.isFinite(verifiedOrderAmount) || Number(verifiedOrderAmount) === Number(paymentEntity.amount));
+        if (
+          orderMatchesPayment &&
+          orderNotes?.type === "wallet_topup" &&
+          isObjectId(String(orderNotes?.userId || ""))
+        ) {
+          const userExists = await User.exists({ _id: orderNotes.userId });
+          if (userExists) {
+            const topupAmount = Math.round(Number(paymentEntity.amount)) / 100;
+            if (topupAmount > 0) {
+              await creditWallet({
+                userId: orderNotes.userId,
+                amount: topupAmount,
+                source: "wallet_topup",
+                description: `Added ₹${topupAmount.toFixed(2)} via Razorpay (${paymentEntity.id})`,
+                gatewayPaymentId: paymentEntity.id,
+              });
+              return res.json({ received: true, walletTopupRecovered: true });
+            }
+          }
+        }
+      }
       return res.json({ received: true });
     }
 
@@ -398,7 +492,20 @@ export async function handleRazorpayWebhook(req, res) {
           });
         } catch (err) {
           if (err instanceof OrderError && err.status === 409) {
-            return res.json({ received: true, conflictHandled: true });
+            const latestOrder = await Order.findById(order._id).lean();
+            if (latestOrder?.status === "Cancelled" && latestOrder?.payment?.status === "paid") {
+              return res.json({
+                received: true,
+                conflictHandled: true,
+                refundStatus: latestOrder.payment.refundStatus || "pending",
+                message: err.message,
+              });
+            }
+            return res.status(409).json({
+              received: true,
+              conflictHandled: false,
+              message: err.message,
+            });
           }
           throw err;
         }
@@ -419,8 +526,8 @@ export async function handleRazorpayWebhook(req, res) {
     }
 
     return res.json({ received: true });
-  } catch {
-    return res.status(500).json({ message: "Webhook processing error" });
+  } catch (err) {
+    return res.status(err instanceof OrderError ? err.status : 500).json({ message: "Webhook processing error" });
   }
 }
 
@@ -453,18 +560,27 @@ export async function getMyOrders(req, res) {
       ];
     }
 
-    const [total, allOrdersCount] = await Promise.all([
+    const [total, allOrdersCount, initialOrders] = await Promise.all([
       Order.countDocuments(filter),
       Order.countDocuments({ user: req.user._id }),
+      page === 1
+        ? Order.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit)
+            .lean()
+        : Promise.resolve(null),
     ]);
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const currentPage = Math.min(page, totalPages);
 
-    const orders = await Order.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip((currentPage - 1) * limit)
-      .limit(limit)
-      .lean();
+    const orders =
+      initialOrders !== null && currentPage === 1
+        ? initialOrders
+        : await Order.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((currentPage - 1) * limit)
+            .limit(limit)
+            .lean();
 
     return res.json({
       orders: orders.map(sanitizeOrderForResponse),
@@ -560,16 +676,32 @@ export async function requestOrderReturn(req, res) {
     if (order.status !== "Delivered") {
       return res.status(409).json({ message: "Only delivered orders are eligible for return" });
     }
-    if (order.returnRequest?.status) {
+    if (order.returnRequest?.status === "requested") {
       return res.status(409).json({
-        message: `A return request has already been ${order.returnRequest.status} for this order`,
+        message: "A return request is already awaiting review for this order",
       });
     }
 
+    if (order.returnHistory?.some((request) => request.status === "approved" && ["pending", "processing", "failed", "manual"].includes(request.refundStatus))) {
+      return res.status(409).json({ message: "Please wait until the previous refund is completed" });
+    }
+    let items;
+    try {
+      const selected = req.body?.items ?? order.items.map((item, itemIndex) => ({ itemIndex, quantity: item.quantity }));
+      items = validateReturnItems(order, selected);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    if (order.returnRequest?.status === "rejected" && !order.returnHistory?.some((request) => String(request.requestId) === String(order.returnRequest.requestId))) {
+      order.returnHistory.push(order.returnRequest.toObject());
+    }
     order.returnRequest = {
       status: "requested",
       reason,
       requestedAt: new Date(),
+      items,
+      refundAmount: returnRefundAmount(order, items),
     };
     order.history.push({
       event: "return_requested",

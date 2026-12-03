@@ -1,16 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ADMIN_ORDERS_API } from "../../config/api.js";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import {
   ADMIN_NEXT_TRANSITIONS,
   downloadOrderInvoicePdf,
   formatINR,
   formatOrderDate,
+  getOrderRefundedAmount,
   getStatusTone,
   ORDER_STATUSES,
 } from "../../utils/orders.js";
 import "./AdminOrders.css";
 
-export default function AdminOrders({ token }) {
+function ReturnDetails({ request, order }) {
+  const items = request.items?.length
+    ? request.items
+    : order.items.map((item, itemIndex) => ({ itemIndex, quantity: item.quantity }));
+
+  return (
+    <>
+      <div><strong>Customer reason:</strong> {request.reason}</div>
+      <ul className="gl-admin-return-items" aria-label="Items in return request">
+        {items.map(({ itemIndex, quantity }) => (
+          <li key={itemIndex}>
+            <span>{order.items[itemIndex]?.name || `Item ${itemIndex + 1}`}</span>
+            <strong>Qty: {quantity}</strong>
+          </li>
+        ))}
+      </ul>
+      {request.refundAmount != null && (
+        <div>Refund amount: <strong>{formatINR(request.refundAmount)}</strong></div>
+      )}
+      {request.refundStatus && (
+        <div>Refund status: <strong>{request.refundStatus.toUpperCase()}</strong></div>
+      )}
+      {request.adminNote && <div><strong>Admin note:</strong> {request.adminNote}</div>}
+    </>
+  );
+}
+
+export default function AdminOrders({ token, refreshKey = 0 }) {
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({
     totalOrders: 0,
@@ -23,6 +52,7 @@ export default function AdminOrders({ token }) {
   const [total, setTotal] = useState(0);
 
   const [searchInput, setSearchInput] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [activeSearch, setActiveSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
@@ -37,6 +67,8 @@ export default function AdminOrders({ token }) {
   const [statusNote, setStatusNote] = useState("");
   const [returnNote, setReturnNote] = useState("");
   const toastTimerRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -61,8 +93,21 @@ export default function AdminOrders({ token }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedOrder, modalBusy]);
 
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === activeSearch) return;
+    setActiveSearch(trimmed);
+    setPage(1);
+  }, [debouncedSearch, activeSearch]);
+
   const fetchOrders = useCallback(
     async (overrideSearch, overridePage) => {
+      const requestId = ++requestIdRef.current;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       setLoading(true);
       setError("");
       try {
@@ -76,8 +121,10 @@ export default function AdminOrders({ token }) {
 
         const res = await fetch(`${ADMIN_ORDERS_API}?${params.toString()}`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
         const data = await res.json().catch(() => ({}));
+        if (requestId !== requestIdRef.current) return;
         if (!res.ok) {
           throw new Error(data.message || "Could not load orders");
         }
@@ -86,9 +133,10 @@ export default function AdminOrders({ token }) {
         setTotalPages(data.totalPages || 1);
         if (data.stats) setStats(data.stats);
       } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
         setError(err.message || "Could not load orders");
       } finally {
-        setLoading(false);
+        if (requestId === requestIdRef.current) setLoading(false);
       }
     },
     [token, page, activeSearch, statusFilter, sortBy]
@@ -96,7 +144,12 @@ export default function AdminOrders({ token }) {
 
   useEffect(() => {
     fetchOrders();
-  }, [fetchOrders]);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchOrders, refreshKey]);
 
   async function openOrderModal(orderId) {
     setModalError("");
@@ -234,7 +287,7 @@ export default function AdminOrders({ token }) {
   }
 
   const permittedTransitions = selectedOrder
-    ? ADMIN_NEXT_TRANSITIONS[selectedOrder.status] || []
+    ? (ADMIN_NEXT_TRANSITIONS[selectedOrder.status] || []).filter((status) => status !== "Returned")
     : [];
 
   return (
@@ -597,8 +650,8 @@ export default function AdminOrders({ token }) {
                   </div>
                 )}
                 {selectedOrder.payment?.method === "razorpay" &&
-                  ["Cancelled", "Returned"].includes(selectedOrder.status) &&
-                  selectedOrder.payment?.refundStatus !== "processed" && (
+                  selectedOrder.payment?.refundStatus &&
+                  selectedOrder.payment.refundStatus !== "processed" && (
                     <div style={{ marginTop: "6px" }}>
                       <button
                         type="button"
@@ -622,10 +675,23 @@ export default function AdminOrders({ token }) {
                   </div>
                 )}
                 <div style={{ marginTop: "8px", borderTop: "1px solid #dce9e1", paddingTop: "6px" }}>
-                  Subtotal: {formatINR(selectedOrder.subtotal)} · Shipping: {formatINR(selectedOrder.shipping)} · Tax: {formatINR(selectedOrder.tax)}
+                  <div>Subtotal: {formatINR(selectedOrder.subtotal)}</div>
+                  {Number(selectedOrder.discount || selectedOrder.coupon?.discount || 0) > 0 && (
+                    <div style={{ color: "#15803d", fontWeight: 600 }}>
+                      Discount{selectedOrder.coupon?.code ? ` (${selectedOrder.coupon.code})` : ""}: -{formatINR(selectedOrder.discount || selectedOrder.coupon?.discount)}
+                    </div>
+                  )}
+                  <div>
+                    Shipping: {Number(selectedOrder.shipping || 0) === 0 ? "FREE" : formatINR(selectedOrder.shipping)} · Tax: {formatINR(selectedOrder.tax)}
+                  </div>
                   <div style={{ fontSize: "15px", fontWeight: 800, marginTop: "4px" }}>
                     Total: {formatINR(selectedOrder.total)}
                   </div>
+                  {getOrderRefundedAmount(selectedOrder) > 0 && (
+                    <div style={{ color: "#15803d", fontWeight: 700, marginTop: "4px" }}>
+                      Total Refunded: {formatINR(getOrderRefundedAmount(selectedOrder))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -645,7 +711,7 @@ export default function AdminOrders({ token }) {
                   <span>
                     <strong>{item.name}</strong> × {item.quantity} ({formatINR(item.unitAmount)} each)
                   </span>
-                  <strong>{formatINR(item.unitAmount * item.quantity)}</strong>
+                  <strong>{formatINR((Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100)}</strong>
                 </div>
               ))}
             </div>
@@ -671,7 +737,7 @@ export default function AdminOrders({ token }) {
                       className={nextSt === "Cancelled" ? "gl-admin-action-btn btn-delete" : "gl-admin-primary-btn"}
                       onClick={() => handleStatusTransition(nextSt)}
                     >
-                      {modalBusy ? "Updating..." : nextSt === "Cancelled" ? "Cancel Order & Restore Stock" : nextSt === "Returned" ? "Mark as Returned & Restore Stock" : `Mark as ${nextSt}`}
+                      {modalBusy ? "Updating..." : nextSt === "Cancelled" ? "Cancel Order & Restore Stock" : `Mark as ${nextSt}`}
                     </button>
                   ))}
                 </div>
@@ -687,10 +753,7 @@ export default function AdminOrders({ token }) {
                 }}
               >
                 <h4>Return Request ({selectedOrder.returnRequest.status.toUpperCase()})</h4>
-                <div><strong>Customer Reason:</strong> {selectedOrder.returnRequest.reason}</div>
-                {selectedOrder.returnRequest.adminNote && (
-                  <div><strong>Admin Note:</strong> {selectedOrder.returnRequest.adminNote}</div>
-                )}
+                <ReturnDetails request={selectedOrder.returnRequest} order={selectedOrder} />
 
                 {selectedOrder.returnRequest.status === "requested" && (
                   <div style={{ marginTop: "10px" }}>
@@ -710,7 +773,7 @@ export default function AdminOrders({ token }) {
                         disabled={modalBusy}
                         onClick={() => handleReturnDecision("approved")}
                       >
-                        Approve Return &amp; Restore Stock
+                        Approve Selected Items &amp; Restore Stock
                       </button>
                       <button
                         type="button"
@@ -723,6 +786,18 @@ export default function AdminOrders({ token }) {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {!!selectedOrder.returnHistory?.length && (
+              <div className="gl-admin-order-box" style={{ marginBottom: "16px" }}>
+                <h4>Previous Return Requests</h4>
+                {selectedOrder.returnHistory.slice().reverse().map((request, index) => (
+                  <div className="gl-admin-return-history-entry" key={`${request.requestedAt || "return"}-${index}`}>
+                    <strong>{request.status?.toUpperCase()} · {formatOrderDate(request.requestedAt)}</strong>
+                    <ReturnDetails request={request} order={selectedOrder} />
+                  </div>
+                ))}
               </div>
             )}
 

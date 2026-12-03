@@ -5,7 +5,13 @@ import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import GoogleSignInModal from "../../components/auth/GoogleSignInModal.jsx";
 import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
 
-import { AUTH_API as authUrl } from "../../config/api.js";
+import { AUTH_API } from "../../config/api.js";
+import {
+  clearAuthStorage,
+  getAuthToken,
+  getStoredUser,
+  isTokenUsable,
+} from "../../utils/auth.js";
 
 export default function Register() {
   const [name, setName] = useState("");
@@ -16,19 +22,20 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [checkingAuth] = useState(() => {
-    const existingToken =
-      localStorage.getItem("greenleafToken") ||
-      sessionStorage.getItem("greenleafToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("token");
-    return Boolean(existingToken);
+    const existingToken = getAuthToken();
+    return isTokenUsable(existingToken);
   });
 
   function getSafeRedirectUrl() {
     if (typeof window === "undefined") return "/";
     const params = new URLSearchParams(window.location.search);
     const redirect = params.get("redirect");
-    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+    if (
+      redirect &&
+      redirect.startsWith("/") &&
+      !redirect.startsWith("//") &&
+      !["/login", "/admin/login", "/register"].includes(redirect.split("?")[0])
+    ) {
       return redirect;
     }
     return "/";
@@ -37,46 +44,36 @@ export default function Register() {
   const redirectParam = typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("redirect")
     : null;
-  const loginUrl = redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
-    ? `/login?redirect=${encodeURIComponent(redirectParam)}`
-    : "/login";
+  const loginUrl =
+    redirectParam &&
+    redirectParam.startsWith("/") &&
+    !redirectParam.startsWith("//") &&
+    !["/login", "/admin/login", "/register"].includes(redirectParam.split("?")[0])
+      ? `/login?redirect=${encodeURIComponent(redirectParam)}`
+      : "/login";
 
   useEffect(() => {
-    const existingToken =
-      localStorage.getItem("greenleafToken") ||
-      sessionStorage.getItem("greenleafToken") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("token");
+    const existingToken = getAuthToken();
 
-    if (existingToken) {
+    if (isTokenUsable(existingToken)) {
       let target = getSafeRedirectUrl();
-      try {
-        const raw =
-          localStorage.getItem("greenleafUser") ||
-          sessionStorage.getItem("greenleafUser");
-        if (raw && JSON.parse(raw).role === "admin") target = "/admin";
-      } catch {}
+      if (getStoredUser()?.role === "admin") target = "/admin";
       window.location.replace(target);
+    } else if (existingToken) {
+      clearAuthStorage();
     }
   }, []);
 
   useEffect(() => {
     function handlePageShow() {
-      const existingToken =
-        localStorage.getItem("greenleafToken") ||
-        sessionStorage.getItem("greenleafToken") ||
-        localStorage.getItem("token") ||
-        sessionStorage.getItem("token");
+      const existingToken = getAuthToken();
 
-      if (existingToken) {
+      if (isTokenUsable(existingToken)) {
         let target = getSafeRedirectUrl();
-        try {
-          const raw =
-            localStorage.getItem("greenleafUser") ||
-            sessionStorage.getItem("greenleafUser");
-          if (raw && JSON.parse(raw).role === "admin") target = "/admin";
-        } catch {}
+        if (getStoredUser()?.role === "admin") target = "/admin";
         window.location.replace(target);
+      } else if (existingToken) {
+        clearAuthStorage();
       }
     }
 
@@ -120,7 +117,7 @@ export default function Register() {
     if (!clean) return "Full name is required";
     if (/\d/.test(val)) return "Numbers are not allowed in name";
     if (clean.length < 2) return "Full name must be at least 2 characters";
-    if (!/^[a-zA-Z\s.-]+$/.test(clean)) return "Only letters, spaces, hyphens, and dots allowed";
+    if (!/^[\p{L}\p{M}\s.-]+$/u.test(clean)) return "Only letters, spaces, hyphens, and dots allowed";
     if (clean.length > 70) return "Full name cannot exceed 70 characters";
     return "";
   }
@@ -244,7 +241,7 @@ export default function Register() {
     setBusy(true);
 
     try {
-      const response = await fetch(`${authUrl}/register`, {
+      const response = await fetch(`${AUTH_API}/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -300,7 +297,7 @@ export default function Register() {
     setBusy(true);
 
     try {
-      const response = await fetch(`${authUrl}/verify-registration`, {
+      const response = await fetch(`${AUTH_API}/verify-registration`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -340,7 +337,7 @@ export default function Register() {
       });
       setOtpDigits(["", "", "", "", "", ""]);
       setIsSuccess(true);
-      setMessage("A fresh preview verification code has been dispatched.");
+      setMessage("A new preview verification code has been sent.");
       return;
     }
 
@@ -348,7 +345,7 @@ export default function Register() {
     setMessage("");
 
     try {
-      const response = await fetch(`${authUrl}/resend-registration`, {
+      const response = await fetch(`${AUTH_API}/resend-registration`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -371,7 +368,7 @@ export default function Register() {
       });
       setOtpDigits(["", "", "", "", "", ""]);
       setIsSuccess(true);
-      setMessage("A fresh verification code has been dispatched to your email.");
+      setMessage("A new verification code has been sent to your email.");
     } catch {
       setIsSuccess(false);
       setMessage("Could not connect to the server. Please try again.");
@@ -400,7 +397,7 @@ export default function Register() {
             sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
           }
           setIsSuccess(true);
-          setMessage("Account authenticated with Google! Entering sanctuary...");
+          setMessage("Signed in with Google. Redirecting...");
           setTimeout(() => {
             window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
           }, 500);
@@ -441,7 +438,7 @@ export default function Register() {
               margin: 0,
             }}
           >
-            Redirecting to your sanctuary...
+            Redirecting...
           </p>
         </div>
       </div>
@@ -479,7 +476,7 @@ export default function Register() {
                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                 <path d="M7 21h10" />
               </svg>
-              <span>Curated Botanical Sanctuary</span>
+              <span>GreenLeaf</span>
             </div>
           </section>
 
@@ -500,7 +497,7 @@ export default function Register() {
                 </div>
                 <h1 className="login-title">Account Created!</h1>
                 <p className="login-subtitle">
-                  Your email has been verified. Welcome to our curated botanical sanctuary.
+                  Your email has been verified. Welcome to GreenLeaf.
                 </p>
                 <a
                   href={loginUrl}
@@ -537,7 +534,7 @@ export default function Register() {
                     <rect width="20" height="16" x="2" y="4" rx="2" />
                     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                   </svg>
-                  <span>Email Verification Dispatched</span>
+                  <span>Verification Email Sent</span>
                 </div>
 
                 <h1 className="login-title">Verify your email</h1>
@@ -742,12 +739,12 @@ export default function Register() {
                   >
                     <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
                   </svg>
-                  <span>Sanctuary Membership</span>
+                  <span>Create an Account</span>
                 </div>
 
                 <h1 className="login-title">Create an account</h1>
                 <p className="login-subtitle">
-                  Cultivate your living sanctuary and access member-exclusive specimens.
+                  Create an account to shop and track your orders.
                 </p>
 
                 {message && (
@@ -1276,7 +1273,7 @@ export default function Register() {
 
                 <div className="login-register-box">
                   <span className="login-register-text">
-                    Already have a sanctuary account?
+                    Already have an account?
                     <a href={loginUrl} className="login-register-link">
                       Sign in
                     </a>
@@ -1303,7 +1300,7 @@ export default function Register() {
             sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
           }
           setIsSuccess(true);
-          setMessage("Account authenticated with Google! Entering sanctuary...");
+          setMessage("Signed in with Google. Redirecting...");
           setTimeout(() => {
             window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
           }, 500);

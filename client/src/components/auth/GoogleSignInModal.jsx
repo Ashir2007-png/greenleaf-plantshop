@@ -1,6 +1,5 @@
 import { useState } from "react";
 import "./GoogleSignInModal.css";
-import { AUTH_API } from "../../config/api.js";
 import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
 
 const presetGoogleAccounts = [
@@ -63,7 +62,7 @@ export default function GoogleSignInModal({
       return;
     }
 
-    if (cleanName && (!/^[a-zA-Z\s.-]{2,}$/.test(cleanName) || /\d/.test(cleanName) || cleanName.length < 2)) {
+    if (cleanName && (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(cleanName) || /\d/.test(cleanName) || cleanName.length < 2)) {
       setCustomError("Please enter a valid full name without numbers (letters only).");
       return;
     }

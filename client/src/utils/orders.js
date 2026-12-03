@@ -1,5 +1,6 @@
 import { ORDERS_API } from "../config/api.js";
 import { openRazorpayCheckout } from "./razorpayCheckout.js";
+import { getAuthToken as getStoredAuthToken } from "./auth.js";
 
 export const ORDER_STATUSES = [
   "Pending",
@@ -29,12 +30,7 @@ export const ADMIN_NEXT_TRANSITIONS = {
 
 export function getAuthToken() {
   if (typeof window === "undefined") return null;
-  return (
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token")
-  );
+  return getStoredAuthToken();
 }
 
 export function formatINR(amount) {
@@ -154,6 +150,28 @@ export async function launchRazorpayForOrder({
       if (onFailed) onFailed("Payment was cancelled before completion");
     },
   });
+}
+
+export function getOrderRefundedAmount(order) {
+  if (!order) return 0;
+  if (
+    order.status === "Cancelled" &&
+    (order.payment?.status === "refunded" || order.payment?.refundStatus === "processed")
+  ) {
+    return Math.round((Number(order.total) || 0) * 100) / 100;
+  }
+  const history =
+    Array.isArray(order.returnHistory) && order.returnHistory.length > 0
+      ? order.returnHistory
+      : order.returnRequest?.status === "approved"
+      ? [order.returnRequest]
+      : [];
+  const totalPaise = history.reduce((sum, entry) => {
+    if (entry?.status !== "approved") return sum;
+    if (entry.refundStatus && entry.refundStatus !== "processed") return sum;
+    return sum + Math.round((Number(entry.refundAmount) || 0) * 100);
+  }, 0);
+  return totalPaise / 100;
 }
 
 export function getStatusTone(status) {

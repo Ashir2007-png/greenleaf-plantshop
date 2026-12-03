@@ -5,8 +5,13 @@ import Header from "../../components/common/Header.jsx";
 
 import { PRODUCTS_API, CART_API, WISHLIST_API } from "../../config/api.js";
 import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { navigateTo } from "../../utils/navigation.js";
+import { formatINR } from "../../utils/orders.js";
+import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
+import { getAuthToken, getStoredUser } from "../../utils/auth.js";
 
 export default function ProductDetails({ productId: propProductId }) {
+  const catalogRevision = useCatalogUpdates();
   let productId = propProductId;
   if (!productId) {
     const parts = window.location.pathname.split("/product/");
@@ -32,67 +37,82 @@ export default function ProductDetails({ productId: propProductId }) {
   const [isZooming, setIsZooming] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
   const imageRef = useRef(null);
+  const toastTimerRef = useRef(null);
+  const loadedProductIdRef = useRef(null);
 
-  const token =
-    localStorage.getItem("greenleafToken") ||
-    sessionStorage.getItem("greenleafToken") ||
-    localStorage.getItem("token") ||
-    sessionStorage.getItem("token");
-
-  const isAdmin = (() => {
-    try {
-      const raw =
-        localStorage.getItem("greenleafUser") ||
-        sessionStorage.getItem("greenleafUser");
-      return raw ? JSON.parse(raw).role === "admin" : false;
-    } catch {
-      return false;
-    }
-  })();
+  const token = getAuthToken();
+  const isAdmin = getStoredUser()?.role === "admin";
 
   const showToast = useCallback((msg) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage("");
+      toastTimerRef.current = null;
     }, 2800);
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     if (!productId) {
       setError("Product identifier missing");
       setLoading(false);
       return;
     }
 
+    const isBackground = loadedProductIdRef.current === productId;
+
     async function loadProduct() {
-      setLoading(true);
-      setError(null);
+      if (!isBackground) {
+        loadedProductIdRef.current = null;
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const res = await cachedFetch(`${PRODUCTS_API}/${productId}`, {}, 20000);
+        const res = await cachedFetch(`${PRODUCTS_API}/${productId}`, {}, 30000);
+        if (!active) return;
         if (!res.ok) {
-          setError("This specimen is no longer available in our collection.");
+          setError("This product is no longer available.");
           setProduct(null);
         } else {
           const data = await res.json();
+          if (!active) return;
+          loadedProductIdRef.current = productId;
           setProduct(data.product);
           setRelated(data.relatedProducts || []);
-          setActiveImageIndex(0);
-          setQuantity(1);
+          if (!isBackground) {
+            setActiveImageIndex(0);
+            setQuantity(1);
+          } else if (typeof data.product?.stock === "number") {
+            const maxAllowed = Math.max(1, Math.min(10, data.product.stock));
+            setQuantity((q) => Math.min(q, maxAllowed));
+          }
         }
       } catch {
-        setError("Failed to load specimen details.");
+        if (active && !isBackground) setError("Failed to load product details.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadProduct();
-  }, [productId]);
+    return () => { active = false; };
+  }, [productId, catalogRevision]);
 
   useEffect(() => {
     if (!loading && (error || !product)) {
       if (redirectCountdown <= 0) {
-        window.location.replace("/shop");
+        navigateTo("/shop", { replace: true });
         return;
       }
       const timer = setTimeout(() => {
@@ -134,7 +154,7 @@ export default function ProductDetails({ productId: propProductId }) {
 
   async function handleToggleWishlist() {
     if (!token) {
-      window.location.href = "/login";
+      navigateTo("/login");
       return;
     }
 
@@ -174,9 +194,11 @@ export default function ProductDetails({ productId: propProductId }) {
 
     async function checkCartStatus() {
       try {
-        const res = await fetch(CART_API, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await cachedFetch(
+          CART_API,
+          { headers: { Authorization: `Bearer ${token}` } },
+          4000
+        );
         if (res.ok) {
           const data = await res.json();
           if (active) {
@@ -192,7 +214,7 @@ export default function ProductDetails({ productId: propProductId }) {
     checkCartStatus();
 
     function onCountsUpdate(e) {
-      if (e.detail?.refreshCart || e.detail?.cartCount !== undefined) {
+      if (e.detail?.refreshCart) {
         checkCartStatus();
       }
     }
@@ -206,17 +228,17 @@ export default function ProductDetails({ productId: propProductId }) {
 
   async function handleAddToCart() {
     if (!token) {
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      navigateTo(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
       return;
     }
 
     if (isInCart) {
-      window.location.href = "/cart";
+      navigateTo("/cart");
       return;
     }
 
     if (product.stock <= 0) {
-      showToast("Specimen is currently sold out");
+      showToast("This product is sold out");
       return;
     }
 
@@ -241,7 +263,6 @@ export default function ProductDetails({ productId: propProductId }) {
         }
         notifyCountsUpdated({
           ...(typeof data.itemsCount === "number" ? { cartCount: data.itemsCount } : { refreshCart: true }),
-          refreshCart: true,
           ...(wasWishlisted ? { refreshWishlist: true } : {}),
         });
       } else {
@@ -260,17 +281,17 @@ export default function ProductDetails({ productId: propProductId }) {
   function handleBuyNow() {
     const buyNowCheckoutUrl = `/checkout?buyNow=1&productId=${product._id}&quantity=${quantity}`;
     if (!token) {
-      window.location.href = `/login?redirect=${encodeURIComponent(buyNowCheckoutUrl)}`;
+      navigateTo(`/login?redirect=${encodeURIComponent(buyNowCheckoutUrl)}`);
       return;
     }
 
     if (product.stock <= 0) {
-      showToast("Specimen is currently sold out");
+      showToast("This product is sold out");
       return;
     }
 
     setBuyingNow(true);
-    window.location.href = buyNowCheckoutUrl;
+    navigateTo(buyNowCheckoutUrl);
   }
 
   if (loading) {
@@ -279,7 +300,7 @@ export default function ProductDetails({ productId: propProductId }) {
         <Header activeNav="shop" />
         <div className="gl-details-main">
           <div className="gl-shop-empty">
-            <p>Loading botanical specimen...</p>
+            <p>Loading product...</p>
           </div>
         </div>
       </div>
@@ -292,7 +313,7 @@ export default function ProductDetails({ productId: propProductId }) {
         <Header activeNav="shop" />
         <div className="gl-details-main">
           <div className="gl-details-error">
-            <h2 className="gl-shop-empty-title">Specimen Unavailable</h2>
+            <h2 className="gl-shop-empty-title">Product Unavailable</h2>
             <p className="gl-shop-empty-desc">
               {error || "The plant you are looking for is currently not available."}
             </p>
@@ -303,7 +324,7 @@ export default function ProductDetails({ productId: propProductId }) {
               href="/shop"
               onClick={(e) => {
                 e.preventDefault();
-                window.location.replace("/shop");
+                navigateTo("/shop", { replace: true });
               }}
               className="gl-product-add-cart-btn"
               style={{ display: "inline-flex", textDecoration: "none" }}
@@ -322,11 +343,19 @@ export default function ProductDetails({ productId: propProductId }) {
       : ["/catalog/products/monstera-deliciosa.jpg"];
   const currentImg = images[activeImageIndex] || images[0];
 
+  const finalPrice =
+    typeof product.effectivePrice === "number"
+      ? product.effectivePrice
+      : typeof product.discountPrice === "number" &&
+          product.discountPrice > 0 &&
+          product.discountPrice < product.price
+      ? product.discountPrice
+      : product.price;
+  const hasDiscount = finalPrice < product.price;
   const discountPercent =
-    product.discountPrice && product.discountPrice < product.price
-      ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
+    hasDiscount && product.price > 0
+      ? Math.round(((product.price - finalPrice) / product.price) * 100)
       : 0;
-  const finalPrice = product.discountPrice || product.price;
   const maxBuyable = Math.min(10, product.stock);
 
   return (
@@ -363,6 +392,8 @@ export default function ProductDetails({ productId: propProductId }) {
                 src={currentImg}
                 alt={product.name}
                 className="gl-gallery-main-img"
+                fetchPriority="high"
+                decoding="async"
               />
               {isZooming && (
                 <div
@@ -387,7 +418,7 @@ export default function ProductDetails({ productId: propProductId }) {
                       activeImageIndex === idx ? "active" : ""
                     }`}
                   >
-                    <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} />
+                    <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} decoding="async" />
                   </button>
                 ))}
               </div>
@@ -396,7 +427,7 @@ export default function ProductDetails({ productId: propProductId }) {
 
           <div className="gl-details-info">
             <span className="gl-details-category-pill">
-              {product.category?.name || "Botanical Specimen"}
+              {product.category?.name || "Product"}
             </span>
             <h1 className="gl-details-title">{product.name}</h1>
 
@@ -408,12 +439,12 @@ export default function ProductDetails({ productId: propProductId }) {
 
             <div className="gl-details-pricing">
               <span className="gl-details-price">
-                ₹{finalPrice.toLocaleString()}
+                {formatINR(finalPrice)}
               </span>
-              {product.discountPrice && product.discountPrice < product.price && (
+              {hasDiscount && (
                 <>
                   <span className="gl-details-original">
-                    ₹{product.price.toLocaleString()}
+                    {formatINR(product.price)}
                   </span>
                   <span className="gl-details-discount">
                     Save {discountPercent}%
@@ -430,7 +461,7 @@ export default function ProductDetails({ productId: propProductId }) {
               />
               {product.stock > 0 ? (
                 <span style={{ color: "#166534" }}>
-                  In Stock ({product.stock} specimens available)
+                  In Stock ({product.stock} available)
                 </span>
               ) : (
                 <span style={{ color: "#b91c1c" }}>
@@ -460,7 +491,7 @@ export default function ProductDetails({ productId: propProductId }) {
               </div>
             )}
 
-            <h3 className="gl-details-desc-title">Specimen Overview</h3>
+            <h3 className="gl-details-desc-title">Product Description</h3>
             <p className="gl-details-description">{product.description}</p>
 
             <div className="gl-details-actions">
@@ -496,7 +527,7 @@ export default function ProductDetails({ productId: propProductId }) {
                     <button
                       type="button"
                       onClick={() => {
-                        window.location.href = "/cart";
+                        navigateTo("/cart");
                       }}
                       className="gl-btn-add-cart gl-btn-go-cart"
                       title="Already in cart - view cart"
@@ -596,7 +627,7 @@ export default function ProductDetails({ productId: propProductId }) {
                   href="/admin/products"
                   className="gl-btn-add-cart"
                   style={{ textDecoration: "none", background: "#1b4d36" }}
-                  title="Manage this specimen in Admin Panel"
+                  title="Manage this product in Admin Panel"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -611,53 +642,31 @@ export default function ProductDetails({ productId: propProductId }) {
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                   </svg>
-                  <span>Manage Specimen in Admin</span>
+                  <span>Manage Product in Admin</span>
                 </a>
               )}
             </div>
 
-            <div className="gl-details-perks">
-              <div className="gl-perk-item">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  aria-hidden="true"
-                >
-                  <rect x="1" y="3" width="15" height="13" />
-                  <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                  <circle cx="5.5" cy="18.5" r="2.5" />
-                  <circle cx="18.5" cy="18.5" r="2.5" />
-                </svg>
-                <span>Protected climate-controlled courier packaging</span>
-              </div>
-              <div className="gl-perk-item">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  aria-hidden="true"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span>30-Day Healthy Plant Guarantee or free replacement</span>
-              </div>
-            </div>
           </div>
         </section>
 
         {related.length > 0 && (
           <section className="gl-related-section">
-            <h2 className="gl-related-title">Complementary Botanical Specimens</h2>
+            <h2 className="gl-related-title">Related Products</h2>
             <div className="gl-shop-products-grid">
               {related.map((rp) => {
+                const rpPrice =
+                  typeof rp.effectivePrice === "number"
+                    ? rp.effectivePrice
+                    : typeof rp.discountPrice === "number" &&
+                        rp.discountPrice > 0 &&
+                        rp.discountPrice < rp.price
+                    ? rp.discountPrice
+                    : rp.price;
                 const rpDiscount =
-                  rp.discountPrice && rp.discountPrice < rp.price
-                    ? Math.round(((rp.price - rp.discountPrice) / rp.price) * 100)
+                  rpPrice < rp.price && rp.price > 0
+                    ? Math.round(((rp.price - rpPrice) / rp.price) * 100)
                     : 0;
-                const rpPrice = rp.discountPrice || rp.price;
                 const rpImg =
                   rp.images && rp.images[0]
                     ? rp.images[0]
@@ -667,7 +676,7 @@ export default function ProductDetails({ productId: propProductId }) {
                   <article
                     key={rp._id}
                     className="gl-product-card"
-                    onClick={() => (window.location.href = `/product/${rp._id}`)}
+                    onClick={() => navigateTo(`/product/${rp._id}`)}
                   >
                     <div className="gl-product-img-wrap">
                       <img
@@ -675,6 +684,7 @@ export default function ProductDetails({ productId: propProductId }) {
                         alt={rp.name}
                         className="gl-product-img"
                         loading="lazy"
+                        decoding="async"
                       />
                       {rpDiscount > 0 && (
                         <span className="gl-product-discount-pill">
@@ -684,12 +694,12 @@ export default function ProductDetails({ productId: propProductId }) {
                     </div>
                     <div className="gl-product-body">
                       <span className="gl-product-category">
-                        {rp.category?.name || "Botanical Specimen"}
+                        {rp.category?.name || "Product"}
                       </span>
                       <h3 className="gl-product-name">{rp.name}</h3>
                       <div className="gl-product-footer">
                         <span className="gl-product-price">
-                          ₹{rpPrice.toLocaleString()}
+                          {formatINR(rpPrice)}
                         </span>
                         <span
                           style={{

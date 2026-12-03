@@ -61,22 +61,40 @@ export async function creditWallet({
     type: "credit",
     source,
     description: description || `Wallet credited with ₹${numericAmount.toFixed(2)}`,
-    orderId: orderId ? new mongoose.Types.ObjectId(String(orderId)) : undefined,
-    gatewayPaymentId: gatewayPaymentId || undefined,
+    ...(orderId ? { orderId: new mongoose.Types.ObjectId(String(orderId)) } : {}),
+    ...(gatewayPaymentId ? { gatewayPaymentId } : {}),
     createdAt: new Date(),
   };
 
-  const updatedWallet = await Wallet.findOneAndUpdate(
-    {
-      user: userId,
-      ...(gatewayPaymentId ? { "transactions.gatewayPaymentId": { $ne: gatewayPaymentId } } : {}),
-    },
-    {
-      $inc: { balance: numericAmount, __v: 1 },
-      $push: { transactions: { $each: [transaction], $position: 0 } },
-    },
-    { returnDocument: "after", session }
-  );
+  let updatedWallet;
+  try {
+    updatedWallet = await Wallet.findOneAndUpdate(
+      {
+        user: userId,
+        ...(gatewayPaymentId ? { "transactions.gatewayPaymentId": { $ne: gatewayPaymentId } } : {}),
+      },
+      [
+        {
+          $set: {
+            balance: { $round: [{ $add: ["$balance", numericAmount] }, 2] },
+            __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] },
+            transactions: {
+              $concatArrays: [[transaction], { $ifNull: ["$transactions", []] }],
+            },
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true, session }
+    );
+  } catch (err) {
+    if (err.code === 11000 && gatewayPaymentId) {
+      let dupQuery = Wallet.findOne({ "transactions.gatewayPaymentId": gatewayPaymentId });
+      if (session) dupQuery = dupQuery.session(session);
+      const existing = await dupQuery;
+      if (existing) return existing;
+    }
+    throw err;
+  }
 
   return updatedWallet || wallet;
 }
@@ -95,8 +113,10 @@ export async function debitWallet({
   }
 
   const wallet = await getOrCreateWallet(userId, session);
-  if (wallet.balance < numericAmount) {
-    throw new Error(`Insufficient wallet balance. Available: ₹${wallet.balance.toFixed(2)}, Required: ₹${numericAmount.toFixed(2)}`);
+  const balancePaise = Math.round((Number(wallet.balance) || 0) * 100);
+  const debitPaise = Math.round(numericAmount * 100);
+  if (balancePaise < debitPaise) {
+    throw new Error(`Insufficient wallet balance. Available: ₹${(balancePaise / 100).toFixed(2)}, Required: ₹${numericAmount.toFixed(2)}`);
   }
 
   const transaction = {
@@ -104,17 +124,31 @@ export async function debitWallet({
     type: "debit",
     source,
     description: description || `Debited ₹${numericAmount.toFixed(2)} for order`,
-    orderId: orderId ? new mongoose.Types.ObjectId(String(orderId)) : undefined,
+    ...(orderId ? { orderId: new mongoose.Types.ObjectId(String(orderId)) } : {}),
     createdAt: new Date(),
   };
 
   const updatedWallet = await Wallet.findOneAndUpdate(
-    { user: userId, balance: { $gte: numericAmount } },
     {
-      $inc: { balance: -numericAmount, __v: 1 },
-      $push: { transactions: { $each: [transaction], $position: 0 } },
+      user: userId,
+      $expr: {
+        $gte: [{ $round: [{ $multiply: ["$balance", 100] }, 0] }, debitPaise],
+      },
     },
-    { returnDocument: "after", session }
+    [
+      {
+        $set: {
+          balance: {
+            $round: [{ $max: [0, { $subtract: ["$balance", numericAmount] }] }, 2],
+          },
+          __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] },
+          transactions: {
+            $concatArrays: [[transaction], { $ifNull: ["$transactions", []] }],
+          },
+        },
+      },
+    ],
+    { returnDocument: "after", updatePipeline: true, session }
   );
 
   if (!updatedWallet) {

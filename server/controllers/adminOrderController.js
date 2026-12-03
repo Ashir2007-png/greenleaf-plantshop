@@ -1,6 +1,7 @@
 import Order, { fulfillmentStatuses } from "../models/Order.js";
 import { catalogSearch, isObjectId, queryText } from "../utils/catalog.js";
 import { OrderError } from "../utils/razorpay.js";
+import { broadcastOrderChange } from "../utils/orderEvents.js";
 import {
   advanceOrderStatus,
   decideReturnRequest,
@@ -55,22 +56,31 @@ export async function getAdminOrders(req, res) {
     else if (sortKey === "total_desc") sortObj = { total: -1, createdAt: -1, _id: -1 };
     else if (sortKey === "total_asc") sortObj = { total: 1, createdAt: -1, _id: -1 };
 
-    const [total, totalOrders, pendingOrders, confirmedOrders, returnRequests] = await Promise.all([
+    const [total, totalOrders, pendingOrders, confirmedOrders, returnRequests, initialOrders] = await Promise.all([
       Order.countDocuments(filter),
       Order.countDocuments({}),
       Order.countDocuments({ status: "Pending" }),
       Order.countDocuments({ status: "Confirmed" }),
       Order.countDocuments({ "returnRequest.status": "requested" }),
+      requestedPage === 1
+        ? Order.find(filter)
+            .sort(sortObj)
+            .limit(limit)
+            .lean()
+        : Promise.resolve(null),
     ]);
 
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requestedPage, totalPages);
 
-    const orders = await Order.find(filter)
-      .sort(sortObj)
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean();
+    const orders =
+      initialOrders !== null && page === 1
+        ? initialOrders
+        : await Order.find(filter)
+            .sort(sortObj)
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean();
 
     return res.json({
       orders: orders.map(sanitizeOrderForResponse),
@@ -128,6 +138,8 @@ export async function updateAdminOrderStatus(req, res) {
       reason,
     });
 
+    broadcastOrderChange(result.order?.user);
+
     return res.json({
       message: result.alreadyUpdated || result.alreadyCancelled
         ? `Order is already ${targetStatus}`
@@ -155,6 +167,8 @@ export async function reviewAdminReturnRequest(req, res) {
       adminId: req.user._id,
       adminNote,
     });
+
+    broadcastOrderChange(result.order?.user);
 
     return res.json({
       message:
@@ -184,11 +198,12 @@ export async function syncAdminOrderRefund(req, res) {
     if (order.payment?.method !== "razorpay") {
       return res.status(400).json({ message: "Only Razorpay orders support online refund sync" });
     }
-    if (!["Cancelled", "Returned"].includes(order.status)) {
+    if (!["Cancelled", "Returned"].includes(order.status) && !(order.status === "Delivered" && order.returnRequest?.status === "approved" && order.returnRequest.refundStatus)) {
       return res.status(400).json({ message: "Only cancelled or returned orders can be refunded" });
     }
 
     const updated = await processRazorpayRefund(order._id, req.user._id, "admin");
+    broadcastOrderChange(updated?.user);
     const status = updated?.payment?.refundStatus || "unknown";
     const message = status === "processed"
       ? "Refund processed successfully"

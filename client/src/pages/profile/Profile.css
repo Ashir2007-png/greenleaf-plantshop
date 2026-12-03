@@ -623,3 +623,150 @@
     grid-template-columns: 1fr;
   }
 }
+
+.profile-page.gl-page-wrapper {
+  background: #f5f6f0;
+  color: #173c2a;
+}
+
+.profile-page .gl-hero-section {
+  padding: 64px 0 90px;
+  background: radial-gradient(circle at 10% 5%, #e7eee1 0, transparent 32%), #f5f6f0;
+}
+
+.profile-page .gl-container {
+  max-width: 1280px;
+  padding: 0 32px;
+}
+
+.profile-page .gl-hero-grid {
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(36px, 6vw, 88px);
+}
+
+.profile-page .gl-hero-content { padding-top: 12px; }
+.profile-page .gl-recovery-badge {
+  padding: 0;
+  margin-bottom: 24px;
+  background: transparent;
+  color: #62836a;
+  font-size: 10px;
+  letter-spacing: .16em;
+}
+.profile-page .gl-recovery-badge svg { width: 15px; height: 15px; }
+.profile-page .gl-hero-title {
+  max-width: 470px;
+  margin-bottom: 18px;
+  color: #183f2b;
+  font-size: clamp(42px, 4.5vw, 62px);
+  line-height: 1.05;
+  letter-spacing: -.045em;
+}
+.profile-page .gl-hero-title em { color: #829c6d; font-weight: 400; }
+.profile-page .gl-hero-desc { max-width: 360px; margin-bottom: 32px; color: #64776a; }
+.profile-page .profile-plant-card {
+  margin-top: 0;
+  border: 0;
+  border-radius: 4px 80px 4px 4px;
+  box-shadow: 0 18px 45px rgba(32, 65, 42, .14);
+}
+.profile-page .profile-plant-img { height: clamp(350px, 38vw, 500px); }
+.profile-page .profile-plant-specimen-badge {
+  top: 20px; left: 20px;
+  border: 1px solid rgba(255,255,255,.35);
+  background: rgba(23,55,35,.56);
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+.profile-page .profile-plant-overlay { background: linear-gradient(180deg, rgba(12,35,21,.1), transparent 50%, rgba(12,35,21,.8)); }
+.profile-page .profile-plant-caption { bottom: 26px; left: 26px; }
+.profile-page .profile-plant-badge {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #c8dcb9;
+  letter-spacing: .13em;
+}
+.profile-page .profile-plant-note { margin-top: 4px; font: 26px/1.2 "Playfair Display", Georgia, serif; color: white; }
+.profile-page .gl-card-column { min-width: 0; }
+.profile-page .gl-reset-card {
+  max-width: none;
+  padding: clamp(24px, 3vw, 42px);
+  border: 1px solid #e2e9df;
+  border-radius: 18px;
+  box-shadow: 0 18px 55px rgba(30, 60, 39, .07);
+  text-align: left;
+}
+.profile-page .profile-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 25px; }
+.profile-page .profile-card-heading > div > span { color: #78936f; font-size: 10px; font-weight: 700; letter-spacing: .15em; }
+.profile-page .profile-card-heading h2 { margin: 7px 0 5px; color: #173c2a; font: 500 30px/1.15 "Playfair Display", Georgia, serif; letter-spacing: -.02em; }
+.profile-page .profile-card-heading p { margin: 0; color: #718177; font-size: 13px; }
+.profile-page .profile-heading-leaf { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 50%; background: #edf3e9; color: #66855f; font-size: 25px; }
+.profile-page .profile-user-badge-header {
+  gap: 20px;
+  padding: 22px;
+  margin-bottom: 28px;
+  border: 1px solid #e0eadc;
+  border-radius: 12px;
+  background: #f5f8f1;
+  box-shadow: none;
+}
+.profile-page .profile-avatar-circle { width: 76px; height: 76px; overflow: visible; box-shadow: 0 0 0 3px #fff, 0 0 0 4px #c1d4b8; }
+.profile-page .profile-avatar-img { border-radius: 50%; }
+.profile-page .profile-avatar-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.profile-page .profile-avatar-circle:focus-within { outline: 3px solid #527c52; outline-offset: 6px; }
+.profile-page .profile-avatar-camera-pill { width: 25px; height: 25px; bottom: -2px; right: -2px; background: #325d3d; }
+.profile-page .profile-avatar-camera-pill svg { stroke: white; }
+.profile-page .profile-user-name { overflow-wrap: anywhere; font-size: 22px; }
+.profile-page .profile-user-email { overflow-wrap: anywhere; word-break: normal; }
+.profile-page .profile-photo-help { margin: 5px 0 0; color: #788c7e; font-size: 11px; }
+.profile-page .profile-status-pill { background: #e3efdf; color: #47764d; }
+.profile-page .profile-status-admin { background: #24513a; color: white; }
+.profile-page .gl-field-label { color: #294b35; font-weight: 700; }
+.profile-page .gl-field-hint { color: #8b9b8d; }
+.profile-page .gl-input-wrapper { border-color: #dce7dc; border-radius: 9px; background: #fafcf9; }
+.profile-page .gl-input-wrapper:focus-within { border-color: #739773; box-shadow: 0 0 0 3px rgba(91, 135, 88, .12); }
+.profile-page .gl-submit-btn { border-radius: 9px; background: #214c34; }
+.profile-page .gl-submit-btn:hover:not(:disabled) { background: #173b28; }
+.profile-page .profile-section-divider { margin: 34px 0 18px; }
+.profile-page .profile-divider-label { color: #7c9380; font-size: 10px; letter-spacing: .13em; white-space: nowrap; }
+.profile-page .profile-quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.profile-page .profile-action-btn { min-width: 0; min-height: 86px; padding: 15px; border: 1px solid #e7ede6; border-radius: 10px; box-shadow: none; }
+.profile-page .profile-action-btn:hover { background: #f7faf4; border-color: #aac5a7; }
+.profile-page .profile-action-btn-left { gap: 11px; }
+.profile-page .profile-action-icon-box { width: 38px; height: 38px; border: 0; background: #eef4ea; color: #557e56; }
+.profile-page .profile-action-title { font-size: 13px; }
+.profile-page .profile-action-desc { font-size: 11px; line-height: 1.4; }
+.profile-page .profile-action-chevron { margin-left: 6px; }
+.profile-page .profile-logout-btn { border-color: #f1dfdc; }
+.profile-page .profile-action-icon-box-logout { background: #faeeee; color: #ae5a52; }
+.profile-page .profile-preview-notice { background: #f7f8ef; border: 1px solid #e1e7d4; }
+
+@media (max-width: 960px) {
+  .profile-page .gl-hero-grid { grid-template-columns: 1fr; gap: 32px; }
+  .profile-page .gl-hero-content { display: grid; grid-template-columns: 1fr minmax(200px, .9fr); column-gap: 30px; align-items: center; max-width: none; text-align: left; }
+  .profile-page .gl-recovery-badge { grid-column: 1; margin: 0 0 16px; }
+  .profile-page .gl-hero-title { grid-column: 1; margin-bottom: 12px; }
+  .profile-page .gl-hero-desc { grid-column: 1; margin-bottom: 0; }
+  .profile-page .profile-plant-card { grid-column: 2; grid-row: 1 / 4; }
+  .profile-page .profile-plant-img { height: 260px; }
+}
+@media (max-width: 600px) {
+  .profile-page .gl-hero-section { padding: 40px 0 60px; }
+  .profile-page .gl-container { padding: 0 18px; }
+  .profile-page .gl-hero-content { display: block; }
+  .profile-page .gl-hero-title { font-size: 42px; }
+  .profile-page .gl-hero-desc { margin-bottom: 24px; }
+  .profile-page .profile-plant-card { border-radius: 4px 52px 4px 4px; }
+  .profile-page .profile-plant-img { height: 220px; }
+  .profile-page .profile-plant-caption { bottom: 20px; left: 20px; }
+  .profile-page .profile-plant-note { font-size: 22px; }
+  .profile-page .gl-reset-card { padding: 24px 18px; }
+  .profile-page .profile-card-heading h2 { font-size: 27px; }
+  .profile-page .profile-user-badge-header { padding: 16px; gap: 15px; }
+  .profile-page .profile-avatar-circle { width: 64px; height: 64px; font-size: 23px; }
+  .profile-page .profile-quick-actions { grid-template-columns: 1fr; }
+  .profile-page .profile-action-btn { min-height: 72px; }
+}

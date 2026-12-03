@@ -21,7 +21,7 @@ export async function requestRegistrationOtp(req, res) {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanName || cleanName.length < 2 || cleanName.length > 100 || !/^[a-zA-Z\s.-]{2,100}$/.test(cleanName)) {
+    if (!cleanName || cleanName.length < 2 || cleanName.length > 100 || !/^[\p{L}\p{M}\s.-]{2,100}$/u.test(cleanName)) {
       return res.status(400).json({
         message: "Enter a valid name (letters only, min 2 characters)",
       });
@@ -103,7 +103,6 @@ export async function requestRegistrationOtp(req, res) {
     });
 
     try {
-      console.log(`[GreenLeaf] OTP for ${cleanEmail}: ${otp}`);
       const emailHtml = formatOtpEmail({
         title: "Your GreenLeaf Registration OTP",
         headline: "Welcome to GreenLeaf Botanical Sanctuary",

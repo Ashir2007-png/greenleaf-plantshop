@@ -1,19 +1,14 @@
-/**
- * Lightweight client request deduplication and in-memory TTL caching.
- * Prevents redundant parallel network waterfalls when multiple components
- * (e.g. Header, Home, Shop, Wishlist) request the same endpoint on mount.
- */
-
 const inFlight = new Map();
 const cache = new Map();
+let cacheGeneration = 0;
 
 export async function cachedFetch(url, options = {}, ttlMs = 0) {
   const method = (options.method || "GET").toUpperCase();
 
-  // Non-GET requests mutate state, so bypass cache and invalidate related caches
   if (method !== "GET") {
     if (url.includes("/cart")) invalidateClientCache("/cart");
     if (url.includes("/wishlist")) invalidateClientCache("/wishlist");
+    if (url.includes("/auth/me")) invalidateClientCache("/auth/me");
     if (url.includes("/products") || url.includes("/categories")) {
       invalidateClientCache("/products");
       invalidateClientCache("/categories");
@@ -24,8 +19,8 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
   const authHeader = options.headers?.Authorization || options.headers?.authorization || "";
   const cacheKey = `${url}::${authHeader}`;
   const now = Date.now();
+  const generation = cacheGeneration;
 
-  // 1. Check TTL cache
   if (ttlMs > 0 && cache.has(cacheKey)) {
     const entry = cache.get(cacheKey);
     if (now - entry.time < ttlMs) {
@@ -34,22 +29,27 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
     cache.delete(cacheKey);
   }
 
-  // 2. Deduplicate identical in-flight requests
   if (inFlight.has(cacheKey)) {
     const response = await inFlight.get(cacheKey);
     return response.clone();
   }
 
-  // 3. Perform network fetch
   const fetchPromise = (async () => {
     try {
-      const response = await fetch(url, options);
-      if (response.ok && ttlMs > 0) {
-        cache.set(cacheKey, { time: now, response: response.clone() });
+      const fetchOptions = url.includes("/products") || url.includes("/categories")
+        ? { ...options, cache: "no-store" }
+        : options;
+      const response = await fetch(url, fetchOptions);
+      if (response.ok && ttlMs > 0 && generation === cacheGeneration) {
+        cache.set(cacheKey, { time: Date.now(), response: response.clone() });
+        if (cache.size > 150) {
+          const oldestKey = cache.keys().next().value;
+          cache.delete(oldestKey);
+        }
       }
       return response;
     } finally {
-      inFlight.delete(cacheKey);
+      if (inFlight.get(cacheKey) === fetchPromise) inFlight.delete(cacheKey);
     }
   })();
 
@@ -59,14 +59,19 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
 }
 
 export function invalidateClientCache(urlPattern) {
+  cacheGeneration += 1;
   if (!urlPattern) {
     cache.clear();
+    inFlight.clear();
     return;
   }
   for (const k of cache.keys()) {
     if (k.includes(urlPattern)) {
       cache.delete(k);
     }
+  }
+  for (const k of inFlight.keys()) {
+    if (k.includes(urlPattern)) inFlight.delete(k);
   }
 }
 
