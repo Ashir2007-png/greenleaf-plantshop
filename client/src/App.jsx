@@ -82,7 +82,7 @@ function isInternalSpaTarget(anchor) {
   try {
     const resolved = new URL(rawHref, window.location.origin);
     if (resolved.origin !== window.location.origin) return null;
-    if (resolved.pathname.startsWith("/uploads/") || resolved.pathname.startsWith("/api/")) {
+    if (resolved.pathname.startsWith("/api/")) {
       return null;
     }
     return `${resolved.pathname}${resolved.search}${resolved.hash}`;

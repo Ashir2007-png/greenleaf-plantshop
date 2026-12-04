@@ -2,7 +2,6 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
-import path from "path";
 import compression from "compression";
 
 import authRoutes from "./routes/authRoutes.js";
@@ -20,6 +19,7 @@ import Order from "./models/Order.js";
 import Coupon from "./models/Coupon.js";
 import { handleRazorpayWebhook } from "./controllers/orderController.js";
 import { seedCatalogIfNeeded } from "./utils/seedCatalog.js";
+import { migrateDatabaseImagesToCloudinary } from "./utils/cloudinaryManifest.js";
 import { closeAllCatalogEventStreams } from "./utils/catalogEvents.js";
 import { closeAllOrderEventStreams } from "./utils/orderEvents.js";
 import { warmCatalogCache } from "./controllers/productController.js";
@@ -30,8 +30,41 @@ dotenv.config({ quiet: true });
 const app = express();
 const PORT = process.env.PORT || 5001;
 
+app.set("trust proxy", 1);
+
+const allowedOrigins = (process.env.SHOP_ORIGIN || process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+function isSameRequestHost(req, origin) {
+  const host = String(req.get("x-forwarded-host") || req.get("host") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
 app.use(compression({ threshold: 1024 }));
-app.use(cors({ origin: process.env.SHOP_ORIGIN || "http://localhost:5173" }));
+app.use((_req, res, next) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  next();
+});
+app.use(
+  cors((req, callback) => {
+    const origin = req.header("Origin");
+    const normalizedOrigin = origin ? origin.replace(/\/$/, "") : "";
+    if (!origin || allowedOrigins.includes(normalizedOrigin) || isSameRequestHost(req, origin)) {
+      return callback(null, { origin: true });
+    }
+    return callback(new Error("Origin not allowed by CORS"));
+  })
+);
 app.post(
   "/api/razorpay/webhook",
   express.raw({ type: "application/json", limit: "1mb" }),
@@ -52,14 +85,6 @@ app.use(
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     },
-  })
-);
-app.use(
-  "/uploads",
-  express.static(path.resolve(process.cwd(), "uploads"), {
-    maxAge: "30d",
-    etag: true,
-    lastModified: true,
   })
 );
 
@@ -92,7 +117,7 @@ async function startServer() {
     });
     console.log("MongoDB connected successfully");
     await Promise.all([
-      seedCatalogIfNeeded(),
+      seedCatalogIfNeeded().then(() => migrateDatabaseImagesToCloudinary()),
       Order.init(),
       Coupon.syncIndexes().catch(() => {}),
       mongoose.model("Product").init().catch(() => {}),

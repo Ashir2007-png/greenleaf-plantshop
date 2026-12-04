@@ -263,7 +263,7 @@
 .gl-topper-showcase {
   background:
     linear-gradient(135deg, rgba(8, 30, 20, 0.94) 0%, rgba(12, 45, 30, 0.92) 100%),
-    url("./assets/recovery-leaves.jpg") center/cover no-repeat;
+    url("https://res.cloudinary.com/fncqn1wg/image/upload/v1796373230/greenleaf_assets/recovery-leaves.jpg") center/cover no-repeat;
   color: #ffffff;
   padding: 44px 24px 40px 24px;
   text-align: center;

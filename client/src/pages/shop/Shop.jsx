@@ -13,6 +13,7 @@ import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 
 function readShopStateFromUrl() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -616,7 +617,7 @@ export default function Shop() {
                   const primaryImg =
                     p.images && p.images[0]
                       ? p.images[0]
-                      : "/catalog/products/monstera-deliciosa.jpg";
+                      : DEFAULT_PRODUCT_IMAGE;
                   const secondaryImg = p.images && p.images.length > 1 ? p.images[1] : null;
                   const showSecondary = Boolean(secondaryImg && hoveredIds.has(p._id));
 
@@ -640,8 +641,7 @@ export default function Shop() {
                           decoding="async"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
-                            e.currentTarget.src =
-                              "/catalog/products/monstera-deliciosa.jpg";
+                            e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
                           }}
                         />
 

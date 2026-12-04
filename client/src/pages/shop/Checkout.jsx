@@ -4,6 +4,7 @@ import { ADDRESSES_API, ORDERS_API, COUPONS_API } from "../../config/api.js";
 import { apiFetch, formatINR, launchRazorpayForOrder } from "../../utils/orders.js";
 import "./Checkout.css";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 
 const EMPTY_ADDRESS = {
   fullName: "",
@@ -789,12 +790,12 @@ export default function Checkout() {
                   {preview.items.map((item) => (
                     <div key={item.product._id} className="gl-checkout-item-row">
                       <img
-                        src={item.product.images?.[0] || "/catalog/products/monstera-deliciosa.jpg"}
+                        src={item.product.images?.[0] || DEFAULT_PRODUCT_IMAGE}
                         alt={item.product.name}
                         className="gl-checkout-item-thumb"
                         onError={(e) => {
                           e.currentTarget.onerror = null;
-                          e.currentTarget.src = "/catalog/products/monstera-deliciosa.jpg";
+                          e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
                         }}
                       />
                       <div className="gl-checkout-item-info">

@@ -39,7 +39,7 @@ function ReturnDetails({ request, order }) {
   );
 }
 
-export default function AdminOrders({ token, refreshKey = 0 }) {
+export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", onFocusOrderHandled }) {
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({
     totalOrders: 0,
@@ -151,7 +151,7 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
     };
   }, [fetchOrders, refreshKey]);
 
-  async function openOrderModal(orderId) {
+  const openOrderModal = useCallback(async (orderId) => {
     setModalError("");
     setStatusNote("");
     setReturnNote("");
@@ -167,7 +167,13 @@ export default function AdminOrders({ token, refreshKey = 0 }) {
     } catch (err) {
       setError(err.message || "Could not open order details");
     }
-  }
+  }, [token]);
+
+  useEffect(() => {
+    if (!focusOrderId) return;
+    openOrderModal(focusOrderId);
+    onFocusOrderHandled?.();
+  }, [focusOrderId, onFocusOrderHandled, openOrderModal]);
 
   async function handleStatusTransition(targetStatus) {
     if (!selectedOrder || modalBusy) return;

@@ -1,7 +1,7 @@
 .register-left-panel {
   background:
     linear-gradient(180deg, rgba(12, 42, 28, 0.92) 0%, rgba(8, 28, 19, 0.96) 100%),
-    url("./assets/register-leaves.jpg") center/cover no-repeat !important;
+    url("https://res.cloudinary.com/fncqn1wg/image/upload/v1796373230/greenleaf_assets/register-leaves.jpg") center/cover no-repeat !important;
 }
 
 .gl-otp-email-chip {

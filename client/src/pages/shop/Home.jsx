@@ -10,19 +10,11 @@ import { cachedFetch } from "../../utils/cachedFetch.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
-import heroInterior from "../../assets/hero-interior.jpg";
-import catIndoor from "../../assets/categories/indoor-plants.jpg";
-import catOutdoor from "../../assets/categories/outdoor-plants.jpg";
-import catSucculents from "../../assets/categories/succulents-cacti.jpg";
-import catEssentials from "../../assets/categories/pots-care-essentials.jpg";
-import prodMonstera from "../../assets/products/monstera-deliciosa.jpg";
-import prodFiddle from "../../assets/products/fiddle-leaf-fig.jpg";
-import prodSnake from "../../assets/products/snake-plant.jpg";
-import prodCalathea from "../../assets/products/calathea-orbifolia.jpg";
-import prodZz from "../../assets/products/zz-plant.jpg";
-import prodOlive from "../../assets/products/olive-tree.jpg";
-import prodPothos from "../../assets/products/pothos-golden.jpg";
-import prodPearls from "../../assets/products/string-of-pearls.jpg";
+import {
+  CLOUDINARY_ASSETS,
+  CLOUDINARY_CATEGORY_FALLBACKS,
+  CLOUDINARY_PRODUCT_FALLBACKS,
+} from "../../config/cloudinaryAssets.js";
 
 export default function Home() {
   const catalogRevision = useCatalogUpdates();
@@ -58,7 +50,7 @@ export default function Home() {
             const activeCats = catData.categories.filter((c) => !c.isDeleted);
             if (isMounted) {
               if (activeCats.length > 0) {
-                const fallbackImgs = [catIndoor, catOutdoor, catSucculents, catEssentials];
+                const fallbackImgs = CLOUDINARY_CATEGORY_FALLBACKS;
                 const mappedCats = activeCats.map((cat, idx) => ({
                   id: String(cat._id),
                   _id: String(cat._id),
@@ -94,16 +86,7 @@ export default function Home() {
             );
             if (isMounted) {
               if (activeProds.length > 0) {
-                const fallbackImgs = [
-                  prodMonstera,
-                  prodFiddle,
-                  prodSnake,
-                  prodCalathea,
-                  prodZz,
-                  prodOlive,
-                  prodPothos,
-                  prodPearls,
-                ];
+                const fallbackImgs = CLOUDINARY_PRODUCT_FALLBACKS;
                 const mappedProds = activeProds.map((p, idx) => {
                   const fallback = fallbackImgs[idx % fallbackImgs.length];
                   const img =
@@ -292,7 +275,7 @@ export default function Home() {
         <div
           className="gl-hero-card"
           style={{
-            backgroundImage: `url("${heroInterior}")`,
+            backgroundImage: `url("${CLOUDINARY_ASSETS.heroInterior}")`,
           }}
         >
           <div className="gl-hero-overlay" />
@@ -411,6 +394,7 @@ export default function Home() {
                     loading="lazy"
                     decoding="async"
                     onError={(e) => {
+                      e.currentTarget.onerror = null;
                       e.currentTarget.src = cat.fallback;
                     }}
                   />
@@ -495,6 +479,7 @@ export default function Home() {
                       fetchPriority={idx < 4 ? "high" : "auto"}
                       decoding="async"
                       onError={(e) => {
+                        e.currentTarget.onerror = null;
                         e.currentTarget.src = p.fallback;
                       }}
                     />

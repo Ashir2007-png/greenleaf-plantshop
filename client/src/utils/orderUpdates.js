@@ -1,10 +1,19 @@
-export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fetch, retryDelay = 1000 }) {
+export function subscribeToOrderStream({
+  url,
+  getToken,
+  eventName: targetEvent = "order-changed",
+  onEvent,
+  onConnect,
+  fetcher = fetch,
+  retryDelay = 1000,
+}) {
   const controller = new AbortController();
   let retryTimer;
   let resumeRetry;
 
   const connect = async () => {
     let delay = retryDelay;
+    let connections = 0;
     while (!controller.signal.aborted) {
       try {
         const token = getToken();
@@ -23,12 +32,14 @@ export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fet
           await response.body.cancel();
           return;
         }
-        onUpdate();
+        connections += 1;
+        onConnect?.(connections);
         delay = retryDelay;
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
-        let eventName = "";
+        let currentEvent = "";
+        let dataLines = [];
         try {
           while (!controller.signal.aborted) {
             const { value, done } = await reader.read();
@@ -39,10 +50,23 @@ export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fet
               const line = buffer.slice(0, newline).replace(/\r$/, "");
               buffer = buffer.slice(newline + 1);
               if (!line) {
-                if (eventName === "order-changed") onUpdate();
-                eventName = "";
+                if (currentEvent === targetEvent) {
+                  let parsed = {};
+                  if (dataLines.length > 0) {
+                    try {
+                      parsed = JSON.parse(dataLines.join("\n"));
+                    } catch {
+                      parsed = {};
+                    }
+                  }
+                  onEvent?.(parsed);
+                }
+                currentEvent = "";
+                dataLines = [];
               } else if (line.startsWith("event:")) {
-                eventName = line.slice(6).trim();
+                currentEvent = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trimStart());
               }
             }
           }
@@ -67,4 +91,37 @@ export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fet
     clearTimeout(retryTimer);
     resumeRetry?.();
   };
+}
+
+export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fetch, retryDelay = 1000 }) {
+  return subscribeToOrderStream({
+    url,
+    getToken,
+    eventName: "order-changed",
+    onConnect: () => onUpdate?.(),
+    onEvent: () => onUpdate?.(),
+    fetcher,
+    retryDelay,
+  });
+}
+
+export function subscribeToAdminOrderEvents({
+  url,
+  getToken,
+  onEvent,
+  onReconnect,
+  fetcher = fetch,
+  retryDelay = 1000,
+}) {
+  return subscribeToOrderStream({
+    url,
+    getToken,
+    eventName: "admin-order-event",
+    onConnect: (connections) => {
+      if (connections > 1) onReconnect?.();
+    },
+    onEvent,
+    fetcher,
+    retryDelay,
+  });
 }

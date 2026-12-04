@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { navigateTo } from "../src/utils/navigation.js";
 import { cachedFetch, invalidateClientCache } from "../src/utils/cachedFetch.js";
+import { resolveApiOrigin } from "../src/config/api.js";
 
 test("navigateTo uses History API and emits greenleaf-navigate without full reload", () => {
   const savedWindow = globalThis.window;
@@ -93,4 +94,28 @@ test("cachedFetch deduplicates concurrent GET requests and invalidates /auth/me 
     invalidateClientCache();
     globalThis.fetch = savedFetch;
   }
+});
+
+test("resolveApiOrigin avoids calling localhost API from remote HTTPS origins", () => {
+  assert.equal(
+    resolveApiOrigin("http://localhost:5001", {
+      hostname: "3.107.246.30",
+      origin: "https://3.107.246.30",
+    }),
+    "https://3.107.246.30"
+  );
+  assert.equal(
+    resolveApiOrigin("http://localhost:5001", {
+      hostname: "localhost",
+      origin: "http://localhost:5173",
+    }),
+    "http://localhost:5001"
+  );
+  assert.equal(
+    resolveApiOrigin("https://api.greenleaf.shop", {
+      hostname: "greenleaf.shop",
+      origin: "https://greenleaf.shop",
+    }),
+    "https://api.greenleaf.shop"
+  );
 });

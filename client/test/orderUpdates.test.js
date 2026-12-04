@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { subscribeToOrderUpdates } from "../src/utils/orderUpdates.js";
+import {
+  subscribeToAdminOrderEvents,
+  subscribeToOrderUpdates,
+} from "../src/utils/orderUpdates.js";
 
 test("authenticated order stream handles split events and revalidates after reconnect", async (t) => {
   let connections = 0;
@@ -65,4 +68,55 @@ test("order stream stops on expired credentials and never sends token in the URL
   await new Promise((resolve) => setTimeout(resolve, 15));
   stop();
   assert.equal(requests, 1);
+});
+
+test("admin order notification stream parses JSON payloads across chunks and triggers onReconnect", async (t) => {
+  let connections = 0;
+  let reconnects = 0;
+  const receivedEvents = [];
+  let resolveDone;
+  const donePromise = new Promise((resolve) => { resolveDone = resolve; });
+  const timeout = setTimeout(() => resolveDone("timeout"), 1500);
+  t.after(() => clearTimeout(timeout));
+  const encoder = new TextEncoder();
+
+  const stop = subscribeToAdminOrderEvents({
+    url: "/api/admin/orders/events",
+    getToken: () => "admin-token",
+    retryDelay: 5,
+    fetcher: async (_url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer admin-token");
+      connections += 1;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            if (connections === 1) {
+              controller.enqueue(encoder.encode('event: admin-order-event\ndata: {"type":"order_placed",'));
+              controller.enqueue(encoder.encode('"customerName":"Ashir","total":1299}\n\n'));
+              controller.close();
+            } else if (connections === 2) {
+              controller.enqueue(encoder.encode('event: admin-order-event\ndata: {"type":"return_requested","customerName":"Ashir","refundAmount":500}\n\n'));
+            }
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } }
+      );
+    },
+    onEvent(evt) {
+      receivedEvents.push(evt);
+      if (receivedEvents.length === 2) resolveDone("ok");
+    },
+    onReconnect() {
+      reconnects += 1;
+    },
+  });
+  t.after(stop);
+
+  assert.equal(await donePromise, "ok");
+  assert.equal(reconnects, 1);
+  assert.equal(receivedEvents[0].type, "order_placed");
+  assert.equal(receivedEvents[0].customerName, "Ashir");
+  assert.equal(receivedEvents[1].type, "return_requested");
+  assert.equal(receivedEvents[1].refundAmount, 500);
+  stop();
 });

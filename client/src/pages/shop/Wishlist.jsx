@@ -8,6 +8,7 @@ import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { clearAuthStorage, getAuthToken } from "../../utils/auth.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 
 function redirectExpiredSession() {
   clearAuthStorage();
@@ -526,7 +527,7 @@ export default function Wishlist() {
               const img =
                 p.images && p.images[0]
                   ? p.images[0]
-                  : "/catalog/products/monstera-deliciosa.jpg";
+                  : DEFAULT_PRODUCT_IMAGE;
               const isActionLoading = actionLoadingId === p._id;
 
               return (
@@ -541,6 +542,10 @@ export default function Wishlist() {
                       className="gl-wishlist-img"
                       loading="lazy"
                       decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                      }}
                     />
 
                     <div className="gl-wishlist-badge-stack">

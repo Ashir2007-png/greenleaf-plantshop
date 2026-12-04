@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { broadcastOrderChange, closeAllOrderEventStreams, streamOrderEvents } from "../utils/orderEvents.js";
+import {
+  broadcastOrderChange,
+  closeAllOrderEventStreams,
+  emitAdminOrderEvent,
+  streamAdminOrderEvents,
+  streamOrderEvents,
+} from "../utils/orderEvents.js";
 
 function listener(userId) {
   const req = new EventEmitter();
@@ -59,4 +65,67 @@ test("closeAllOrderEventStreams ends all open user streams and clears listeners"
   broadcastOrderChange("user-2");
   assert.equal(first.res.chunks.length, 1);
   assert.equal(second.res.chunks.length, 1);
+});
+
+test("admin order notification stream receives placed orders and return requests and cleans up on shutdown", (t) => {
+  const req = new EventEmitter();
+  const res = new EventEmitter();
+  res.chunks = [];
+  res.set = (headers) => { res.headers = headers; };
+  res.flushHeaders = () => {};
+  res.flush = () => {};
+  res.write = (chunk) => res.chunks.push(chunk);
+  res.end = () => res.emit("close");
+  streamAdminOrderEvents(req, res);
+  t.after(() => res.end());
+
+  emitAdminOrderEvent({
+    type: "order_placed",
+    order: {
+      _id: "ord-101",
+      number: "GL-20261204-101",
+      customer: { name: "Ashir", email: "ashir@example.com" },
+      total: 1499,
+      items: [{ quantity: 2 }],
+      status: "Confirmed",
+      payment: { method: "cod" },
+    },
+  });
+
+  emitAdminOrderEvent({
+    type: "return_requested",
+    order: {
+      _id: "ord-101",
+      number: "GL-20261204-101",
+      customer: { name: "Ashir", email: "ashir@example.com" },
+      total: 1499,
+      returnRequest: { refundAmount: 750 },
+      items: [{ quantity: 2 }],
+      status: "Delivered",
+    },
+    reason: "Damaged leaf on delivery",
+  });
+
+  assert.equal(res.chunks.length, 3);
+  const placedFrame = res.chunks[1];
+  const returnFrame = res.chunks[2];
+  assert.ok(placedFrame.startsWith("event: admin-order-event\ndata: "));
+  const placedPayload = JSON.parse(placedFrame.split("data: ")[1]);
+  assert.equal(placedPayload.type, "order_placed");
+  assert.equal(placedPayload.customerName, "Ashir");
+  assert.equal(placedPayload.orderNumber, "GL-20261204-101");
+  assert.equal(placedPayload.total, 1499);
+  assert.equal(placedPayload.itemsCount, 2);
+
+  const returnPayload = JSON.parse(returnFrame.split("data: ")[1]);
+  assert.equal(returnPayload.type, "return_requested");
+  assert.equal(returnPayload.refundAmount, 750);
+  assert.equal(returnPayload.reason, "Damaged leaf on delivery");
+
+  closeAllOrderEventStreams();
+  emitAdminOrderEvent({
+    type: "order_cancelled",
+    order: { _id: "ord-102", number: "GL-20261204-102", total: 500 },
+  });
+  assert.equal(res.chunks.length, 3);
 });

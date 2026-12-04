@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import plantImg from "../../assets/profile-sanctuary.jpg";
+import { CLOUDINARY_ASSETS } from "../../config/cloudinaryAssets.js";
 import "../auth/ForgotPassword.css";
 import "./Profile.css";
 import Header from "../../components/common/Header.jsx";
@@ -28,6 +28,7 @@ export default function Profile() {
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(cachedUser?.profileImage || "");
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState("");
   const [isGoogleAuth, setIsGoogleAuth] = useState(
     Boolean(cachedUser?.googleId || cachedUser?.isGoogleAuth)
   );
@@ -289,7 +290,7 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
               </div>
 
               <img
-                src={plantImg}
+                src={CLOUDINARY_ASSETS.profileSanctuary}
                 alt="Green leaves"
                 className="profile-plant-img"
               />
@@ -343,11 +344,12 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
                     className="profile-avatar-input"
                   />
 
-                  {avatarUrl ? (
+                  {avatarUrl && failedAvatarUrl !== avatarUrl ? (
                     <img
                       src={avatarUrl}
                       alt={name}
                       className="profile-avatar-img"
+                      onError={() => setFailedAvatarUrl(avatarUrl)}
                     />
                   ) : (
                     getInitials(name)

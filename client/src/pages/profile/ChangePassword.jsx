@@ -1,5 +1,5 @@
 import { useState } from "react";
-import plantImg from "../../assets/change-password-plant.jpg";
+import { CLOUDINARY_ASSETS } from "../../config/cloudinaryAssets.js";
 import "../auth/ForgotPassword.css";
 import Header from "../../components/common/Header.jsx";
 import "./ChangePassword.css";
@@ -175,7 +175,7 @@ export default function ChangePassword() {
 
             <div className="gl-plant-card">
               <img
-                src={plantImg}
+                src={CLOUDINARY_ASSETS.changePasswordPlant}
                 alt=""
                 className="gl-plant-img"
               />

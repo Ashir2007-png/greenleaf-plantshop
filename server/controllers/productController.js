@@ -1,8 +1,8 @@
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import Offer from "../models/Offer.js";
-import cloudinary from "../config/cloudinary.js";
-import { saveBase64ImageLocally } from "../utils/localUpload.js";
+import { isCloudinaryConfigured, uploadImageToCloudinary } from "../config/cloudinary.js";
+import { isCloudinaryUrl, resolveLegacyImageToCloudinary } from "../utils/cloudinaryManifest.js";
 import { broadcastCatalogChange } from "../utils/catalogEvents.js";
 import {
   applyOfferToProduct,
@@ -203,7 +203,7 @@ export async function getAdminProducts(req, res) {
   }
 }
 
-const imageDataPattern = /^data:image\/(jpeg|jpg|png|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+const imageDataPattern = /^data:image\/(jpeg|jpg|png|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_PRODUCT_IMAGES = 12;
 
 function isImageData(value) {
@@ -212,43 +212,44 @@ function isImageData(value) {
 }
 
 function isProductImage(value) {
-  return typeof value === "string" && (
-    /^https?:\/\/[^\s]+$/i.test(value) ||
-    /^\/catalog\/products\/[a-z0-9-]+\.jpg$/.test(value) ||
-    /^\/uploads\/[^\s]+$/.test(value) ||
-    value.startsWith("data:image/")
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return (
+    /^https?:\/\/[^\s]+$/i.test(trimmed) ||
+    Boolean(resolveLegacyImageToCloudinary(trimmed)) ||
+    isImageData(trimmed)
   );
 }
 
 async function processProductImage(image) {
   if (typeof image !== "string") return null;
-  if (!image.startsWith("data:image/")) return image;
+  const trimmed = image.trim();
+  if (!trimmed) return null;
 
-  const hasCloudinary =
-    Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
-    Boolean(process.env.CLOUDINARY_API_KEY) &&
-    Boolean(process.env.CLOUDINARY_API_SECRET);
+  const mapped = resolveLegacyImageToCloudinary(trimmed);
+  if (mapped) return mapped;
 
-  if (hasCloudinary) {
-    try {
-      const result = await cloudinary.uploader.upload(image, {
-        folder: "greenleaf_products",
-        resource_type: "image",
-        transformation: [
-          { width: 1000, height: 1000, crop: "limit" },
-          { quality: "auto", fetch_format: "auto" },
-        ],
-      });
-      if (result?.secure_url) {
-        return result.secure_url;
-      }
-    } catch (err) {
-      console.error("Cloudinary product upload failed:", err?.message || err);
-    }
+  if (isCloudinaryUrl(trimmed)) return trimmed;
+
+  if (!isImageData(trimmed) && !/^https?:\/\/[^\s]+$/i.test(trimmed)) {
+    throw new Error("Provide valid image data or URL");
   }
 
-  const localUrl = await saveBase64ImageLocally(image, "products");
-  return localUrl || null;
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary is not configured");
+  }
+
+  const result = await uploadImageToCloudinary(trimmed, {
+    folder: "greenleaf_products",
+    transformation: [
+      { width: 1000, height: 1000, crop: "limit" },
+      { quality: "auto", fetch_format: "auto" },
+    ],
+  });
+  if (!result?.secure_url) {
+    throw new Error("Could not upload product image to Cloudinary");
+  }
+  return result.secure_url;
 }
 
 async function applyProductFields(product, input, creating) {
@@ -341,8 +342,8 @@ export async function createProduct(req, res) {
     await product.populate("category", "name");
     invalidateCatalogCache();
     return res.status(201).json({ message: "Product created successfully", product });
-  } catch {
-    return res.status(500).json({ message: "Could not create product" });
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || "Could not create product" });
   }
 }
 
@@ -373,7 +374,7 @@ export async function updateProduct(req, res) {
     if (error.name === "VersionError") {
       return res.status(409).json({ message: "This product changed. Refresh and try again." });
     }
-    return res.status(500).json({ message: "Could not update product" });
+    return res.status(500).json({ message: error?.message || "Could not update product" });
   }
 }
 
@@ -564,8 +565,8 @@ export async function uploadProductImage(req, res) {
     }
 
     for (const item of itemsToUpload) {
-      if (typeof item !== "string" || (!item.startsWith("data:image/") && !/^https?:\/\/[^\s]+$/i.test(item))) {
-        return res.status(400).json({ message: "Provide valid image data (JPEG, PNG, WebP) under 10 MB" });
+      if (!isProductImage(item)) {
+        return res.status(400).json({ message: "Provide valid image data (JPEG, PNG, WebP) under 10 MB or a valid image URL" });
       }
     }
 
@@ -574,7 +575,7 @@ export async function uploadProductImage(req, res) {
     ).filter(Boolean);
 
     if (!uploadedUrls.length) {
-      return res.status(500).json({ message: "Could not upload images" });
+      return res.status(500).json({ message: "Could not upload images to Cloudinary" });
     }
 
     if (Array.isArray(images)) {
@@ -582,8 +583,8 @@ export async function uploadProductImage(req, res) {
     }
 
     return res.json({ url: uploadedUrls[0], urls: uploadedUrls });
-  } catch {
-    return res.status(500).json({ message: "Could not upload image" });
+  } catch (err) {
+    return res.status(500).json({ message: err?.message || "Could not upload image to Cloudinary" });
   }
 }
 

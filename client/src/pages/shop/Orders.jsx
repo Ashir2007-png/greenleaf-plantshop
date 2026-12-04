@@ -4,6 +4,7 @@ import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import { ORDERS_API } from "../../config/api.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 import {
   apiFetch,
   downloadOrderInvoicePdf,
@@ -662,12 +663,12 @@ export default function Orders({ orderId = null }) {
                             className="gl-checkout-item-thumb-link"
                           >
                             <img
-                              src={item.image || "/catalog/products/monstera-deliciosa.jpg"}
+                              src={item.image || DEFAULT_PRODUCT_IMAGE}
                               alt={item.name}
                               className="gl-checkout-item-thumb"
                               onError={(e) => {
                                 e.currentTarget.onerror = null;
-                                e.currentTarget.src = "/catalog/products/monstera-deliciosa.jpg";
+                                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
                               }}
                             />
                           </a>

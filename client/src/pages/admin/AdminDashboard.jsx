@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./AdminUsers.css";
 import "../../components/admin/AdminCatalog.css";
 import "../../components/admin/AdminOrders.css";
@@ -11,7 +11,8 @@ import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
 import AdminOffers from "../../components/admin/AdminOffers.jsx";
 import { formatINR, formatOrderDate } from "../../utils/orders.js";
 import useDebouncedValue from "../../hooks/useDebouncedValue.js";
-import { ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
+import { ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
+import { subscribeToAdminOrderEvents } from "../../utils/orderUpdates.js";
 import {
   clearAuthStorage,
   getAuthToken,
@@ -44,20 +45,116 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
   const [adminWelcomeName, setAdminWelcomeName] = useState("");
   const [adminUser, setAdminUser] = useState(() => getStoredUser());
+  const [failedAdminAvatar, setFailedAdminAvatar] = useState("");
+  const [orderNotifications, setOrderNotifications] = useState([]);
+  const [liveOrderPopups, setLiveOrderPopups] = useState([]);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
+  const [focusOrderId, setFocusOrderId] = useState("");
+  const [ordersLiveRefreshKey, setOrdersLiveRefreshKey] = useState(0);
   const messageTimerRef = useRef(null);
+  const popupTimersRef = useRef(new Map());
+  const notifWrapRef = useRef(null);
   const usersRequestRef = useRef(0);
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
+
+  const dismissLivePopup = useCallback((popupId) => {
+    const existingTimer = popupTimersRef.current.get(popupId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      popupTimersRef.current.delete(popupId);
+    }
+    setLiveOrderPopups((prev) => prev.filter((item) => item.id !== popupId));
+  }, []);
+
+  const handleOpenNotifOrder = useCallback(
+    (notif) => {
+      if (!notif) return;
+      setOrderNotifications((prev) =>
+        prev.map((item) => (item.id === notif.id ? { ...item, read: true } : item))
+      );
+      dismissLivePopup(notif.id);
+      setNotifMenuOpen(false);
+      if (notif.orderId) {
+        setFocusOrderId(notif.orderId);
+      }
+      if (activeTab !== "orders") {
+        window.history.pushState(null, "", "/admin/orders");
+        setActiveTab("orders");
+      }
+    },
+    [activeTab, dismissLivePopup]
+  );
+
+  const handleFocusOrderHandled = useCallback(() => {
+    setFocusOrderId("");
+  }, []);
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
   useEffect(() => {
+    const timers = popupTimersRef.current;
     return () => {
       if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (!notifMenuOpen) return;
+    function onDocClick(event) {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(event.target)) {
+        setNotifMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [notifMenuOpen]);
+
+  useEffect(() => {
+    if (!token) return;
+    let role = getStoredUser()?.role;
+    if (!role) {
+      try {
+        role = JSON.parse(atob(token.split(".")[1])).role;
+      } catch {
+        role = null;
+      }
+    }
+    if (role && role !== "admin") return;
+
+    const unsubscribe = subscribeToAdminOrderEvents({
+      url: `${ADMIN_ORDERS_API}/events`,
+      getToken: () => getAuthToken(),
+      onEvent: (eventData) => {
+        if (!eventData?.type) return;
+        const entry = {
+          ...eventData,
+          id: eventData.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          read: false,
+        };
+        setOrderNotifications((prev) => [entry, ...prev].slice(0, 25));
+        setLiveOrderPopups((prev) => [entry, ...prev].slice(0, 3));
+        setOrdersLiveRefreshKey((prev) => prev + 1);
+
+        const timerId = setTimeout(() => {
+          popupTimersRef.current.delete(entry.id);
+          setLiveOrderPopups((prev) => prev.filter((item) => item.id !== entry.id));
+        }, 9000);
+        popupTimersRef.current.set(entry.id, timerId);
+      },
+      onReconnect: () => {
+        setOrdersLiveRefreshKey((prev) => prev + 1);
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [token]);
 
   useEffect(() => {
     const trimmed = debouncedSearch.trim();
@@ -419,6 +516,27 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const activeUsersCount = userStats.activeCustomers ?? customerUsers.filter((u) => !u.isBlocked).length;
   const blockedUsersCount = userStats.blockedCustomers ?? customerUsers.filter((u) => u.isBlocked).length;
 
+  const unreadOrderNotifCount = orderNotifications.filter((n) => !n.read).length;
+
+  function formatNotifTitle(notif) {
+    if (notif?.type === "return_requested") return "Return Requested";
+    if (notif?.type === "order_cancelled") return "Order Cancelled";
+    return "New Order Placed";
+  }
+
+  function formatNotifSummary(notif) {
+    const who = notif?.customerName || "A customer";
+    const orderRef = notif?.orderNumber ? `#${notif.orderNumber}` : "an order";
+    if (notif?.type === "return_requested") {
+      const refundText = notif?.refundAmount > 0 ? ` · ${formatINR(notif.refundAmount)}` : "";
+      return `${who} requested return on ${orderRef}${refundText}`;
+    }
+    if (notif?.type === "order_cancelled") {
+      return `${who} cancelled ${orderRef} · ${formatINR(notif?.total || 0)}`;
+    }
+    return `${who} placed ${orderRef} · ${formatINR(notif?.total || 0)}`;
+  }
+
   return (
     <div className="gl-admin-page gl-admin-layout-sidebar">
       <aside className="gl-admin-sidebar">
@@ -552,6 +670,11 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               <path d="M16 10a4 4 0 0 1-8 0" />
             </svg>
             <span>Orders</span>
+            {unreadOrderNotifCount > 0 && (
+              <span className="gl-admin-sidebar-count-pill gl-admin-sidebar-notif-pill">
+                {unreadOrderNotifCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -637,18 +760,17 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         <div className="gl-admin-sidebar-footer">
           <div className="gl-admin-sidebar-profile-card">
             <div className="gl-admin-sidebar-avatar">
-              {adminUser?.profileImage ? (
+              {adminUser?.profileImage && failedAdminAvatar !== adminUser.profileImage ? (
                 <img
                   src={adminUser.profileImage}
                   alt={adminUser.name || "Admin"}
                   className="gl-admin-sidebar-avatar-img"
+                  onError={() => setFailedAdminAvatar(adminUser.profileImage)}
                 />
               ) : (
-                <img
-                  src={`https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(adminUser?.name || "Admin")}&backgroundColor=16533c&textColor=ffffff`}
-                  alt={adminUser?.name || "Admin"}
-                  className="gl-admin-sidebar-avatar-img"
-                />
+                <span>
+                  {(adminUser?.name || "Admin").trim().slice(0, 1).toUpperCase()}
+                </span>
               )}
             </div>
             <div className="gl-admin-sidebar-user-details">
@@ -747,6 +869,90 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </div>
 
             <div className="gl-admin-header-actions">
+              <div className="gl-admin-notif-bell-wrap" ref={notifWrapRef}>
+                <button
+                  type="button"
+                  onClick={() => setNotifMenuOpen((prev) => !prev)}
+                  className="gl-admin-notif-bell-btn"
+                  aria-label="Live order notifications"
+                  aria-expanded={notifMenuOpen}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  {unreadOrderNotifCount > 0 && (
+                    <span className="gl-admin-notif-bell-badge">
+                      {unreadOrderNotifCount > 9 ? "9+" : unreadOrderNotifCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifMenuOpen && (
+                  <div className="gl-admin-notif-popover" role="region" aria-label="Order notifications">
+                    <div className="gl-admin-notif-popover-head">
+                      <strong>Live Order Alerts</strong>
+                      {orderNotifications.length > 0 && (
+                        <button
+                          type="button"
+                          className="gl-admin-notif-mark-btn"
+                          onClick={() =>
+                            setOrderNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
+                          }
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    {orderNotifications.length === 0 ? (
+                      <div className="gl-admin-notif-empty">
+                        New customer orders and return requests will pop up here live.
+                      </div>
+                    ) : (
+                      <div className="gl-admin-notif-list">
+                        {orderNotifications.map((notif) => (
+                          <button
+                            key={notif.id}
+                            type="button"
+                            className={`gl-admin-notif-row ${notif.read ? "" : "unread"}`}
+                            onClick={() => handleOpenNotifOrder(notif)}
+                          >
+                            <span
+                              className={`gl-admin-notif-dot ${
+                                notif.type === "return_requested"
+                                  ? "is-return"
+                                  : notif.type === "order_cancelled"
+                                  ? "is-cancel"
+                                  : "is-order"
+                              }`}
+                            />
+                            <div className="gl-admin-notif-row-body">
+                              <div className="gl-admin-notif-row-title">{formatNotifTitle(notif)}</div>
+                              <div className="gl-admin-notif-row-desc">{formatNotifSummary(notif)}</div>
+                              {notif.reason && (
+                                <div className="gl-admin-notif-row-reason">Reason: {notif.reason}</div>
+                              )}
+                              <div className="gl-admin-notif-row-time">
+                                {formatOrderDate(notif.createdAt, true)}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={handleRefresh}
@@ -880,10 +1086,17 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                                   src={u.profileImage}
                                   alt={u.name}
                                   className="gl-admin-avatar-img"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                    if (e.currentTarget.nextSibling) {
+                                      e.currentTarget.nextSibling.style.display = "inline";
+                                    }
+                                  }}
                                 />
-                              ) : (
-                                <span>{u.name ? u.name[0].toUpperCase() : "U"}</span>
-                              )}
+                              ) : null}
+                              <span style={{ display: u.profileImage ? "none" : "inline" }}>
+                                {u.name ? u.name[0].toUpperCase() : "U"}
+                              </span>
                             </div>
                             <span className="gl-admin-user-name">{u.name}</span>
                           </div>
@@ -1369,7 +1582,12 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         )}
 
         {activeTab === "orders" && (
-          <AdminOrders token={token} refreshKey={tabRefreshKey} />
+          <AdminOrders
+            token={token}
+            refreshKey={tabRefreshKey + ordersLiveRefreshKey}
+            focusOrderId={focusOrderId}
+            onFocusOrderHandled={handleFocusOrderHandled}
+          />
         )}
 
         {activeTab === "coupons" && (
@@ -1784,6 +2002,72 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
+        </div>
+      )}
+
+      {liveOrderPopups.length > 0 && (
+        <div className="gl-admin-live-toast-stack" aria-live="polite" aria-label="Incoming order alerts">
+          {liveOrderPopups.map((notif) => (
+            <div
+              key={notif.id}
+              className={`gl-admin-live-toast ${
+                notif.type === "return_requested"
+                  ? "is-return"
+                  : notif.type === "order_cancelled"
+                  ? "is-cancel"
+                  : "is-order"
+              }`}
+              role="status"
+            >
+              <div className="gl-admin-live-toast-icon" aria-hidden="true">
+                {notif.type === "return_requested" ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="1 4 1 10 7 10" />
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                  </svg>
+                ) : notif.type === "order_cancelled" ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="15" y1="9" x2="9" y2="15" />
+                    <line x1="9" y1="9" x2="15" y2="15" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <path d="M16 10a4 4 0 0 1-8 0" />
+                  </svg>
+                )}
+              </div>
+
+              <div className="gl-admin-live-toast-body">
+                <div className="gl-admin-live-toast-title">{formatNotifTitle(notif)}</div>
+                <div className="gl-admin-live-toast-desc">{formatNotifSummary(notif)}</div>
+                {notif.reason && (
+                  <div className="gl-admin-live-toast-reason">{notif.reason}</div>
+                )}
+                <button
+                  type="button"
+                  className="gl-admin-live-toast-action"
+                  onClick={() => handleOpenNotifOrder(notif)}
+                >
+                  Open Order Details →
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="gl-admin-welcome-notif-close"
+                onClick={() => dismissLivePopup(notif.id)}
+                aria-label="Close alert"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

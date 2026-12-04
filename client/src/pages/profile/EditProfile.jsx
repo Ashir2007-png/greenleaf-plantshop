@@ -30,6 +30,7 @@ export default function EditProfile() {
     cached?.role === "admin" ? "Admin" : "Member"
   );
   const [avatarUrl, setAvatarUrl] = useState(cached?.profileImage || "");
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState("");
   const [isGoogleAuth, setIsGoogleAuth] = useState(
     Boolean(cached?.googleId || cached?.isGoogleAuth)
   );
@@ -196,11 +197,12 @@ export default function EditProfile() {
                 <div className="gl-edit-card">
                   <div className="gl-avatar-preview-box">
                     <div className="gl-avatar-ring">
-                      {avatarUrl ? (
+                      {avatarUrl && failedAvatarUrl !== avatarUrl ? (
                         <img
                           src={avatarUrl}
                           alt={name || "Member avatar"}
                           className="gl-avatar-img"
+                          onError={() => setFailedAvatarUrl(avatarUrl)}
                         />
                       ) : (
                         <span>{getInitials(name)}</span>

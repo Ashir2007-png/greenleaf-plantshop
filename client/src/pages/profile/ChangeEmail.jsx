@@ -1,5 +1,5 @@
 import { useState } from "react";
-import plantImg from "../../assets/recovery-leaves.jpg";
+import { CLOUDINARY_ASSETS } from "../../config/cloudinaryAssets.js";
 import "../auth/ForgotPassword.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import { AUTH_API } from "../../config/api.js";
@@ -145,7 +145,7 @@ export default function ChangeEmail() {
 
             <div className="gl-plant-card">
               <img
-                src={plantImg}
+                src={CLOUDINARY_ASSETS.recoveryLeaves}
                 alt="Curated green fittonia botanical specimen"
                 className="gl-plant-img"
               />

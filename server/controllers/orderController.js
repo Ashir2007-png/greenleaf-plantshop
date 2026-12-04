@@ -24,6 +24,7 @@ import {
 import { buildInvoicePdfBuffer } from "../utils/invoicePdf.js";
 import { creditWallet, getOrCreateWallet } from "../utils/walletService.js";
 import { validateReturnItems, returnRefundAmount } from "../utils/returnItems.js";
+import { emitAdminOrderEvent } from "../utils/orderEvents.js";
 
 function handleOrderError(res, err, fallbackMessage) {
   if (err instanceof OrderError || err instanceof CartError) {
@@ -119,6 +120,9 @@ export async function placeOrder(req, res) {
     }
 
     const isConfirmed = result.order?.status === "Confirmed" || result.order?.payment?.status === "paid";
+    if (!result.idempotent && result.order && (isConfirmed || result.order.payment?.method === "cod")) {
+      emitAdminOrderEvent({ type: "order_placed", order: result.order });
+    }
     return res.status(result.idempotent ? 200 : 201).json({
       message: result.idempotent
         ? "Existing order retrieved"
@@ -218,6 +222,10 @@ export async function verifyOrderPayment(req, res) {
       actorRole: "user",
       source: "checkout_verify",
     });
+
+    if (result.order && !result.alreadyProcessed) {
+      emitAdminOrderEvent({ type: "order_placed", order: result.order });
+    }
 
     return res.json({
       message: result.alreadyProcessed ? "Payment already verified" : "Payment verified and order confirmed!",
@@ -320,6 +328,9 @@ export async function retryOrderPayment(req, res) {
         const confirmed = await confirmPaidOrder({
           orderId: order._id, paymentId: captured.id, actorId: req.user._id, actorRole: "user", source: "retry_reconcile",
         });
+        if (confirmed.order && !confirmed.alreadyProcessed) {
+          emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+        }
         return res.json({ ...confirmed, alreadyPaid: true });
       }
       const authorized = candidates.find((payment) => payment.status === "authorized");
@@ -349,6 +360,9 @@ export async function retryOrderPayment(req, res) {
             actorRole: "user",
             source: "retry_capture_reconcile",
           });
+          if (confirmed.order && !confirmed.alreadyProcessed) {
+            emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+          }
           return res.json({ ...confirmed, alreadyPaid: true });
         }
 
@@ -483,13 +497,16 @@ export async function handleRazorpayWebhook(req, res) {
       if (paymentEntity?.status === "captured" && paymentEntity.amount === Math.round(order.total * 100) &&
           paymentEntity.currency === "INR" && /^pay_[a-z0-9]+$/i.test(paymentEntity.id)) {
         try {
-          await confirmPaidOrder({
+          const confirmed = await confirmPaidOrder({
             orderId: order._id,
             paymentId: paymentEntity.id,
             actorId: order.user,
             actorRole: "system",
             source: "webhook",
           });
+          if (confirmed?.order && !confirmed?.alreadyProcessed) {
+            emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+          }
         } catch (err) {
           if (err instanceof OrderError && err.status === 409) {
             const latestOrder = await Order.findById(order._id).lean();
@@ -637,6 +654,10 @@ export async function cancelMyOrder(req, res) {
       reason,
     });
 
+    if (!result.alreadyCancelled && result.order) {
+      emitAdminOrderEvent({ type: "order_cancelled", order: result.order, reason });
+    }
+
     return res.json({
       message: result.alreadyCancelled
         ? "Order is already cancelled"
@@ -712,9 +733,12 @@ export async function requestOrderReturn(req, res) {
 
     await order.save();
 
+    const sanitizedOrder = sanitizeOrderForResponse(order);
+    emitAdminOrderEvent({ type: "return_requested", order: sanitizedOrder, reason });
+
     return res.json({
       message: "Return request submitted for admin review",
-      order: sanitizeOrderForResponse(order),
+      order: sanitizedOrder,
     });
   } catch (err) {
     return handleOrderError(res, err, "Could not submit return request");

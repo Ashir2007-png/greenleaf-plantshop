@@ -27,6 +27,7 @@ import {
   reviewAdminReturnRequest,
   syncAdminOrderRefund,
 } from "../controllers/adminOrderController.js";
+import { streamAdminOrderEvents } from "../utils/orderEvents.js";
 import {
   getAdminCoupons,
   createCoupon,
@@ -151,6 +152,7 @@ router.use("/orders", (_req, res, next) => {
   next();
 });
 router.get("/orders", getAdminOrders);
+router.get("/orders/events", streamAdminOrderEvents);
 router.get("/orders/:orderId", getAdminOrderDetails);
 router.patch("/orders/:orderId/status", updateAdminOrderStatus);
 router.patch("/orders/:orderId/return", reviewAdminReturnRequest);

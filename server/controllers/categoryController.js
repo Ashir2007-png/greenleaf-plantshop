@@ -1,7 +1,7 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
-import cloudinary from "../config/cloudinary.js";
-import { saveBase64ImageLocally } from "../utils/localUpload.js";
+import { isCloudinaryConfigured, uploadImageToCloudinary } from "../config/cloudinary.js";
+import { isCloudinaryUrl, resolveLegacyImageToCloudinary } from "../utils/cloudinaryManifest.js";
 import { catalogSearch, escapeRegex, isObjectId, queryText } from "../utils/catalog.js";
 import { invalidateCatalogCache } from "./productController.js";
 
@@ -18,64 +18,77 @@ export function invalidateCategoryCache() {
   invalidateCatalogCache();
 }
 
+const categoryImageDataPattern = /^data:image\/(jpeg|jpg|png|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
+
+function isCategoryImageData(value) {
+  if (typeof value !== "string" || value.length > 12_000_000) return false;
+  return categoryImageDataPattern.test(value);
+}
+
 function isValidCategoryImageUrl(url) {
-  if (!url || typeof url !== "string") return false;
+  if (typeof url !== "string") return false;
   const clean = url.trim();
   if (!clean) return true;
   return (
     /^https?:\/\/[^\s]+$/i.test(clean) ||
-    /^\/catalog\/categories\/[a-z0-9-]+\.jpg$/.test(clean) ||
-    /^\/uploads\/[^\s]+$/.test(clean) ||
-    clean.startsWith("data:image/")
+    Boolean(resolveLegacyImageToCloudinary(clean)) ||
+    isCategoryImageData(clean)
   );
 }
 
 async function processCategoryImageUrl(image) {
   if (!image || typeof image !== "string") return "";
   const trimmed = image.trim();
-  if (!trimmed.startsWith("data:image/")) return trimmed;
+  if (!trimmed) return "";
 
-  const hasCloudinary =
-    Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
-    Boolean(process.env.CLOUDINARY_API_KEY) &&
-    Boolean(process.env.CLOUDINARY_API_SECRET);
+  const mapped = resolveLegacyImageToCloudinary(trimmed);
+  if (mapped) return mapped;
 
-  if (hasCloudinary) {
-    try {
-      const uploadRes = await cloudinary.uploader.upload(trimmed, {
-        folder: "greenleaf_categories",
-        resource_type: "image",
-        transformation: [
-          { width: 1200, height: 800, crop: "limit" },
-          { quality: "auto", fetch_format: "auto" },
-        ],
-      });
-      if (uploadRes?.secure_url) return uploadRes.secure_url;
-    } catch (err) {
-      console.error("Cloudinary category upload failed:", err?.message || err);
-    }
+  if (isCloudinaryUrl(trimmed)) return trimmed;
+
+  if (!isCategoryImageData(trimmed) && !/^https?:\/\/[^\s]+$/i.test(trimmed)) {
+    throw new Error("Provide a valid category image URL or uploaded image");
   }
 
-  const localUrl = await saveBase64ImageLocally(trimmed, "categories");
-  return localUrl || "";
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary is not configured");
+  }
+
+  const uploadRes = await uploadImageToCloudinary(trimmed, {
+    folder: "greenleaf_categories",
+    transformation: [
+      { width: 1200, height: 800, crop: "limit" },
+      { quality: "auto", fetch_format: "auto" },
+    ],
+  });
+  if (!uploadRes?.secure_url) {
+    throw new Error("Could not upload category image to Cloudinary");
+  }
+  return uploadRes.secure_url;
 }
 
 export async function uploadCategoryImage(req, res) {
   try {
     const { image } = req.body ?? {};
+    const trimmed = typeof image === "string" ? image.trim() : "";
 
-    if (!image || typeof image !== "string" || !image.startsWith("data:image/")) {
-      return res.status(400).json({ message: "Upload a valid image file" });
+    if (
+      !trimmed ||
+      (!isCategoryImageData(trimmed) &&
+        !/^https?:\/\/[^\s]+$/i.test(trimmed) &&
+        !resolveLegacyImageToCloudinary(trimmed))
+    ) {
+      return res.status(400).json({ message: "Upload a valid image file or URL" });
     }
 
-    const uploadedUrl = await processCategoryImageUrl(image);
+    const uploadedUrl = await processCategoryImageUrl(trimmed);
     if (!uploadedUrl || uploadedUrl.startsWith("data:image/")) {
-      return res.status(500).json({ message: "Could not process category image" });
+      return res.status(500).json({ message: "Could not upload category image to Cloudinary" });
     }
 
     return res.json({ url: uploadedUrl });
-  } catch {
-    return res.status(500).json({ message: "Could not upload category image" });
+  } catch (err) {
+    return res.status(500).json({ message: err?.message || "Could not upload category image to Cloudinary" });
   }
 }
 
@@ -196,7 +209,7 @@ export async function createCategory(req, res) {
     });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: "A category with this name already exists" });
-    return res.status(500).json({ message: "Could not create category" });
+    return res.status(500).json({ message: error?.message || "Could not create category" });
   }
 }
 
@@ -257,8 +270,8 @@ export async function updateCategory(req, res) {
       message: "Category updated successfully",
       category: updated,
     });
-  } catch {
-    return res.status(500).json({ message: "Could not update category" });
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || "Could not update category" });
   }
 }
 

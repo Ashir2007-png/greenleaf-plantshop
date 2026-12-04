@@ -1,6 +1,20 @@
-export const API_ORIGIN = (
-  import.meta.env?.VITE_API_URL || "http://localhost:5001"
-).replace(/\/$/, "");
+export function resolveApiOrigin(
+  configuredUrl = import.meta.env?.VITE_API_URL,
+  browserLocation = typeof window !== "undefined" ? window.location : null
+) {
+  const configured = String(configuredUrl || "").trim().replace(/\/$/, "");
+  if (browserLocation?.origin) {
+    const host = browserLocation.hostname;
+    const isLocalBrowser = host === "localhost" || host === "127.0.0.1";
+    const isLocalConfig = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(configured);
+    if (!isLocalBrowser && (!configured || isLocalConfig)) {
+      return browserLocation.origin;
+    }
+  }
+  return configured || "http://localhost:5001";
+}
+
+export const API_ORIGIN = resolveApiOrigin();
 
 export const API_BASE = `${API_ORIGIN}/api`;
 export const AUTH_API = `${API_BASE}/auth`;

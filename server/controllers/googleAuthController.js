@@ -2,6 +2,41 @@ import { OAuth2Client } from "google-auth-library";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { isCloudinaryConfigured, uploadImageToCloudinary } from "../config/cloudinary.js";
+import { isCloudinaryUrl, resolveLegacyImageToCloudinary } from "../utils/cloudinaryManifest.js";
+
+async function syncGooglePictureToCloudinary(pictureUrl, userId) {
+  if (!pictureUrl || typeof pictureUrl !== "string") return "";
+  if (isCloudinaryUrl(pictureUrl)) return pictureUrl;
+  const legacyMapped = resolveLegacyImageToCloudinary(pictureUrl);
+  if (legacyMapped) return legacyMapped;
+  if (!isCloudinaryConfigured()) return pictureUrl;
+  try {
+    const res = await uploadImageToCloudinary(pictureUrl, {
+      folder: "greenleaf_profiles",
+      public_id: `user_${userId}`,
+      overwrite: true,
+      invalidate: true,
+      transformation: [
+        { width: 400, height: 400, crop: "fill", gravity: "face" },
+        { quality: "auto", fetch_format: "auto" },
+      ],
+    });
+    return res?.secure_url || pictureUrl;
+  } catch {
+    return pictureUrl;
+  }
+}
+
+async function resolveUserAvatarForGoogleLogin(existingImage, googlePicture, userId) {
+  if (isCloudinaryUrl(existingImage)) return existingImage;
+  const legacyMapped = resolveLegacyImageToCloudinary(existingImage);
+  if (legacyMapped) return legacyMapped;
+  if (googlePicture) {
+    return syncGooglePictureToCloudinary(googlePicture, userId);
+  }
+  return existingImage || "";
+}
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -146,8 +181,13 @@ export async function googleAuth(req, res) {
         });
       }
 
-      if (!user.profileImage && googleUser.picture) {
-        user.profileImage = googleUser.picture;
+      const nextAvatar = await resolveUserAvatarForGoogleLogin(
+        user.profileImage,
+        googleUser.picture,
+        user._id
+      );
+      if (nextAvatar && nextAvatar !== user.profileImage) {
+        user.profileImage = nextAvatar;
         await user.save();
       }
     } else {
@@ -167,8 +207,13 @@ export async function googleAuth(req, res) {
         }
 
         if (existingByEmail.googleId === googleUser.sub) {
-          if (!existingByEmail.profileImage && googleUser.picture) {
-            existingByEmail.profileImage = googleUser.picture;
+          const nextAvatar = await resolveUserAvatarForGoogleLogin(
+            existingByEmail.profileImage,
+            googleUser.picture,
+            existingByEmail._id
+          );
+          if (nextAvatar && nextAvatar !== existingByEmail.profileImage) {
+            existingByEmail.profileImage = nextAvatar;
             await existingByEmail.save();
           }
           user = existingByEmail;
@@ -199,8 +244,13 @@ export async function googleAuth(req, res) {
           }
 
           existingByEmail.googleId = googleUser.sub;
-          if (!existingByEmail.profileImage && googleUser.picture) {
-            existingByEmail.profileImage = googleUser.picture;
+          const nextAvatar = await resolveUserAvatarForGoogleLogin(
+            existingByEmail.profileImage,
+            googleUser.picture,
+            existingByEmail._id
+          );
+          if (nextAvatar) {
+            existingByEmail.profileImage = nextAvatar;
           }
           await existingByEmail.save();
           user = existingByEmail;
@@ -214,6 +264,13 @@ export async function googleAuth(req, res) {
             profileImage: googleUser.picture,
             role: "customer",
           });
+          if (googleUser.picture) {
+            const cloudUrl = await syncGooglePictureToCloudinary(googleUser.picture, user._id);
+            if (cloudUrl && cloudUrl !== user.profileImage) {
+              user.profileImage = cloudUrl;
+              await user.save();
+            }
+          }
         } catch (createErr) {
           if (createErr?.code === 11000) {
             user = await User.findOne({ googleId: googleUser.sub });
@@ -222,6 +279,15 @@ export async function googleAuth(req, res) {
                 message:
                   "An account with this email already exists. Please sign in with your email and password.",
               });
+            }
+            const nextAvatar = await resolveUserAvatarForGoogleLogin(
+              user.profileImage,
+              googleUser.picture,
+              user._id
+            );
+            if (nextAvatar && nextAvatar !== user.profileImage) {
+              user.profileImage = nextAvatar;
+              await user.save();
             }
           } else {
             throw createErr;

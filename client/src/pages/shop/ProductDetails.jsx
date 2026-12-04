@@ -9,6 +9,7 @@ import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 
 export default function ProductDetails({ productId: propProductId }) {
   const catalogRevision = useCatalogUpdates();
@@ -340,7 +341,7 @@ export default function ProductDetails({ productId: propProductId }) {
   const images =
     product.images && product.images.length > 0
       ? product.images
-      : ["/catalog/products/monstera-deliciosa.jpg"];
+      : [DEFAULT_PRODUCT_IMAGE];
   const currentImg = images[activeImageIndex] || images[0];
 
   const finalPrice =
@@ -394,12 +395,16 @@ export default function ProductDetails({ productId: propProductId }) {
                 className="gl-gallery-main-img"
                 fetchPriority="high"
                 decoding="async"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                }}
               />
               {isZooming && (
                 <div
                   className="gl-zoom-result"
                   style={{
-                    backgroundImage: `url(${currentImg})`,
+                    backgroundImage: `url("${currentImg}")`,
                     backgroundPosition: `${zoomPos.x}% ${zoomPos.y}%`,
                     backgroundSize: "220%",
                   }}
@@ -418,7 +423,15 @@ export default function ProductDetails({ productId: propProductId }) {
                       activeImageIndex === idx ? "active" : ""
                     }`}
                   >
-                    <img src={img} alt={`${product.name} thumbnail ${idx + 1}`} decoding="async" />
+                    <img
+                      src={img}
+                      alt={`${product.name} thumbnail ${idx + 1}`}
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                      }}
+                    />
                   </button>
                 ))}
               </div>
@@ -670,7 +683,7 @@ export default function ProductDetails({ productId: propProductId }) {
                 const rpImg =
                   rp.images && rp.images[0]
                     ? rp.images[0]
-                    : "/catalog/products/monstera-deliciosa.jpg";
+                    : DEFAULT_PRODUCT_IMAGE;
 
                 return (
                   <article
@@ -685,6 +698,10 @@ export default function ProductDetails({ productId: propProductId }) {
                         className="gl-product-img"
                         loading="lazy"
                         decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                        }}
                       />
                       {rpDiscount > 0 && (
                         <span className="gl-product-discount-pill">

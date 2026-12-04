@@ -5,22 +5,22 @@ const initialCategories = [
   {
     name: "Indoor Plants",
     description: "Lush tropical houseplants curated for interior spaces, apartments, and modern homes.",
-    image: "/catalog/categories/indoor-plants.jpg",
+    image: "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373208/greenleaf_categories/indoor-plants.jpg",
   },
   {
     name: "Outdoor Botanicals",
     description: "Hardy specimen trees, balcony shrubs, and architectural foliage for outdoor sanctuaries.",
-    image: "/catalog/categories/outdoor-plants.jpg",
+    image: "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373208/greenleaf_categories/outdoor-plants.jpg",
   },
   {
     name: "Succulents & Cacti",
     description: "Drought-tolerant architectural specimens requiring minimal watering and bright ambient light.",
-    image: "/catalog/categories/succulents-cacti.jpg",
+    image: "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373208/greenleaf_categories/succulents-cacti.jpg",
   },
   {
     name: "Pots & Care Essentials",
     description: "Handcrafted terracotta planters, organic potting substrates, and premium brass misting tools.",
-    image: "/catalog/categories/pots-care-essentials.jpg",
+    image: "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373207/greenleaf_categories/pots-care-essentials.jpg",
   },
 ];
 
@@ -33,10 +33,10 @@ const initialProducts = [
     discountPrice: 1499,
     stock: 24,
     images: [
-      "/catalog/products/monstera-deliciosa.jpg",
-      "/catalog/products/monstera-deliciosa-detail.jpg",
-      "/catalog/products/monstera-deliciosa-room.jpg",
-      "/catalog/products/monstera-deliciosa-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373221/greenleaf_products/monstera-deliciosa.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373220/greenleaf_products/monstera-deliciosa-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373222/greenleaf_products/monstera-deliciosa-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373222/greenleaf_products/monstera-deliciosa-pot.jpg"
     ],
     highlights: ["Air Purifying", "Medium Light", "Water Weekly", "Pet Caution"],
     isPublished: true,
@@ -49,10 +49,10 @@ const initialProducts = [
     discountPrice: 2199,
     stock: 15,
     images: [
-      "/catalog/products/fiddle-leaf-fig.jpg",
-      "/catalog/products/fiddle-leaf-fig-detail.jpg",
-      "/catalog/products/fiddle-leaf-fig-room.jpg",
-      "/catalog/products/fiddle-leaf-fig-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373217/greenleaf_products/fiddle-leaf-fig.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373215/greenleaf_products/fiddle-leaf-fig-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373216/greenleaf_products/fiddle-leaf-fig-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373216/greenleaf_products/fiddle-leaf-fig-pot.jpg"
     ],
     highlights: ["Bright Indirect Light", "Statement Foliage", "Bi-Weekly Wipe"],
     isPublished: true,
@@ -65,10 +65,10 @@ const initialProducts = [
     discountPrice: 799,
     stock: 35,
     images: [
-      "/catalog/products/snake-plant.jpg",
-      "/catalog/products/snake-plant-detail.jpg",
-      "/catalog/products/snake-plant-room.jpg",
-      "/catalog/products/snake-plant-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373226/greenleaf_products/snake-plant.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373225/greenleaf_products/snake-plant-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373226/greenleaf_products/snake-plant-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373226/greenleaf_products/snake-plant-pot.jpg"
     ],
     highlights: ["Low Light Tolerant", "NASA Top Purifier", "Drought Resistant"],
     isPublished: true,
@@ -81,10 +81,10 @@ const initialProducts = [
     discountPrice: 1099,
     stock: 20,
     images: [
-      "/catalog/products/zz-plant.jpg",
-      "/catalog/products/zz-plant-detail.jpg",
-      "/catalog/products/zz-plant-room.jpg",
-      "/catalog/products/zz-plant-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373229/greenleaf_products/zz-plant.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373229/greenleaf_products/zz-plant-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373230/greenleaf_products/zz-plant-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373229/greenleaf_products/zz-plant-pot.jpg"
     ],
     highlights: ["Low Light Champion", "Glossy Foliage", "Low Maintenance"],
     isPublished: true,
@@ -97,10 +97,10 @@ const initialProducts = [
     discountPrice: 1399,
     stock: 12,
     images: [
-      "/catalog/products/calathea-orbifolia.jpg",
-      "/catalog/products/calathea-orbifolia-detail.jpg",
-      "/catalog/products/calathea-orbifolia-room.jpg",
-      "/catalog/products/calathea-orbifolia-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373214/greenleaf_products/calathea-orbifolia.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373212/greenleaf_products/calathea-orbifolia-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373217/greenleaf_products/calathea-orbifolia-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373212/greenleaf_products/calathea-orbifolia-pot.jpg"
     ],
     highlights: ["Pet Friendly", "Prayer Foliage", "High Humidity"],
     isPublished: true,
@@ -113,10 +113,10 @@ const initialProducts = [
     discountPrice: 699,
     stock: 30,
     images: [
-      "/catalog/products/pothos-totem.jpg",
-      "/catalog/products/pothos-totem-detail.jpg",
-      "/catalog/products/pothos-golden.jpg",
-      "/catalog/products/pothos-totem-room.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373225/greenleaf_products/pothos-totem.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373224/greenleaf_products/pothos-totem-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373224/greenleaf_products/pothos-golden.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373226/greenleaf_products/pothos-totem-room.jpg"
     ],
     highlights: ["Fast Growing", "Tolerant of Neglect", "Air Purifying"],
     isPublished: true,
@@ -129,10 +129,10 @@ const initialProducts = [
     discountPrice: 2999,
     stock: 8,
     images: [
-      "/catalog/products/olive-tree.jpg",
-      "/catalog/products/olive-tree-detail.jpg",
-      "/catalog/products/olive-tree-room.jpg",
-      "/catalog/products/olive-tree-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373222/greenleaf_products/olive-tree.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373224/greenleaf_products/olive-tree-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373223/greenleaf_products/olive-tree-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373222/greenleaf_products/olive-tree-pot.jpg"
     ],
     highlights: ["Full Sunlight", "Outdoor Patio", "Drought Tolerant"],
     isPublished: true,
@@ -145,10 +145,10 @@ const initialProducts = [
     discountPrice: 1399,
     stock: 14,
     images: [
-      "/catalog/products/bougainvillea.jpg",
-      "/catalog/products/bougainvillea-detail.jpg",
-      "/catalog/products/bougainvillea-room.jpg",
-      "/catalog/products/bougainvillea-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373210/greenleaf_products/bougainvillea.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373215/greenleaf_products/bougainvillea-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373211/greenleaf_products/bougainvillea-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373216/greenleaf_products/bougainvillea-pot.jpg"
     ],
     highlights: ["Vibrant Blooms", "Full Sun Lover", "Climbing Trellis"],
     isPublished: true,
@@ -161,10 +161,10 @@ const initialProducts = [
     discountPrice: 3899,
     stock: 7,
     images: [
-      "/catalog/products/japanese-maple.jpg",
-      "/catalog/products/japanese-maple-detail.jpg",
-      "/catalog/products/japanese-maple-room.jpg",
-      "/catalog/products/japanese-maple-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373221/greenleaf_products/japanese-maple.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373219/greenleaf_products/japanese-maple-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373221/greenleaf_products/japanese-maple-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373222/greenleaf_products/japanese-maple-pot.jpg"
     ],
     highlights: ["Architectural Bonsai Form", "Crimson Foliage", "Patio Focal Point"],
     isPublished: true,
@@ -177,10 +177,10 @@ const initialProducts = [
     discountPrice: 599,
     stock: 18,
     images: [
-      "/catalog/products/string-of-pearls.jpg",
-      "/catalog/products/string-of-pearls-detail.jpg",
-      "/catalog/products/string-of-pearls-room.jpg",
-      "/catalog/products/string-of-pearls-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373227/greenleaf_products/string-of-pearls.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373228/greenleaf_products/string-of-pearls-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373227/greenleaf_products/string-of-pearls-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373228/greenleaf_products/string-of-pearls-pot.jpg"
     ],
     highlights: ["Cascading Vine", "Bright Direct Light", "Water Sparingly"],
     isPublished: true,
@@ -193,10 +193,10 @@ const initialProducts = [
     discountPrice: 949,
     stock: 22,
     images: [
-      "/catalog/products/golden-barrel-cactus.jpg",
-      "/catalog/products/golden-barrel-cactus-detail.jpg",
-      "/catalog/products/golden-barrel-cactus-room.jpg",
-      "/catalog/products/golden-barrel-cactus-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373221/greenleaf_products/golden-barrel-cactus.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373220/greenleaf_products/golden-barrel-cactus-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373219/greenleaf_products/golden-barrel-cactus-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373218/greenleaf_products/golden-barrel-cactus-pot.jpg"
     ],
     highlights: ["Drought Legend", "Direct Sunlight", "Low Maintenance"],
     isPublished: true,
@@ -209,10 +209,10 @@ const initialProducts = [
     discountPrice: 499,
     stock: 40,
     images: [
-      "/catalog/products/aloe-vera.jpg",
-      "/catalog/products/aloe-vera-detail.jpg",
-      "/catalog/products/aloe-vera-room.jpg",
-      "/catalog/products/aloe-vera-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373210/greenleaf_products/aloe-vera.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373207/greenleaf_products/aloe-vera-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373209/greenleaf_products/aloe-vera-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373209/greenleaf_products/aloe-vera-pot.jpg"
     ],
     highlights: ["Medicinal Sap", "Bright Ambient Light", "Air Purifying"],
     isPublished: true,
@@ -225,10 +225,10 @@ const initialProducts = [
     discountPrice: 699,
     stock: 50,
     images: [
-      "/catalog/products/terracotta-planter.jpg",
-      "/catalog/products/terracotta-planter-detail.jpg",
-      "/catalog/products/terracotta-planter-room.jpg",
-      "/catalog/products/terracotta-planter-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373229/greenleaf_products/terracotta-planter.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373228/greenleaf_products/terracotta-planter-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373228/greenleaf_products/terracotta-planter-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373228/greenleaf_products/terracotta-planter-pot.jpg"
     ],
     highlights: ["Porous Natural Clay", "Root Aeration", "Saucer Included"],
     isPublished: true,
@@ -241,10 +241,10 @@ const initialProducts = [
     discountPrice: 999,
     stock: 28,
     images: [
-      "/catalog/products/brass-plant-mister.jpg",
-      "/catalog/products/brass-plant-mister-detail.jpg",
-      "/catalog/products/brass-plant-mister-room.jpg",
-      "/catalog/products/brass-plant-mister-pot.jpg"
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373213/greenleaf_products/brass-plant-mister.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373211/greenleaf_products/brass-plant-mister-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373211/greenleaf_products/brass-plant-mister-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373211/greenleaf_products/brass-plant-mister-pot.jpg"
     ],
     highlights: ["Ultra-Fine Mist", "Solid Heavy Brass", "Ergonomic Pump"],
     isPublished: true,

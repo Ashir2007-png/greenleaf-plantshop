@@ -9,6 +9,7 @@ import { formatINR } from "../../utils/orders.js";
 import { getCartSummaryAmounts } from "../../utils/cartSummary.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { clearAuthStorage, getAuthToken } from "../../utils/auth.js";
+import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
 
 function redirectExpiredSession() {
   clearAuthStorage();
@@ -843,7 +844,7 @@ export default function Cart() {
                   const img =
                     prod?.images && prod.images[0]
                       ? prod.images[0]
-                      : "/catalog/products/monstera-deliciosa.jpg";
+                      : DEFAULT_PRODUCT_IMAGE;
                   const isItemBusy = actionLoading && actionItemId === itemId;
 
                   return (
@@ -858,7 +859,7 @@ export default function Cart() {
                           className="gl-cart-thumb-img"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
-                            e.currentTarget.src = "/catalog/products/monstera-deliciosa.jpg";
+                            e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
                           }}
                         />
                       </div>

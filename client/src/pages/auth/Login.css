@@ -52,7 +52,7 @@ html {
   color: #ffffff;
   background:
     linear-gradient(180deg, rgba(12, 42, 28, 0.92) 0%, rgba(8, 28, 19, 0.96) 100%),
-    url("./assets/recovery-leaves.jpg") center/cover no-repeat;
+    url("https://res.cloudinary.com/fncqn1wg/image/upload/v1796373230/greenleaf_assets/recovery-leaves.jpg") center/cover no-repeat;
 }
 
 .login-brand-logo-wrap {

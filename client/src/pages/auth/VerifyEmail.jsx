@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import verifyPlantImg from "../../assets/verify-plant.jpg";
+import { CLOUDINARY_ASSETS } from "../../config/cloudinaryAssets.js";
 import "./VerifyEmail.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import { AUTH_API } from "../../config/api.js";
@@ -171,7 +171,7 @@ export default function VerifyEmail() {
 
               <div className="gl-verify-plant-card">
                 <img
-                  src={verifyPlantImg}
+                  src={CLOUDINARY_ASSETS.verifyPlant}
                   alt="Vibrant emerald botanical sanctuary specimen"
                   className="gl-verify-plant-img"
                 />

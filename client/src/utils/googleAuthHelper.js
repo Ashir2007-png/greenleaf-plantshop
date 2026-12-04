@@ -13,11 +13,24 @@ export function triggerGoogleSignIn({ loginHint, onStart, onSuccess, onError }) 
 
   if (window.google?.accounts?.oauth2) {
     try {
+      const currentOrigin = window.location?.origin || "";
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
         client_id: googleClientId,
         scope: "email profile openid",
+        error_callback: (err) => {
+          onError?.(
+            err?.message ||
+              `Google Sign-In popup could not complete. Ensure popups are allowed and ${currentOrigin || "this domain"} is added under Authorized JavaScript origins in Google Cloud Console.`
+          );
+        },
         callback: async (tokenResponse) => {
           if (tokenResponse.error) {
+            if (tokenResponse.error === "origin_mismatch") {
+              onError?.(
+                `Google Sign-In origin mismatch: add ${currentOrigin || "your site origin"} to Authorized JavaScript origins in Google Cloud Console.`
+              );
+              return;
+            }
             onError?.(
               tokenResponse.error_description ||
                 "Google authorization was cancelled."

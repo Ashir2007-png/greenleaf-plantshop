@@ -177,6 +177,12 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
       return;
     }
 
+    const cleanImage = typeof formData.image === "string" ? formData.image.trim() : "";
+    if (cleanImage && !/^https?:\/\/[^\s]+$/i.test(cleanImage)) {
+      setFormError("Enter a valid category image URL or upload an image");
+      return;
+    }
+
     setFormBusy(true);
 
     try {
@@ -190,10 +196,10 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, image: cleanImage }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to save category");
@@ -605,7 +611,7 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
                 <input
                   type="url"
                   className="gl-form-input"
-                  placeholder="/catalog/categories/indoor-plants.jpg or https://res.cloudinary.com/..."
+                  placeholder="https://res.cloudinary.com/..."
                   value={formData.image}
                   onChange={(e) => setFormData({ ...formData, image: e.target.value })}
                   disabled={formBusy || uploadingImage}
