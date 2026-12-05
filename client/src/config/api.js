@@ -36,4 +36,5 @@ export const OFFERS_API = `${API_BASE}/offers`;
 export const ADMIN_OFFERS_API = `${ADMIN_API}/offers`;
 export const REVIEWS_API = `${API_BASE}/reviews`;
 export const ADMIN_REVIEWS_API = `${ADMIN_API}/reviews`;
+export const ADMIN_ANALYTICS_API = `${ADMIN_API}/analytics`;
 export const NOTIFICATIONS_API = `${API_BASE}/notifications`;

@@ -48,6 +48,11 @@ import {
   moderateReview,
   removeAdminReviewImage,
 } from "../controllers/reviewController.js";
+import {
+  exportSalesReport,
+  getSalesAnalytics,
+  updateSalesTarget,
+} from "../controllers/analyticsController.js";
 
 const router = express.Router();
 
@@ -180,5 +185,9 @@ router.get("/reviews", getAdminReviews);
 router.patch("/reviews/:reviewId/moderate", moderateReview);
 router.delete("/reviews/:reviewId", deleteAdminReview);
 router.delete("/reviews/:reviewId/images", removeAdminReviewImage);
+
+router.get("/analytics", getSalesAnalytics);
+router.patch("/analytics/target", updateSalesTarget);
+router.get("/analytics/export", exportSalesReport);
 
 export default router;

@@ -10,6 +10,7 @@ import AdminOrders from "../../components/admin/AdminOrders.jsx";
 import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
 import AdminOffers from "../../components/admin/AdminOffers.jsx";
 import AdminReviews from "../../components/admin/AdminReviews.jsx";
+import AdminAnalytics from "../../components/admin/AdminAnalytics.jsx";
 import { formatINR, formatOrderDate } from "../../utils/orders.js";
 import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import { ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
@@ -186,7 +187,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   useEffect(() => {
     function handlePopState() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
-      const tabs = ["users", "categories", "products", "orders", "coupons", "offers", "reviews"];
+      const tabs = ["users", "categories", "products", "orders", "coupons", "offers", "reviews", "analytics"];
       const tab = path === "/admin" ? "dashboard" : path.slice("/admin/".length);
       if (path === "/admin" || (path.startsWith("/admin/") && tabs.includes(tab))) {
         setActiveTab(tab);
@@ -738,6 +739,28 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </svg>
             <span>Reviews</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToTab("analytics")}
+            className={`gl-admin-sidebar-item ${
+              activeTab === "analytics" ? "active" : ""
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="18" y1="20" x2="18" y2="10" />
+              <line x1="12" y1="20" x2="12" y2="4" />
+              <line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
+            <span>Sales Analytics</span>
+          </button>
         </nav>
 
         <div className="gl-admin-sidebar-section-title">Quick Links</div>
@@ -856,6 +879,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     ? "Promotional Offers"
                     : activeTab === "reviews"
                     ? "Reviews & Ratings"
+                    : activeTab === "analytics"
+                    ? "Sales Analytics"
                     : "Overview"}
                 </span>
               </div>
@@ -874,6 +899,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Promotional Offers"
                   : activeTab === "reviews"
                   ? "Ratings & Review Moderation"
+                  : activeTab === "analytics"
+                  ? "Sales Analytics & Reports"
                   : "Admin Overview"}
               </h1>
               <p className="gl-admin-page-subtitle">
@@ -891,6 +918,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Launch and curate plant-specific or category-wide promotional sales."
                   : activeTab === "reviews"
                   ? "Monitor customer product ratings, hide inappropriate feedback with reasons, and remove abusive reviews."
+                  : activeTab === "analytics"
+                  ? "Track Gross Sales, Net Sales, Net Profit, GST, returns, top products, and export PDF/Excel reports."
                   : "Overview of customer accounts, security status, and operational metrics."}
               </p>
             </div>
@@ -1627,6 +1656,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
         {activeTab === "reviews" && (
           <AdminReviews token={token} refreshKey={tabRefreshKey} />
+        )}
+
+        {activeTab === "analytics" && (
+          <AdminAnalytics token={token} refreshKey={tabRefreshKey} />
         )}
 
       </main>
