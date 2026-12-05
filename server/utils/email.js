@@ -3,6 +3,9 @@ import "dotenv/config";
 
 const emailTransporter = nodemailer.createTransport({
   service: "gmail",
+  pool: true,
+  maxConnections: 1,
+  maxMessages: 50,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
@@ -201,7 +204,7 @@ export function formatOrderStatusEmail({
 
 export async function sendEmail(to, subject, text, html) {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !to) return;
-  await emailTransporter.sendMail({
+  const mailOptions = {
     from: {
       name: "GreenLeaf Botanical Sanctuary",
       address: process.env.EMAIL_USER,
@@ -210,7 +213,18 @@ export async function sendEmail(to, subject, text, html) {
     subject: subject,
     text: text,
     html: html || undefined,
-  });
+  };
+  try {
+    return await emailTransporter.sendMail(mailOptions);
+  } catch (err) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      return await emailTransporter.sendMail(mailOptions);
+    } catch (retryErr) {
+      console.error("Email send failed:", retryErr?.message || err?.message || "Unknown SMTP error");
+      throw retryErr;
+    }
+  }
 }
 
 export default emailTransporter;

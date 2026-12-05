@@ -180,6 +180,18 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
     }
 
     let active = true;
+    const knownIds = new Set();
+    let initialSyncDone = false;
+
+    const triggerToast = (item) => {
+      if (!active || !item) return;
+      setLiveToast(item);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setLiveToast(null);
+        toastTimerRef.current = null;
+      }, 9000);
+    };
 
     async function loadNotifications() {
       try {
@@ -191,7 +203,22 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
         const data = await res.json();
         if (!active) return;
         if (Array.isArray(data.notifications)) {
+          const newlyArrived = [];
+          for (const entry of data.notifications) {
+            if (entry?._id) {
+              if (initialSyncDone && !knownIds.has(entry._id) && !entry.isRead) {
+                newlyArrived.push(entry);
+              }
+              knownIds.add(entry._id);
+            }
+          }
+          initialSyncDone = true;
           setNotifications(data.notifications);
+          if (newlyArrived.length > 0) {
+            triggerToast(newlyArrived[0]);
+          }
+        } else {
+          initialSyncDone = true;
         }
         if (typeof data.unreadCount === "number") {
           setUnreadCount(data.unreadCount);
@@ -209,26 +236,42 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
       },
       onNotification: (incoming) => {
         if (!active || !incoming?._id) return;
+        const alreadyKnown = knownIds.has(incoming._id);
+        knownIds.add(incoming._id);
         setNotifications((prev) => {
           if (prev.some((n) => n._id === incoming._id)) return prev;
           return [incoming, ...prev].slice(0, 20);
         });
-        setUnreadCount((c) => c + 1);
-        setLiveToast(incoming);
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => {
-          setLiveToast(null);
-          toastTimerRef.current = null;
-        }, 7000);
+        if (!alreadyKnown) {
+          setUnreadCount((c) => c + 1);
+          triggerToast(incoming);
+        }
       },
       onReconnect: () => {
         loadNotifications();
       },
     });
 
+    const handleVisibleSync = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        loadNotifications();
+      }
+    };
+
+    window.addEventListener("focus", handleVisibleSync);
+    document.addEventListener("visibilitychange", handleVisibleSync);
+    const pollTimer = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        loadNotifications();
+      }
+    }, 15000);
+
     return () => {
       active = false;
       stopStream();
+      clearInterval(pollTimer);
+      window.removeEventListener("focus", handleVisibleSync);
+      document.removeEventListener("visibilitychange", handleVisibleSync);
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;

@@ -234,7 +234,9 @@ export async function notifyCustomerOrderEvent({
           });
           await sendEmail(recipientEmail, copy.emailSubject, copy.message, html);
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.error("Order email dispatch error:", err?.message || err);
+        });
     }
 
     return payload;
