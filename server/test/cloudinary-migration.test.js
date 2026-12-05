@@ -108,7 +108,7 @@ test("Cloudinary seeding, database migration, and upload controllers reject fall
   const seededCategories = await Category.find().lean();
   const seededProducts = await Product.find().lean();
   assert.equal(seededCategories.length, 4);
-  assert.equal(seededProducts.length, 14);
+  assert.equal(seededProducts.length, 27);
   for (const cat of seededCategories) {
     assert.equal(isCloudinaryUrl(cat.image), true);
   }

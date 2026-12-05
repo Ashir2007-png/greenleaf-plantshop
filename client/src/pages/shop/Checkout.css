@@ -685,3 +685,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .gl-checkout-page .gl-cart-main {
+    padding: 16px 14px 44px;
+  }
+}

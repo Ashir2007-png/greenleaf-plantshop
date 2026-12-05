@@ -21,6 +21,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   const [cartCount, setCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [imgError, setImgError] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const rawToken = typeof window !== "undefined" ? getAuthToken() : null;
   const token = isTokenUsable(rawToken) ? rawToken : null;
@@ -151,6 +152,18 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
     return () => window.removeEventListener("greenleaf-counts-updated", handleCountsUpdate);
   }, [token]);
 
+  useEffect(() => {
+    function handleNavigate() {
+      setMobileMenuOpen(false);
+    }
+    window.addEventListener("greenleaf-navigate", handleNavigate);
+    window.addEventListener("popstate", handleNavigate);
+    return () => {
+      window.removeEventListener("greenleaf-navigate", handleNavigate);
+      window.removeEventListener("popstate", handleNavigate);
+    };
+  }, []);
+
   function handleSearchSubmit(e) {
     e.preventDefault();
     const query = searchTerm.trim();
@@ -190,6 +203,84 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
           <a href="/" className="gl-store-brand">
             <GreenLeafLogo className="gl-store-brand-logo" />
           </a>
+
+          <div className="gl-store-mobile-quick">
+            {currentUser?.role !== "admin" && (
+              <a
+                href="/cart"
+                className={`gl-store-mobile-icon-btn ${activeNav === "cart" ? "active" : ""}`}
+                aria-label={`Cart (${cartCount})`}
+                title="Cart"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
+                {cartCount > 0 && (
+                  <span className="gl-store-mobile-badge">{cartCount}</span>
+                )}
+              </a>
+            )}
+
+            {token ? (
+              <a
+                href={currentUser?.role === "admin" ? "/admin" : "/profile"}
+                className="gl-store-mobile-avatar-link"
+                aria-label={currentUser?.role === "admin" ? "Admin Panel" : "My Profile"}
+              >
+                <div className="gl-store-avatar">
+                  {avatarSrc && !imgError ? (
+                    <img
+                      src={avatarSrc}
+                      alt={currentUser?.name || "Member"}
+                      className="gl-store-avatar-img"
+                      onError={() => setImgError(true)}
+                    />
+                  ) : (
+                    <span>
+                      {currentUser?.name
+                        ? currentUser.name.trim()[0].toUpperCase()
+                        : "M"}
+                    </span>
+                  )}
+                </div>
+              </a>
+            ) : (
+              <a href="/login" className="gl-store-mobile-login-pill">
+                Login
+              </a>
+            )}
+
+            <button
+              type="button"
+              className="gl-store-mobile-menu-btn"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              {mobileMenuOpen ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              )}
+            </button>
+          </div>
 
           <form onSubmit={handleSearchSubmit} className="gl-store-search-form">
             <svg
@@ -388,6 +479,127 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             )}
           </nav>
         </div>
+
+        {mobileMenuOpen && (
+          <div className="gl-store-mobile-drawer">
+            <nav className="gl-store-mobile-nav">
+              <a
+                href="/"
+                className={`gl-store-mobile-link ${activeNav === "home" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Home
+              </a>
+              <a
+                href="/shop"
+                className={`gl-store-mobile-link ${activeNav === "shop" ? "active" : ""}`}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Shop Plants
+              </a>
+              <a
+                href="/#categories"
+                className="gl-store-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Categories
+              </a>
+
+              {token && currentUser?.role !== "admin" && (
+                <>
+                  <a
+                    href="/orders"
+                    className={`gl-store-mobile-link ${activeNav === "orders" ? "active" : ""}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Orders
+                  </a>
+                  <a
+                    href="/wallet"
+                    className={`gl-store-mobile-link ${activeNav === "wallet" ? "active" : ""}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Wallet
+                  </a>
+                </>
+              )}
+
+              {currentUser?.role !== "admin" && (
+                <>
+                  <a
+                    href="/wishlist"
+                    className={`gl-store-mobile-link ${activeNav === "wishlist" ? "active" : ""}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <span>Wishlist</span>
+                    {wishlistCount > 0 && (
+                      <span className="gl-store-mobile-pill-count">{wishlistCount}</span>
+                    )}
+                  </a>
+                  <a
+                    href="/cart"
+                    className={`gl-store-mobile-link ${activeNav === "cart" ? "active" : ""}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <span>Cart</span>
+                    <span className="gl-store-mobile-pill-count">{cartCount}</span>
+                  </a>
+                </>
+              )}
+
+              {currentUser?.role === "admin" && (
+                <a
+                  href="/admin"
+                  className="gl-store-mobile-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Admin Panel
+                </a>
+              )}
+
+              <div className="gl-store-mobile-divider" />
+
+              {token ? (
+                <div className="gl-store-mobile-auth-row">
+                  <a
+                    href="/profile"
+                    className="gl-store-mobile-link"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <span>My Profile</span>
+                    <span className="gl-store-mobile-user-hint">
+                      {currentUser?.name ? currentUser.name.split(" ")[0] : "Account"}
+                    </span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="gl-store-mobile-logout-btn"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              ) : (
+                <div className="gl-store-mobile-guest-actions">
+                  <a
+                    href="/login"
+                    className="gl-store-login-btn"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Login
+                  </a>
+                  <a
+                    href="/register"
+                    className="gl-store-register-btn"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Register
+                  </a>
+                </div>
+              )}
+            </nav>
+          </div>
+        )}
       </header>
     </>
   );

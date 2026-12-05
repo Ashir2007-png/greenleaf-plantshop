@@ -986,6 +986,10 @@
 }
 
 @media (max-width: 640px) {
+  .gl-cart-main {
+    padding: 16px 14px 44px;
+  }
+
   .gl-cart-heading-wrap {
     flex-direction: column;
     align-items: flex-start;
@@ -999,6 +1003,13 @@
   .gl-cart-empty-card,
   .gl-cart-guest-card {
     padding: 36px 18px;
+  }
+
+  .gl-shop-toast {
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    justify-content: center;
   }
 }
 

@@ -310,27 +310,224 @@
   border-color: #214c34;
 }
 
+.gl-store-mobile-quick {
+  display: none;
+}
+
+.gl-store-mobile-drawer {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .gl-store-header-inner {
     flex-wrap: wrap;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: 10px;
+    padding: 10px 14px;
   }
+
+  .gl-store-brand-logo {
+    height: 32px;
+  }
+
+  .gl-store-mobile-quick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .gl-store-mobile-icon-btn {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #dce7dc;
+    background: #fafcf9;
+    color: #214c34;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+  }
+
+  .gl-store-mobile-icon-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .gl-store-mobile-icon-btn.active {
+    background: #214c34;
+    border-color: #214c34;
+    color: #ffffff;
+  }
+
+  .gl-store-mobile-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #214c34;
+    color: #ffffff;
+    border: 2px solid #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gl-store-mobile-icon-btn.active .gl-store-mobile-badge {
+    background: #c8dcb9;
+    color: #173c2a;
+  }
+
+  .gl-store-mobile-avatar-link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+
+  .gl-store-mobile-login-pill {
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: #214c34;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .gl-store-mobile-menu-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #dce7dc;
+    background: #f5f8f1;
+    color: #173c2a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .gl-store-mobile-menu-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+
   .gl-store-search-form {
     order: 3;
     max-width: 100%;
     width: 100%;
-  }
-  .gl-store-nav {
-    order: 2;
     flex: 0 0 100%;
-    min-width: 0;
-    overflow-x: auto;
+    min-height: 38px;
   }
-  .gl-store-nav > * {
-    flex-shrink: 0;
+
+  .gl-store-search-input {
+    padding: 8px 14px 8px 38px;
+    font-size: 13.5px;
   }
-  .gl-store-nav-link.hide-mobile {
+
+  .gl-store-nav {
     display: none;
+  }
+
+  .gl-store-mobile-drawer {
+    display: block;
+    background: #ffffff;
+    border-top: 1px solid #e2e9df;
+    box-shadow: 0 14px 30px rgba(18, 56, 38, 0.1);
+    padding: 10px 14px 14px;
+  }
+
+  .gl-store-mobile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .gl-store-mobile-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 12px;
+    border-radius: 10px;
+    color: #173c2a;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s ease;
+  }
+
+  .gl-store-mobile-link.active,
+  .gl-store-mobile-link:hover {
+    background: #f5f8f1;
+    color: #214c34;
+  }
+
+  .gl-store-mobile-pill-count {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #e3efdf;
+    color: #214c34;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gl-store-mobile-divider {
+    height: 1px;
+    background: #edf2ee;
+    margin: 6px 0;
+  }
+
+  .gl-store-mobile-auth-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .gl-store-mobile-auth-row .gl-store-mobile-link {
+    flex: 1;
+  }
+
+  .gl-store-mobile-user-hint {
+    font-size: 12px;
+    font-weight: 500;
+    color: #64776a;
+  }
+
+  .gl-store-mobile-logout-btn {
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+
+  .gl-store-mobile-guest-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding-top: 4px;
+  }
+
+  .gl-store-mobile-guest-actions .gl-store-login-btn,
+  .gl-store-mobile-guest-actions .gl-store-register-btn {
+    text-align: center;
   }
 }

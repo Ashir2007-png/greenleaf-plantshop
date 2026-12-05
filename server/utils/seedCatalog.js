@@ -1,6 +1,16 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 
+function buildProductGallery(version, slug) {
+  const base = "https://res.cloudinary.com/fncqn1wg/image/upload";
+  return [
+    `${base}/v${version}/greenleaf_products/${slug}.jpg`,
+    `${base}/c_fill,g_center,w_760,h_760,z_1.35/v${version}/greenleaf_products/${slug}.jpg`,
+    `${base}/c_fill,g_north,w_760,h_760,z_1.25/v${version}/greenleaf_products/${slug}.jpg`,
+    `${base}/c_fill,g_south,w_760,h_760,z_1.25/v${version}/greenleaf_products/${slug}.jpg`,
+  ];
+}
+
 const initialCategories = [
   {
     name: "Indoor Plants",
@@ -249,25 +259,183 @@ const initialProducts = [
     highlights: ["Ultra-Fine Mist", "Solid Heavy Brass", "Ergonomic Pump"],
     isPublished: true,
   },
+  {
+    name: "Peace Lily (Spathiphyllum)",
+    categoryName: "Indoor Plants",
+    description: "Graceful lush houseplant crowned with snowy-white spathe blooms above glossy deep-green leaves. Thrives in low-light rooms and naturally filters indoor air.",
+    price: 1199,
+    discountPrice: 949,
+    stock: 26,
+    images: buildProductGallery("1796450492", "peace-lily"),
+    highlights: ["Air Purifying", "Low Light Tolerant", "White Blooms"],
+    isPublished: true,
+  },
+  {
+    name: "Rubber Plant Burgundy (Ficus Elastica)",
+    categoryName: "Indoor Plants",
+    description: "Architectural indoor tree with thick, waxy burgundy-emerald foliage. Brings warm richness to modern living rooms and adapts easily to bright indirect light.",
+    price: 1799,
+    discountPrice: 1499,
+    stock: 18,
+    images: buildProductGallery("1796450509", "rubber-plant-burgundy"),
+    highlights: ["Rich Foliage", "Air Purifying", "Easy Care"],
+    isPublished: true,
+  },
+  {
+    name: "Boston Fern Hanging Specimen",
+    categoryName: "Indoor Plants",
+    description: "Feathery cascading emerald fronds that add lush forest texture to shelves, bathrooms, and bright covered verandas. Non-toxic and safe for curious pets.",
+    price: 949,
+    discountPrice: 749,
+    stock: 24,
+    images: buildProductGallery("1796450536", "boston-fern"),
+    highlights: ["Pet Friendly", "Humidity Lover", "Trailing Fronds"],
+    isPublished: true,
+  },
+  {
+    name: "Areca Palm Patio Specimen",
+    categoryName: "Outdoor Botanicals",
+    description: "Multi-stemmed tropical palm featuring arching golden-green fronds. Creates soft natural screening for sunny patios, terraces, and bright garden corners.",
+    price: 2299,
+    discountPrice: 1899,
+    stock: 15,
+    images: buildProductGallery("1796450556", "areca-palm"),
+    highlights: ["Balcony & Patio", "Tropical Privacy", "Pet Friendly"],
+    isPublished: true,
+  },
+  {
+    name: "English Lavender Herb Pot (Lavandula)",
+    categoryName: "Outdoor Botanicals",
+    description: "Fragrant Mediterranean evergreen shrub bursting with violet flower spikes and silvery foliage. Thrives in warm sunlight and attracts beneficial pollinators.",
+    price: 899,
+    discountPrice: 699,
+    stock: 29,
+    images: buildProductGallery("1796450578", "lavender-pot"),
+    highlights: ["Fragrant Blooms", "Full Sun Lover", "Pollinator Magnet"],
+    isPublished: true,
+  },
+  {
+    name: "Crimson Hibiscus Garden Shrub",
+    categoryName: "Outdoor Botanicals",
+    description: "Vibrant evergreen tropical shrub producing large scarlet-red blossoms against glossy dark leaves. Ideal centerpiece for sun-drenched balconies and courtyards.",
+    price: 1399,
+    discountPrice: 1149,
+    stock: 20,
+    images: buildProductGallery("1796450623", "hibiscus-shrub"),
+    highlights: ["Continuous Blooms", "Direct Sunlight", "Hardy Shrub"],
+    isPublished: true,
+  },
+  {
+    name: "Echeveria Elegans Rosette",
+    categoryName: "Succulents & Cacti",
+    description: "Symmetrical lotus-shaped succulent with powdery pastel blue-green leaves tipped in translucent rose. Compact desktop jewel requiring occasional watering.",
+    price: 549,
+    discountPrice: 429,
+    stock: 42,
+    images: buildProductGallery("1796450671", "echeveria-elegans"),
+    highlights: ["Geometric Rosette", "Minimal Water", "Sunny Window"],
+    isPublished: true,
+  },
+  {
+    name: "Jade Bonsai (Crassula Ovata)",
+    categoryName: "Succulents & Cacti",
+    description: "Miniature sculpted succulent tree featuring a thick woody trunk and plump emerald coin leaves. Long-lived prosperity botanical suited for sunny interiors.",
+    price: 1099,
+    discountPrice: 899,
+    stock: 25,
+    images: buildProductGallery("1796450736", "jade-plant"),
+    highlights: ["Woody Bonsai Form", "Drought Hardy", "Low Maintenance"],
+    isPublished: true,
+  },
+  {
+    name: "Haworthia Zebra Striped Succulent",
+    categoryName: "Succulents & Cacti",
+    description: "Striking architectural rosette etched with raised pearl-white horizontal bands. Compact, non-spiky, and pet-safe succulent ideal for study desks and shelves.",
+    price: 599,
+    discountPrice: 469,
+    stock: 36,
+    images: buildProductGallery("1796450779", "haworthia-zebra"),
+    highlights: ["Pet Friendly", "Compact Desk Plant", "Water Sparingly"],
+    isPublished: true,
+  },
+  {
+    name: "Bunny Ears Cactus (Opuntia Microdasys)",
+    categoryName: "Succulents & Cacti",
+    description: "Playful desert cactus forming paired velvety pads adorned with warm golden glochids. Thrives on bright sunny ledges with fast-draining mineral soil.",
+    price: 799,
+    discountPrice: 649,
+    stock: 21,
+    images: buildProductGallery("1796450817", "bunny-ears-cactus"),
+    highlights: ["Sculptural Desert Form", "Bright Sunlight", "Ultra Drought Hardy"],
+    isPublished: true,
+  },
+  {
+    name: "Nordic Fluted Ceramic Planter",
+    categoryName: "Pots & Care Essentials",
+    description: "High-fired matte stoneware cylinder planter finished in warm oat-sage glaze with built-in drainage hole and natural oiled bamboo catchment tray.",
+    price: 1149,
+    discountPrice: 899,
+    stock: 34,
+    images: buildProductGallery("1796450852", "nordic-ceramic-planter"),
+    highlights: ["Drainage Hole", "Bamboo Tray Included", "Matte Stoneware"],
+    isPublished: true,
+  },
+  {
+    name: "Handwoven Seagrass Belly Basket",
+    categoryName: "Pots & Care Essentials",
+    description: "Artisan-braided natural seagrass planter cover with soft folded handles. Adds warm coastal texture around nursery grow pots up to 10 inches wide.",
+    price: 999,
+    discountPrice: 799,
+    stock: 28,
+    images: buildProductGallery("1796450909", "seagrass-basket"),
+    highlights: ["100% Natural Seagrass", "Fits 8-10\" Pots", "Handwoven Finish"],
+    isPublished: true,
+  },
+  {
+    name: "Organic Perlite & Coco-Peat Potting Mix (5L)",
+    categoryName: "Pots & Care Essentials",
+    description: "Balanced aerated indoor substrate combining washed coco coir, horticultural perlite, and slow-release vermicompost for healthy root oxygenation.",
+    price: 499,
+    discountPrice: 399,
+    stock: 55,
+    images: buildProductGallery("1796450978", "organic-potting-mix"),
+    highlights: ["Root Aeration", "Peat-Free Formula", "Ready to Pot"],
+    isPublished: true,
+  },
 ];
 
 export async function seedCatalogIfNeeded() {
   try {
-    const categoryCount = await Category.countDocuments();
-    if (categoryCount === 0) {
-      await Category.insertMany(initialCategories);
-      console.log("Seeded initial categories successfully");
+    const existingCategories = await Category.find({}, "name").lean();
+    const existingCategoryNames = new Set(
+      existingCategories.map((c) => String(c.name || "").trim().toLowerCase())
+    );
+    const missingCategories = initialCategories.filter(
+      (cat) => !existingCategoryNames.has(cat.name.trim().toLowerCase())
+    );
+    if (missingCategories.length > 0) {
+      await Category.insertMany(missingCategories);
+      console.log(`Seeded ${missingCategories.length} categories successfully`);
     }
 
-    const productCount = await Product.countDocuments();
-    if (productCount === 0) {
-      const categories = await Category.find();
-      const catMap = {};
-      for (const cat of categories) {
-        catMap[cat.name] = cat._id;
-      }
+    const categories = await Category.find({}, "_id name").lean();
+    if (categories.length === 0) return;
 
-      const productsToInsert = initialProducts.map((p) => {
+    const catMap = {};
+    for (const cat of categories) {
+      catMap[cat.name] = cat._id;
+    }
+
+    const existingProducts = await Product.find({}, "name").lean();
+    const existingProductNames = new Set(
+      existingProducts.map((p) => String(p.name || "").trim().toLowerCase())
+    );
+    const missingProducts = initialProducts.filter(
+      (p) => !existingProductNames.has(p.name.trim().toLowerCase())
+    );
+
+    if (missingProducts.length > 0) {
+      const productsToInsert = missingProducts.map((p) => {
         const { categoryName, ...rest } = p;
         return {
           ...rest,
@@ -276,7 +444,7 @@ export async function seedCatalogIfNeeded() {
       });
 
       await Product.insertMany(productsToInsert);
-      console.log("Seeded initial products successfully");
+      console.log(`Seeded ${productsToInsert.length} products successfully`);
     }
   } catch (error) {
     console.error("Catalog seed check warning:", error.message);

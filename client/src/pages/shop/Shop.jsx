@@ -53,6 +53,7 @@ export default function Shop() {
 
   const [wishlistIds, setWishlistIds] = useState(new Set());
   const [cartProductIds, setCartProductIds] = useState(new Set());
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [hoveredIds, setHoveredIds] = useState(() => new Set());
   const [toastMessage, setToastMessage] = useState("");
   const [addingId, setAddingId] = useState(null);
@@ -381,6 +382,11 @@ export default function Shop() {
       ? "all"
       : "custom";
 
+  const activeFilterCount =
+    (selectedCategory ? 1 : 0) +
+    (search ? 1 : 0) +
+    (appliedMinPrice || appliedMaxPrice ? 1 : 0);
+
   return (
     <div className="gl-shop-container">
       <Header initialSearch={search} activeNav="shop" />
@@ -400,7 +406,34 @@ export default function Shop() {
       </div>
 
       <div className="gl-shop-layout">
-        <aside className="gl-shop-sidebar">
+        <div className="gl-shop-mobile-filter-bar">
+          <button
+            type="button"
+            className={`gl-shop-mobile-filter-toggle ${mobileFiltersOpen ? "is-open" : ""}`}
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            aria-expanded={mobileFiltersOpen}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>{mobileFiltersOpen ? "Hide Filters" : "Filters & Price"}</span>
+            {activeFilterCount > 0 && (
+              <span className="gl-shop-mobile-filter-count">{activeFilterCount}</span>
+            )}
+          </button>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="gl-shop-reset-btn"
+            >
+              Reset All
+            </button>
+          )}
+        </div>
+
+        <aside className={`gl-shop-sidebar ${mobileFiltersOpen ? "is-mobile-open" : ""}`}>
           <div className="gl-shop-filter-header">
             <div className="gl-filter-title-wrap">
               <svg

@@ -39,13 +39,24 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   margin: 0;
   padding: 0;
   min-width: 320px;
+  max-width: 100%;
   min-height: 100vh;
+  overflow-x: clip;
   color: #173c2a;
   background-color: #f5f6f0;
+}
+
+img {
+  max-width: 100%;
 }
 
 #root {
