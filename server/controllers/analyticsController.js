@@ -191,7 +191,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
       .select("number user status items subtotal discount coupon shipping tax total payment returnRequest returnHistory createdAt")
       .lean(),
     Product.find({ isDeleted: false })
-      .select("_id name category price discountPrice stock costPrice")
+      .select("_id name category price discountPrice stock costPrice images")
       .lean(),
     Category.find({ isDeleted: false }).select("_id name").lean(),
     StoreSetting.findOne({ key: "global" }).lean(),
@@ -218,6 +218,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
       String(p._id),
       {
         name: p.name,
+        image: Array.isArray(p.images) ? p.images[0] || "" : "",
         categoryId: String(p.category || ""),
         costPrice: Number(p.costPrice || 0),
         price: Number(p.price || 0),
@@ -238,6 +239,10 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
   let recognizedOrders = 0;
   let productsSold = 0;
   let returnedOrdersCount = 0;
+  let returnedItemsCount = 0;
+  let partialReturnsCount = 0;
+  let refundRequestsCount = 0;
+  const recentRefunds = [];
 
   const statusBreakdown = {
     Pending: { count: 0, amount: 0 },
@@ -311,6 +316,22 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
     productsSold += fin.keptQty;
     if (fin.refundedAmount > 0 || order.status === "Returned") {
       returnedOrdersCount += 1;
+      const orderRetQty = fin.itemBreakdown.reduce((s, it) => s + it.retQty, 0);
+      returnedItemsCount += orderRetQty;
+      if (order.status === "Delivered" && fin.keptQty > 0 && orderRetQty > 0) {
+        partialReturnsCount += 1;
+      }
+      if (fin.refundedAmount > 0) {
+        recentRefunds.push({
+          orderId: String(order._id),
+          number: order.number,
+          amount: fin.refundedAmount,
+          date: order.createdAt,
+        });
+      }
+    }
+    if (order.returnRequest?.status === "requested") {
+      refundRequestsCount += 1;
     }
 
     const method = order.payment?.method || "cod";
@@ -357,6 +378,8 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
       const pEntry = productPerfMap.get(item.productId) || {
         productId: item.productId,
         name: item.name,
+        image: productCostMap.get(item.productId)?.image || "",
+        categoryName: categoryMap.get(item.categoryId) || "Plant",
         quantitySold: 0,
         returnedQty: 0,
         netRevenue: 0,
@@ -427,6 +450,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
     .map((p) => ({
       _id: p._id,
       name: p.name,
+      image: Array.isArray(p.images) ? p.images[0] || "" : "",
       stock: Number(p.stock || 0),
       category: categoryMap.get(String(p.category)) || "Uncategorized",
     }));
@@ -491,7 +515,16 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
     dailySales: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
     monthlySeries: Array.from(monthlySeriesMap.values()).sort((a, b) => a.month.localeCompare(b.month)),
     topProducts: productPerfList.slice(0, 10),
+    lowestProducts: [...productPerfList].sort((a, b) => a.quantitySold - b.quantitySold || a.netRevenue - b.netRevenue).slice(0, 5),
     topCategories: categoryPerfList,
+    hourHistogram,
+    returnsSummary: {
+      returnedOrdersCount,
+      returnedItemsCount,
+      partialReturnsCount,
+      refundRequestsCount,
+      recentRefunds: recentRefunds.sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5),
+    },
     highlights: {
       bestSellingProduct,
       lowestSellingProduct,

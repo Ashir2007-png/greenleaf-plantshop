@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ADMIN_ANALYTICS_API } from "../../config/api.js";
-import { formatINR } from "../../utils/orders.js";
+import { formatINR, formatOrderDate } from "../../utils/orders.js";
 import "./AdminAnalytics.css";
 
 const RANGE_OPTIONS = [
@@ -9,23 +9,124 @@ const RANGE_OPTIONS = [
   { id: "this_month", label: "This Month" },
   { id: "last_month", label: "Last Month" },
   { id: "this_year", label: "This Year" },
-  { id: "custom", label: "Custom" },
+  { id: "custom", label: "Custom Range" },
 ];
 
-const STATUS_DOT_COLORS = {
-  Delivered: "#16a34a",
-  Shipped: "#2563eb",
-  "Out for Delivery": "#0891b2",
-  Confirmed: "#47764d",
-  Pending: "#d97706",
-  Cancelled: "#dc2626",
-  Returned: "#7c3aed",
+const STATUS_BAR_COLORS = {
+  Pending: "#cbd5e1",
+  Confirmed: "#bbf7d0",
+  Shipped: "#86efac",
+  "Out for Delivery": "#4ade80",
+  Delivered: "#1b5e35",
+  Cancelled: "#fca5a5",
+  Returned: "#fda4af",
 };
+
+const DONUT_COLORS = ["#1b4d34", "#52b788", "#95d5b2", "#b7e4c7", "#d8f3dc"];
+
+function DonutRing({ valuePct, size = 86, stroke = 9, color = "#1b5e35" }) {
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, Number(valuePct || 0)));
+  const offset = circumference - (clamped / 100) * circumference;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="gl-an2-ring">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="#e6efe8"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke={color}
+        strokeWidth={stroke}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+    </svg>
+  );
+}
+
+function AreaLineChart({ series }) {
+  if (!series.length) {
+    return <div className="gl-an2-empty">No recognized sales in this period yet.</div>;
+  }
+  const width = 520;
+  const height = 180;
+  const padL = 56;
+  const padR = 16;
+  const padT = 18;
+  const padB = 28;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+  const maxVal = Math.max(100, ...series.map((s) => s.value || 0));
+
+  const points = series.map((s, idx) => {
+    const x = series.length === 1 ? padL + innerW / 2 : padL + (idx / (series.length - 1)) * innerW;
+    const y = padT + innerH - ((s.value || 0) / maxVal) * innerH;
+    return { x, y, ...s };
+  });
+
+  const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const areaPath = `${linePath} L${points[points.length - 1].x.toFixed(1)},${padT + innerH} L${points[0].x.toFixed(1)},${padT + innerH} Z`;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+  return (
+    <div className="gl-an2-svg-wrap">
+      <svg viewBox={`0 0 ${width} ${height}`} className="gl-an2-area-svg" role="img" aria-label="Sales trend">
+        <defs>
+          <linearGradient id="glAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2d6a4f" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#2d6a4f" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        {ticks.map((t) => {
+          const y = padT + innerH - t * innerH;
+          const val = Math.round(maxVal * t);
+          return (
+            <g key={t}>
+              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#eef3ef" strokeDasharray="3 3" />
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#64776a">
+                {val >= 1000 ? `₹${(val / 1000).toFixed(0)}k` : `₹${val}`}
+              </text>
+            </g>
+          );
+        })}
+        <path d={areaPath} fill="url(#glAreaGrad)" />
+        <path d={linePath} fill="none" stroke="#1b5e35" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {points.map((p, idx) => (
+          <g key={p.label + idx}>
+            <circle cx={p.x} cy={p.y} r="4" fill="#ffffff" stroke="#1b5e35" strokeWidth="2.2">
+              <title>{`${p.label}: ${formatINR(p.value)} (${p.orders} orders)`}</title>
+            </circle>
+            {(series.length <= 8 || idx % Math.ceil(series.length / 7) === 0 || idx === series.length - 1) && (
+              <text x={p.x} y={height - 8} textAnchor="middle" fontSize="10" fill="#64776a">
+                {p.label}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export default function AdminAnalytics({ token, refreshKey = 0 }) {
   const [range, setRange] = useState("this_month");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [trendMode, setTrendMode] = useState("monthly");
+  const [productTab, setProductTab] = useState("best");
+  const [showTargetEditor, setShowTargetEditor] = useState(false);
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -50,9 +151,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
         cache: "no-store",
       });
       const payload = await res.json();
-      if (!res.ok) {
-        throw new Error(payload.message || "Could not load sales analytics");
-      }
+      if (!res.ok) throw new Error(payload.message || "Could not load sales analytics");
       setData(payload);
       setTargetInput(String(payload.monthlyComparison?.monthlySalesTarget ?? 100000));
     } catch (err) {
@@ -71,7 +170,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
     if (!token) return;
     const num = Number(targetInput);
     if (!Number.isFinite(num) || num < 0) {
-      setError("Please enter a valid monthly target amount.");
+      setError("Enter a valid monthly target amount.");
       return;
     }
     setSavingTarget(true);
@@ -79,15 +178,13 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
     try {
       const res = await fetch(`${ADMIN_ANALYTICS_API}/target`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ monthlySalesTarget: num }),
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.message || "Could not save target");
-      setNotice("Monthly sales target saved.");
+      setShowTargetEditor(false);
+      setNotice("Monthly target updated.");
       await fetchAnalytics();
     } catch (err) {
       setError(err.message || "Failed to save target");
@@ -99,7 +196,6 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
   const handleExport = async (format) => {
     if (!token) return;
     setExporting(format);
-    setError("");
     try {
       const params = new URLSearchParams({ range, format });
       if (range === "custom" && startDate && endDate) {
@@ -128,27 +224,52 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
 
   const ov = data?.overview || {};
   const mc = data?.monthlyComparison || {};
-  const hi = data?.highlights || {};
   const cust = data?.customers || {};
   const inv = data?.inventory || {};
-  const dailyMax = Math.max(1, ...(data?.dailySales || []).map((d) => d.netSales || 0));
-  const monthlyMax = Math.max(1, ...(data?.monthlySeries || []).map((m) => m.netSales || 0));
-  const totalCatRevenue = Math.max(
+  const ret = data?.returnsSummary || {};
+  const hi = data?.highlights || {};
+
+  const trendSeries =
+    trendMode === "daily"
+      ? (data?.dailySales || []).map((d) => ({ label: d.date.slice(5), value: d.netSales, orders: d.orders }))
+      : (data?.monthlySeries || []).map((m) => ({ label: m.month.slice(5), value: m.netSales, orders: m.orders }));
+
+  const productList = productTab === "best" ? data?.topProducts || [] : data?.lowestProducts || [];
+
+  const statusEntries = Object.entries(data?.statusBreakdown || {});
+  const maxStatusCount = Math.max(1, ...statusEntries.map(([, v]) => v.count || 0));
+
+  const payTotal = Math.max(
     1,
-    ...(data?.topCategories || []).map((c) => c.netRevenue || 0)
+    Object.values(data?.paymentBreakdown || {}).reduce((s, v) => s + (v.netSales || 0), 0)
   );
 
+  const custTotal = Math.max(1, (cust.newCustomers || 0) + (cust.repeatCustomers || 0));
+  const newPct = Math.round(((cust.newCustomers || 0) / custTotal) * 1000) / 10;
+  const repeatPct = Math.round((100 - newPct) * 10) / 10;
+
+  const catTotal = Math.max(
+    1,
+    (data?.topCategories || []).reduce((s, c) => s + (c.netRevenue || 0), 0)
+  );
+
+  const hourBuckets = [8, 10, 12, 14, 16, 18, 20, 22].map((hr) => {
+    const h = data?.hourHistogram || [];
+    const count = (h[hr] || 0) + (h[hr + 1] || 0);
+    const label = hr === 12 ? "12 PM" : hr > 12 ? `${hr - 12} PM` : `${hr} AM`;
+    return { label, count };
+  });
+  const maxHourCount = Math.max(1, ...hourBuckets.map((b) => b.count));
+
   return (
-    <div className="gl-an-wrap">
-      <div className="gl-an-topbar">
-        <div className="gl-an-segmented" role="tablist" aria-label="Date range">
+    <div className="gl-an2-page">
+      <div className="gl-an2-filterbar">
+        <div className="gl-an2-pills">
           {RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
-              role="tab"
-              aria-selected={range === opt.id}
-              className={`gl-an-seg-btn ${range === opt.id ? "active" : ""}`}
+              className={`gl-an2-pill ${range === opt.id ? "active" : ""}`}
               onClick={() => setRange(opt.id)}
             >
               {opt.label}
@@ -156,402 +277,506 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
           ))}
         </div>
 
-        <div className="gl-an-topbar-right">
-          {range === "custom" && (
-            <div className="gl-an-date-range">
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                aria-label="Start date"
-              />
-              <span>to</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                aria-label="End date"
-              />
+        <div className="gl-an2-filter-right">
+          {range === "custom" ? (
+            <div className="gl-an2-custom">
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <span>-</span>
+              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </div>
+          ) : (
+            data?.meta && (
+              <span className="gl-an2-date-chip">
+                {data.meta.startDate} &ndash; {data.meta.endDate}
+              </span>
+            )
           )}
-
-          <div className="gl-an-export-group">
-            <button
-              type="button"
-              className="gl-an-btn"
-              disabled={loading || Boolean(exporting)}
-              onClick={() => handleExport("csv")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>{exporting === "csv" ? "Exporting..." : "Excel (CSV)"}</span>
-            </button>
-            <button
-              type="button"
-              className="gl-an-btn primary"
-              disabled={loading || Boolean(exporting)}
-              onClick={() => handleExport("pdf")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-              <span>{exporting === "pdf" ? "Exporting..." : "PDF Report"}</span>
-            </button>
-          </div>
+          <span className="gl-an2-basis-chip">Based on: Order date (IST)</span>
+          <button
+            type="button"
+            className="gl-an2-exp-btn"
+            disabled={loading || Boolean(exporting)}
+            onClick={() => handleExport("pdf")}
+          >
+            PDF
+          </button>
+          <button
+            type="button"
+            className="gl-an2-exp-btn green"
+            disabled={loading || Boolean(exporting)}
+            onClick={() => handleExport("csv")}
+          >
+            Excel
+          </button>
         </div>
       </div>
 
-      {data?.meta && (
-        <div className="gl-an-meta-bar">
-          <span className="gl-an-period-chip">
-            {data.meta.startDate} &rarr; {data.meta.endDate}
-          </span>
-          <span className="gl-an-meta-text">
-            Order Date (IST) &middot; Excludes Pending, Failed &amp; Cancelled &middot; Deducts Discounts &amp; Returns
-          </span>
-        </div>
-      )}
-
       {error && (
-        <div className="gl-an-banner error" role="alert">
+        <div className="gl-an2-alert error" role="alert">
           <span>{error}</span>
           <button type="button" onClick={() => setError("")}>&times;</button>
         </div>
       )}
-
       {notice && (
-        <div className="gl-an-banner success" role="status">
+        <div className="gl-an2-alert success" role="status">
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice("")}>&times;</button>
         </div>
       )}
 
       {loading && !data ? (
-        <div className="gl-an-skeleton-grid">
-          <div className="gl-an-skeleton" />
-          <div className="gl-an-skeleton" />
-          <div className="gl-an-skeleton" />
-          <div className="gl-an-skeleton" />
-        </div>
+        <div className="gl-an2-loading">Loading sales analytics...</div>
       ) : data ? (
         <>
-          <div className="gl-an-hero-kpis">
-            <article className="gl-an-kpi-card">
-              <div className="gl-an-kpi-top">
-                <span>Gross Sales</span>
-                <span className="gl-an-kpi-tag">Pre-discount</span>
+          <div className="gl-an2-kpi-grid">
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">₹</div>
+              <div>
+                <span>Gross sales</span>
+                <strong>{formatINR(ov.grossSales || 0)}</strong>
               </div>
-              <div className="gl-an-kpi-value">{formatINR(ov.grossSales || 0)}</div>
-              <div className="gl-an-kpi-sub">Total item value before deductions</div>
-            </article>
-
-            <article className="gl-an-kpi-card primary">
-              <div className="gl-an-kpi-top">
-                <span>Net Sales (Excl. Tax)</span>
-                <span className="gl-an-kpi-tag green">Recognized</span>
+            </div>
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">◈</div>
+              <div>
+                <span>Net sales</span>
+                <div className="gl-an2-kpi-valrow">
+                  <strong>{formatINR(ov.netSales || 0)}</strong>
+                  <em className={`gl-an2-badge ${(mc.revenueGrowthPct || 0) >= 0 ? "up" : "down"}`}>
+                    {(mc.revenueGrowthPct || 0) >= 0 ? "+" : ""}
+                    {mc.revenueGrowthPct || 0}%
+                  </em>
+                </div>
               </div>
-              <div className="gl-an-kpi-value">{formatINR(ov.netSales || 0)}</div>
-              <div className="gl-an-kpi-sub">
-                -{formatINR(ov.totalDiscount || 0)} discount &middot; -{formatINR(ov.totalRefunded || 0)} refund
+            </div>
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">↗</div>
+              <div>
+                <span>Net profit</span>
+                <div className="gl-an2-kpi-valrow">
+                  <strong>{formatINR(ov.netProfit || 0)}</strong>
+                  <small>/{ov.profitMarginPct || 0}% margin</small>
+                </div>
               </div>
-            </article>
-
-            <article className="gl-an-kpi-card">
-              <div className="gl-an-kpi-top">
-                <span>Net Profit</span>
-                <span className="gl-an-kpi-tag">{ov.profitMarginPct || 0}% margin</span>
+            </div>
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">☰</div>
+              <div>
+                <span>Orders</span>
+                <strong>{ov.totalOrders || 0}</strong>
               </div>
-              <div className="gl-an-kpi-value">{formatINR(ov.netProfit || 0)}</div>
-              <div className="gl-an-kpi-sub">After estimated product COGS</div>
-            </article>
-
-            <article className="gl-an-kpi-card">
-              <div className="gl-an-kpi-top">
-                <span>Orders &amp; AOV</span>
-                <span className="gl-an-kpi-tag">{ov.productsSold || 0} qty</span>
+            </div>
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">◫</div>
+              <div>
+                <span>Products sold</span>
+                <strong>{ov.productsSold || 0}</strong>
               </div>
-              <div className="gl-an-kpi-value">{ov.totalOrders || 0} orders</div>
-              <div className="gl-an-kpi-sub">Avg {formatINR(ov.avgOrderValue || 0)} / order</div>
-            </article>
+            </div>
+            <div className="gl-an2-kpi">
+              <div className="gl-an2-kpi-icon">◎</div>
+              <div>
+                <span>Average order</span>
+                <strong>{formatINR(ov.avgOrderValue || 0)}</strong>
+              </div>
+            </div>
           </div>
 
-          <div className="gl-an-mini-strip">
-            <div className="gl-an-mini-item">
-              <span>GST Liability</span>
+          <div className="gl-an2-mint-strip">
+            <div className="gl-an2-mint-item">
+              <span>Discounts</span>
+              <strong>{formatINR(ov.totalDiscount || 0)}</strong>
+            </div>
+            <div className="gl-an2-mint-item">
+              <span>Refunds</span>
+              <strong>{formatINR(ov.totalRefunded || 0)}</strong>
+            </div>
+            <div className="gl-an2-mint-item">
+              <span>GST collected</span>
               <strong>{formatINR(ov.taxLiability || 0)}</strong>
             </div>
-            <div className="gl-an-mini-item">
-              <span>Shipping Collected</span>
+            <div className="gl-an2-mint-item">
+              <span>Shipping collected</span>
               <strong>{formatINR(ov.shippingCollected || 0)}</strong>
             </div>
-            <div className="gl-an-mini-item">
-              <span>Returned Orders</span>
-              <strong>{ov.returnedOrdersCount || 0}</strong>
-            </div>
-            <div className="gl-an-mini-item">
-              <span>Repeat Customers</span>
-              <strong>{cust.repeatCustomers || 0} / {cust.uniqueCustomers || 0}</strong>
-            </div>
-            <div className="gl-an-mini-item">
-              <span>Peak Hour (IST)</span>
-              <strong>{hi.peakSalesTime || "—"}</strong>
-            </div>
           </div>
+          <p className="gl-an2-footnote">
+            Net sales excludes GST and shipping. &nbsp;|&nbsp; Gross minus discounts/refunds equals net. Pending, failed and cancelled orders excluded.
+          </p>
 
-          <div className="gl-an-grid-2">
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <div>
-                  <h3>Monthly Target &amp; Comparison</h3>
-                  <p>Current month vs previous month performance</p>
+          <div className="gl-an2-trend-row">
+            <section className="gl-an2-card">
+              <div className="gl-an2-card-head">
+                <h3>Sales trend</h3>
+                <div className="gl-an2-mini-tabs">
+                  <button
+                    type="button"
+                    className={trendMode === "daily" ? "active" : ""}
+                    onClick={() => setTrendMode("daily")}
+                  >
+                    Daily
+                  </button>
+                  <button
+                    type="button"
+                    className={trendMode === "monthly" ? "active" : ""}
+                    onClick={() => setTrendMode("monthly")}
+                  >
+                    Monthly
+                  </button>
                 </div>
-                <span className={`gl-an-growth ${(mc.revenueGrowthPct || 0) >= 0 ? "up" : "down"}`}>
-                  {(mc.revenueGrowthPct || 0) >= 0 ? "▲ +" : "▼ "}
-                  {mc.revenueGrowthPct || 0}%
-                </span>
               </div>
+              <AreaLineChart series={trendSeries} />
+            </section>
 
-              <div className="gl-an-compare-pair">
-                <div className="gl-an-compare-box">
-                  <span>This Month</span>
+            <section className="gl-an2-card">
+              <div className="gl-an2-card-head">
+                <h3>Monthly performance</h3>
+              </div>
+              <div className="gl-an2-month-block">
+                <span>This month</span>
+                <strong>{formatINR(mc.thisMonthNetSales || 0)}</strong>
+                <span>Last month</span>
+                <div className="gl-an2-kpi-valrow">
+                  <em>{formatINR(mc.lastMonthNetSales || 0)}</em>
+                  <span className={`gl-an2-badge ${(mc.revenueGrowthPct || 0) >= 0 ? "up" : "down"}`}>
+                    {(mc.revenueGrowthPct || 0) >= 0 ? "+" : ""}
+                    {mc.revenueGrowthPct || 0}%
+                  </span>
+                </div>
+              </div>
+              <div className="gl-an2-target-box">
+                <div className="gl-an2-ring-wrap">
+                  <DonutRing valuePct={mc.targetAchievementPct || 0} size={82} stroke={9} />
+                  <span className="gl-an2-ring-label">{mc.targetAchievementPct || 0}%</span>
+                </div>
+                <div className="gl-an2-target-info">
                   <strong>{formatINR(mc.thisMonthNetSales || 0)}</strong>
-                </div>
-                <div className="gl-an-compare-box">
-                  <span>Last Month</span>
-                  <strong>{formatINR(mc.lastMonthNetSales || 0)}</strong>
+                  <span>of {formatINR(mc.monthlySalesTarget || 0)}</span>
+                  <button
+                    type="button"
+                    className="gl-an2-edit-link"
+                    onClick={() => setShowTargetEditor((s) => !s)}
+                  >
+                    {showTargetEditor ? "Close" : "Edit target"}
+                  </button>
                 </div>
               </div>
-
-              <div className="gl-an-progress-block">
-                <div className="gl-an-progress-labels">
-                  <span>Goal Achievement</span>
-                  <strong>{mc.targetAchievementPct || 0}% of {formatINR(mc.monthlySalesTarget || 0)}</strong>
-                </div>
-                <div className="gl-an-progress-track">
-                  <div
-                    className="gl-an-progress-fill"
-                    style={{ width: `${Math.min(100, mc.targetAchievementPct || 0)}%` }}
+              {showTargetEditor && (
+                <form className="gl-an2-target-form" onSubmit={handleSaveTarget}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={targetInput}
+                    onChange={(e) => setTargetInput(e.target.value)}
                   />
-                </div>
-              </div>
-
-              <form className="gl-an-target-form" onSubmit={handleSaveTarget}>
-                <input
-                  type="number"
-                  min="0"
-                  step="100"
-                  value={targetInput}
-                  onChange={(e) => setTargetInput(e.target.value)}
-                  aria-label="Monthly sales target"
-                />
-                <button type="submit" disabled={savingTarget}>
-                  {savingTarget ? "Saving..." : "Update Target"}
-                </button>
-              </form>
-            </section>
-
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <div>
-                  <h3>Daily Sales Trend</h3>
-                  <p>{data.meta.label} net sales by day</p>
-                </div>
-              </div>
-              {data.dailySales?.length ? (
-                <div className="gl-an-chart">
-                  {data.dailySales.slice(-12).map((d) => (
-                    <div
-                      key={d.date}
-                      className="gl-an-bar-col"
-                      title={`${d.date}: ${formatINR(d.netSales)} (${d.orders} orders)`}
-                    >
-                      <span className="gl-an-bar-val">
-                        {d.netSales >= 1000 ? `${(d.netSales / 1000).toFixed(1)}k` : Math.round(d.netSales)}
-                      </span>
-                      <div className="gl-an-bar-track">
-                        <div
-                          className="gl-an-bar-fill"
-                          style={{ height: `${Math.max(8, (d.netSales / dailyMax) * 100)}%` }}
-                        />
-                      </div>
-                      <span className="gl-an-bar-lbl">{d.date.slice(5)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="gl-an-empty-chart">No recognized sales in this period yet.</div>
+                  <button type="submit" disabled={savingTarget}>
+                    {savingTarget ? "Saving..." : "Save"}
+                  </button>
+                </form>
               )}
             </section>
           </div>
 
-          <div className="gl-an-grid-2">
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <div>
-                  <h3>Top Selling Products</h3>
-                  <p>Net quantity &amp; revenue after returns</p>
+          <div className="gl-an2-trend-row">
+            <section className="gl-an2-card">
+              <div className="gl-an2-card-head">
+                <h3>Product performance</h3>
+                <div className="gl-an2-mini-tabs">
+                  <button
+                    type="button"
+                    className={productTab === "best" ? "active" : ""}
+                    onClick={() => setProductTab("best")}
+                  >
+                    Best sellers
+                  </button>
+                  <button
+                    type="button"
+                    className={productTab === "lowest" ? "active" : ""}
+                    onClick={() => setProductTab("lowest")}
+                  >
+                    Lowest sellers
+                  </button>
                 </div>
               </div>
-              {data.topProducts?.length ? (
-                <div className="gl-an-table-wrap">
-                  <table className="gl-an-table">
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Product</th>
-                        <th>Sold</th>
-                        <th>Net Revenue</th>
+              {productList.length ? (
+                <table className="gl-an2-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Category</th>
+                      <th>Qty</th>
+                      <th>Net sales</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {productList.slice(0, 5).map((p) => (
+                      <tr key={p.productId}>
+                        <td>
+                          <div className="gl-an2-prod-cell">
+                            {p.image && <img src={p.image} alt={p.name} />}
+                            <span>{p.name}</span>
+                          </div>
+                        </td>
+                        <td>{p.categoryName || "—"}</td>
+                        <td>{p.quantitySold}</td>
+                        <td><strong>{formatINR(p.netRevenue)}</strong></td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {data.topProducts.map((p, idx) => (
-                        <tr key={p.productId}>
-                          <td><span className="gl-an-rank">{idx + 1}</span></td>
-                          <td className="gl-an-td-name">{p.name}</td>
-                          <td>{p.quantitySold}</td>
-                          <td><strong>{formatINR(p.netRevenue)}</strong></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               ) : (
-                <div className="gl-an-empty-chart">No product sales recorded in this range.</div>
+                <div className="gl-an2-empty">No product sales in selected range.</div>
               )}
             </section>
 
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <div>
-                  <h3>Category Share &amp; Monthly Trend</h3>
-                  <p>Revenue contribution by botanical category</p>
-                </div>
+            <section className="gl-an2-card">
+              <div className="gl-an2-card-head">
+                <h3>Category sales</h3>
               </div>
               {data.topCategories?.length ? (
-                <div className="gl-an-cat-bars">
-                  {data.topCategories.map((c) => (
-                    <div key={c.categoryId} className="gl-an-cat-row">
-                      <div className="gl-an-cat-info">
-                        <span>{c.name}</span>
-                        <strong>{formatINR(c.netRevenue)} ({c.quantitySold} sold)</strong>
-                      </div>
-                      <div className="gl-an-cat-track">
-                        <div
-                          className="gl-an-cat-fill"
-                          style={{ width: `${Math.max(5, (c.netRevenue / totalCatRevenue) * 100)}%` }}
-                        />
-                      </div>
+                <div className="gl-an2-cat-wrap">
+                  <div className="gl-an2-cat-donut">
+                    <svg viewBox="0 0 140 140" width="140" height="140">
+                      {(() => {
+                        let offsetAcc = 0;
+                        const r = 52;
+                        const c = 2 * Math.PI * r;
+                        return data.topCategories.slice(0, 5).map((cat, idx) => {
+                          const frac = (cat.netRevenue || 0) / catTotal;
+                          const dash = frac * c;
+                          const seg = (
+                            <circle
+                              key={cat.categoryId}
+                              cx="70"
+                              cy="70"
+                              r={r}
+                              fill="none"
+                              stroke={DONUT_COLORS[idx % DONUT_COLORS.length]}
+                              strokeWidth="22"
+                              strokeDasharray={`${dash} ${c - dash}`}
+                              strokeDashoffset={-offsetAcc}
+                              transform="rotate(-90 70 70)"
+                            />
+                          );
+                          offsetAcc += dash;
+                          return seg;
+                        });
+                      })()}
+                    </svg>
+                    <div className="gl-an2-cat-center">
+                      <strong>{formatINR(ov.netSales || 0)}</strong>
+                      <span>Net sales</span>
                     </div>
-                  ))}
+                  </div>
+                  <div className="gl-an2-cat-legend">
+                    {data.topCategories.slice(0, 5).map((cat, idx) => {
+                      const pct = Math.round(((cat.netRevenue || 0) / catTotal) * 100);
+                      return (
+                        <div key={cat.categoryId} className="gl-an2-cat-leg-row">
+                          <span className="gl-an2-cat-dot" style={{ background: DONUT_COLORS[idx % DONUT_COLORS.length] }} />
+                          <span className="gl-an2-cat-name">{cat.name}</span>
+                          <strong>{pct}%</strong>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
-                <div className="gl-an-empty-chart">No category sales in selected range.</div>
+                <div className="gl-an2-empty">No category sales in selected range.</div>
               )}
+            </section>
+          </div>
 
-              {data.monthlySeries?.length > 0 && (
-                <div className="gl-an-monthly-mini">
-                  <div className="gl-an-mini-title">Year-to-Date Monthly Sales</div>
-                  <div className="gl-an-chart compact">
-                    {data.monthlySeries.map((m) => (
+          <div className="gl-an2-grid-3">
+            <section className="gl-an2-card">
+              <h3>Order status</h3>
+              <div className="gl-an2-status-bars">
+                {statusEntries.map(([st, info]) => (
+                  <div key={st} className="gl-an2-status-row">
+                    <span className="gl-an2-st-name">{st}</span>
+                    <div className="gl-an2-st-track">
                       <div
-                        key={m.month}
-                        className="gl-an-bar-col"
-                        title={`${m.month}: ${formatINR(m.netSales)} (${m.orders} orders)`}
-                      >
-                        <span className="gl-an-bar-val">
-                          {m.netSales >= 1000 ? `${(m.netSales / 1000).toFixed(1)}k` : Math.round(m.netSales)}
-                        </span>
-                        <div className="gl-an-bar-track">
-                          <div
-                            className="gl-an-bar-fill alt"
-                            style={{ height: `${Math.max(8, (m.netSales / monthlyMax) * 100)}%` }}
-                          />
-                        </div>
-                        <span className="gl-an-bar-lbl">{m.month.slice(5)}</span>
-                      </div>
-                    ))}
+                        className="gl-an2-st-fill"
+                        style={{
+                          width: `${info.count > 0 ? Math.max(8, (info.count / maxStatusCount) * 100) : 0}%`,
+                          background: STATUS_BAR_COLORS[st] || "#94a3b8",
+                        }}
+                      />
+                    </div>
+                    <strong>{info.count}</strong>
                   </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="gl-an2-card">
+              <h3>Payment methods</h3>
+              <div className="gl-an2-pay-list">
+                {Object.entries(data.paymentBreakdown || {}).map(([method, info]) => (
+                  <div key={method} className="gl-an2-pay-row">
+                    <span>{method.toUpperCase()}</span>
+                    <strong>{formatINR(info.netSales || 0)}</strong>
+                  </div>
+                ))}
+              </div>
+              <div className="gl-an2-split-bar">
+                {Object.entries(data.paymentBreakdown || {}).map(([method, info], idx) => {
+                  const pct = Math.round(((info.netSales || 0) / payTotal) * 1000) / 10;
+                  if (pct <= 0) return null;
+                  return (
+                    <div
+                      key={method}
+                      style={{ width: `${pct}%`, background: DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                      title={`${method.toUpperCase()}: ${pct}%`}
+                    >
+                      {pct >= 12 ? `${pct}%` : ""}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="gl-an2-card">
+              <h3>Returns &amp; refunds</h3>
+              <div className="gl-an2-pay-list">
+                <div className="gl-an2-pay-row">
+                  <span>Refunded</span>
+                  <strong>{formatINR(ov.totalRefunded || 0)}</strong>
+                </div>
+                <div className="gl-an2-pay-row">
+                  <span>Returned items</span>
+                  <strong>{ret.returnedItemsCount || 0}</strong>
+                </div>
+                <div className="gl-an2-pay-row">
+                  <span>Partial returns</span>
+                  <strong>{ret.partialReturnsCount || 0}</strong>
+                </div>
+                <div className="gl-an2-pay-row">
+                  <span>Pending requests</span>
+                  <strong>{ret.refundRequestsCount || 0}</strong>
+                </div>
+              </div>
+              {ret.recentRefunds?.length > 0 && (
+                <div className="gl-an2-recent-refunds">
+                  <small>Recent refunds</small>
+                  {ret.recentRefunds.slice(0, 2).map((r) => (
+                    <div key={r.orderId} className="gl-an2-refund-row">
+                      <span>#{r.number.slice(-6)}</span>
+                      <strong>{formatINR(r.amount)}</strong>
+                      <em>{formatOrderDate(r.date)}</em>
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
           </div>
 
-          <div className="gl-an-grid-3">
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <h3>Order Statuses</h3>
-              </div>
-              <div className="gl-an-list">
-                {Object.entries(data.statusBreakdown || {}).map(([st, info]) => (
-                  <div key={st} className="gl-an-list-row">
-                    <span className="gl-an-status-label">
-                      <i style={{ background: STATUS_DOT_COLORS[st] || "#64748b" }} />
-                      {st}
-                    </span>
-                    <strong>{info.count} &middot; {formatINR(info.amount)}</strong>
-                  </div>
-                ))}
-              </div>
+          <div className="gl-an2-grid-2">
+            <section className="gl-an2-card">
+              <h3>Coupon performance</h3>
+              {data.couponReport?.length ? (
+                <table className="gl-an2-table">
+                  <thead>
+                    <tr>
+                      <th>Coupon</th>
+                      <th>Orders</th>
+                      <th>Discount</th>
+                      <th>Sales</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.couponReport.map((c) => (
+                      <tr key={c.code}>
+                        <td><strong>{c.code}</strong></td>
+                        <td>{c.orders}</td>
+                        <td>{formatINR(c.discountGiven)}</td>
+                        <td><strong>{formatINR(c.netRevenue)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="gl-an2-empty">No coupon redemptions in this period.</div>
+              )}
             </section>
 
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <h3>Payment &amp; Customers</h3>
-              </div>
-              <div className="gl-an-list">
-                {Object.entries(data.paymentBreakdown || {}).map(([method, info]) => (
-                  <div key={method} className="gl-an-list-row">
-                    <span>{method.toUpperCase()}</span>
-                    <strong>{info.count} &middot; {formatINR(info.netSales)}</strong>
-                  </div>
-                ))}
-                <div className="gl-an-list-row">
-                  <span>New Customers</span>
+            <section className="gl-an2-card">
+              <h3>Customers</h3>
+              <div className="gl-an2-pay-list">
+                <div className="gl-an2-pay-row">
+                  <span>New customers</span>
                   <strong>{cust.newCustomers || 0}</strong>
                 </div>
-                <div className="gl-an-list-row">
-                  <span>Avg Customer LTV</span>
+                <div className="gl-an2-pay-row">
+                  <span>Repeat customers</span>
+                  <strong>{cust.repeatCustomers || 0}</strong>
+                </div>
+                <div className="gl-an2-pay-row">
+                  <span>Average lifetime value</span>
                   <strong>{formatINR(cust.avgCustomerLtv || 0)}</strong>
                 </div>
               </div>
-            </section>
-
-            <section className="gl-an-panel">
-              <div className="gl-an-panel-head">
-                <h3>Inventory &amp; Coupons</h3>
-              </div>
-              <div className="gl-an-list">
-                <div className="gl-an-list-row">
-                  <span>Stock Retail Value</span>
-                  <strong>{formatINR(inv.retailValue || 0)}</strong>
+              <div className="gl-an2-split-bar">
+                <div style={{ width: `${Math.max(15, newPct)}%`, background: "#1b5e35" }}>
+                  {newPct}% New
                 </div>
-                <div className="gl-an-list-row">
-                  <span>Est. Inventory Cost</span>
+                <div style={{ width: `${Math.max(15, repeatPct)}%`, background: "#d8eadc", color: "#173c2a" }}>
+                  {repeatPct}% Repeat
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div className="gl-an2-grid-2">
+            <section className="gl-an2-card">
+              <h3>Inventory health</h3>
+              <div className="gl-an2-inv-boxes">
+                <div className="gl-an2-inv-box">
+                  <span>Inventory cost</span>
                   <strong>{formatINR(inv.costValue || 0)}</strong>
                 </div>
-                <div className="gl-an-list-row">
-                  <span>Low Stock (&le; 5)</span>
-                  <strong className={inv.lowStockCount > 0 ? "gl-an-warn-text" : ""}>
-                    {inv.lowStockCount || 0} items
-                  </strong>
+                <div className="gl-an2-inv-box">
+                  <span>Retail value</span>
+                  <strong>{formatINR(inv.retailValue || 0)}</strong>
+                </div>
+                <div className="gl-an2-inv-box warn">
+                  <span>Low stock</span>
+                  <strong>{inv.lowStockCount || 0} products</strong>
                 </div>
               </div>
-              {data.couponReport?.length > 0 && (
-                <div className="gl-an-coupon-pills">
-                  {data.couponReport.map((c) => (
-                    <div key={c.code} className="gl-an-coupon-pill">
-                      <strong>{c.code}</strong>
-                      <span>{c.orders} uses &middot; {formatINR(c.netRevenue)}</span>
+              {inv.lowStockProducts?.length > 0 && (
+                <div className="gl-an2-low-list">
+                  {inv.lowStockProducts.slice(0, 4).map((p) => (
+                    <div key={p._id} className="gl-an2-low-row">
+                      {p.image && <img src={p.image} alt={p.name} />}
+                      <span><strong>{p.name}</strong> &middot; {p.stock} left</span>
                     </div>
                   ))}
                 </div>
               )}
+            </section>
+
+            <section className="gl-an2-card">
+              <div className="gl-an2-card-head">
+                <div>
+                  <h3>Peak sales time</h3>
+                  <p>{hi.peakSalesTime || "Highest order activity · IST"}</p>
+                </div>
+              </div>
+              <div className="gl-an2-peak-bars">
+                {hourBuckets.map((b) => (
+                  <div key={b.label} className="gl-an2-peak-col" title={`${b.label}: ${b.count} orders`}>
+                    <div className="gl-an2-peak-track">
+                      <div
+                        className="gl-an2-peak-fill"
+                        style={{ height: `${b.count > 0 ? Math.max(12, (b.count / maxHourCount) * 100) : 4}%` }}
+                      />
+                    </div>
+                    <span>{b.label}</span>
+                  </div>
+                ))}
+              </div>
             </section>
           </div>
         </>
