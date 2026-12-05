@@ -1145,6 +1145,18 @@ export default function Orders({ orderId = null }) {
                           Retry Payment
                         </button>
                       )}
+                      {ord.status === "Delivered" && ord.items?.[0]?.product && (
+                        <a
+                          href={
+                            ord.items.length === 1
+                              ? `/product/${ord.items[0].product}#product-reviews`
+                              : `/orders/${ord._id}`
+                          }
+                          className="gl-order-btn"
+                        >
+                          &#9733; Rate
+                        </a>
+                      )}
                       <button
                         type="button"
                         className="gl-order-btn"

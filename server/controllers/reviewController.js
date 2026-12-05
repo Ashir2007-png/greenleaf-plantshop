@@ -7,6 +7,7 @@ import User from "../models/User.js";
 import { catalogSearch, isObjectId, queryText } from "../utils/catalog.js";
 import { returnedQuantities } from "../utils/returnItems.js";
 import { invalidateCatalogCache } from "./productController.js";
+import { broadcastCatalogChange } from "../utils/catalogEvents.js";
 import {
   destroyCloudinaryImage,
   isCloudinaryConfigured,
@@ -294,6 +295,7 @@ export async function recalculateProductRating(productId) {
     }
   );
   invalidateCatalogCache();
+  broadcastCatalogChange();
 
   return { rating: averageRating, totalReviews: totalCount, breakdown };
 }
