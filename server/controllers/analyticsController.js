@@ -153,15 +153,17 @@ function computeOrderFinancials(order, productCostMap) {
 
   const totalRefunded = approvedRefundSum || singleApprovedRefund;
   const returnShare = grossSubtotal > 0 ? Math.min(1, returnedGross / grossSubtotal) : 0;
-  const netDiscount = discount * (1 - returnShare);
+  const discountRatio = grossSubtotal > 0 ? Math.min(1, discount / grossSubtotal) : 0;
+  const productRefunds = Math.max(0, returnedGross * (1 - discountRatio));
   const netTax = tax * (1 - returnShare);
-  const netSales = Math.max(0, grossSubtotal - returnedGross - netDiscount);
+  const netSales = Math.max(0, grossSubtotal - discount - productRefunds);
   const netProfit = netSales - keptCost;
 
   return {
     grossSales: roundMoney(grossSubtotal),
-    discount: roundMoney(netDiscount),
-    refundedAmount: roundMoney(totalRefunded || returnedGross),
+    discount: roundMoney(discount),
+    productRefunds: roundMoney(productRefunds),
+    refundedAmount: roundMoney(totalRefunded || productRefunds),
     netSales: roundMoney(netSales),
     taxLiability: roundMoney(netTax),
     shippingCollected: roundMoney(shipping),
@@ -235,6 +237,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
   let totalDiscount = 0;
   let totalTax = 0;
   let totalShipping = 0;
+  let totalProductRefunds = 0;
   let totalRefunded = 0;
   let recognizedOrders = 0;
   let productsSold = 0;
@@ -312,6 +315,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
     totalDiscount += fin.discount;
     totalTax += fin.taxLiability;
     totalShipping += fin.shippingCollected;
+    totalProductRefunds += fin.productRefunds;
     totalRefunded += fin.refundedAmount;
     productsSold += fin.keptQty;
     if (fin.refundedAmount > 0 || order.status === "Returned") {
@@ -497,6 +501,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
       netProfit: roundMoney(netProfit),
       profitMarginPct,
       totalDiscount: roundMoney(totalDiscount),
+      productRefunds: roundMoney(totalProductRefunds),
       taxLiability: roundMoney(totalTax),
       shippingCollected: roundMoney(totalShipping),
       totalRefunded: roundMoney(totalRefunded),
@@ -617,9 +622,10 @@ export async function exportSalesReport(req, res) {
       doc.fontSize(12).fillColor("#173c2a").text("Financial Summary", { underline: true });
       doc.fontSize(10).fillColor("#1e293b");
       doc.text(`Gross Sales: INR ${data.overview.grossSales.toFixed(2)}`);
-      doc.text(`Discounts Deducted: INR ${data.overview.totalDiscount.toFixed(2)}`);
-      doc.text(`Refunds / Returns Deducted: INR ${data.overview.totalRefunded.toFixed(2)}`);
+      doc.text(`Discounts: INR ${data.overview.totalDiscount.toFixed(2)}`);
+      doc.text(`Product Refunds: INR ${data.overview.productRefunds.toFixed(2)}`);
       doc.text(`Net Sales (Excl. Tax): INR ${data.overview.netSales.toFixed(2)}`);
+      doc.text(`Total Refunded (incl. GST/shipping if applicable): INR ${data.overview.totalRefunded.toFixed(2)}`);
       doc.text(`Net Profit (${data.overview.profitMarginPct}% Margin): INR ${data.overview.netProfit.toFixed(2)}`);
       doc.text(`Tax Liability (GST): INR ${data.overview.taxLiability.toFixed(2)}`);
       doc.text(`Shipping Collected: INR ${data.overview.shippingCollected.toFixed(2)}`);
@@ -654,9 +660,10 @@ export async function exportSalesReport(req, res) {
     lines.push("FINANCIAL SUMMARY");
     lines.push(["Metric", "Value"].join(","));
     lines.push(["Gross Sales (INR)", data.overview.grossSales].join(","));
-    lines.push(["Discounts Deducted (INR)", data.overview.totalDiscount].join(","));
-    lines.push(["Refunds Deducted (INR)", data.overview.totalRefunded].join(","));
+    lines.push(["Discounts (INR)", data.overview.totalDiscount].join(","));
+    lines.push(["Product Refunds (INR)", data.overview.productRefunds].join(","));
     lines.push(["Net Sales Excl. Tax (INR)", data.overview.netSales].join(","));
+    lines.push(["Total Refunded (INR)", data.overview.totalRefunded].join(","));
     lines.push(["Net Profit (INR)", data.overview.netProfit].join(","));
     lines.push(["Profit Margin (%)", data.overview.profitMarginPct].join(","));
     lines.push(["Tax Liability GST (INR)", data.overview.taxLiability].join(","));

@@ -388,8 +388,8 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
               <strong>{formatINR(ov.totalDiscount || 0)}</strong>
             </div>
             <div className="gl-an2-mint-item">
-              <span>Refunds</span>
-              <strong>{formatINR(ov.totalRefunded || 0)}</strong>
+              <span>Product refunds</span>
+              <strong>{formatINR(ov.productRefunds || 0)}</strong>
             </div>
             <div className="gl-an2-mint-item">
               <span>GST collected</span>
@@ -401,7 +401,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
             </div>
           </div>
           <p className="gl-an2-footnote">
-            Net sales excludes GST and shipping. &nbsp;|&nbsp; Gross minus discounts/refunds equals net. Pending, failed and cancelled orders excluded.
+            Gross Sales &minus; Discounts &minus; Product Refunds = Net Sales (excludes GST and shipping). Pending, failed and cancelled orders excluded.
           </p>
 
           <div className="gl-an2-trend-row">
@@ -641,9 +641,12 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
               <h3>Returns &amp; refunds</h3>
               <div className="gl-an2-pay-list">
                 <div className="gl-an2-pay-row">
-                  <span>Refunded</span>
+                  <span>Total refunded</span>
                   <strong>{formatINR(ov.totalRefunded || 0)}</strong>
                 </div>
+                <p style={{ margin: "0 0 4px", fontSize: "0.72rem", color: "#64776a" }}>
+                  Includes refunded GST and shipping where applicable.
+                </p>
                 <div className="gl-an2-pay-row">
                   <span>Returned items</span>
                   <strong>{ret.returnedItemsCount || 0}</strong>

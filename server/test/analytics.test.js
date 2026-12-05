@@ -162,6 +162,30 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
       status: "Cancelled",
       payment: { method: "cod", status: "void" },
     },
+    {
+      number: "GL-AN-5",
+      user: customerB._id,
+      checkoutKey: "an-5",
+      customer: { name: customerB.name, email: customerB.email },
+      address: addr,
+      items: [{ product: fern._id, name: "Boston Fern", image: "f.jpg", quantity: 1, unitAmount: 500 }],
+      subtotal: 500,
+      discount: 0,
+      shipping: 50,
+      tax: 25,
+      total: 575,
+      status: "Returned",
+      payment: { method: "razorpay", status: "refunded" },
+      returnHistory: [
+        {
+          reason: "Full return including GST and shipping",
+          status: "approved",
+          requestedAt: new Date(),
+          items: [{ itemIndex: 0, quantity: 1 }],
+          refundAmount: 575,
+        },
+      ],
+    },
   ]);
 
   const targetRes = await fetch(`${origin}/admin/analytics/target`, {
@@ -180,11 +204,18 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
   assert.equal(analyticsRes.status, 200);
   const data = await analyticsRes.json();
 
-  assert.equal(data.overview.totalOrders, 2);
+  assert.equal(data.overview.totalOrders, 3);
   assert.equal(data.overview.productsSold, 3);
-  assert.equal(data.overview.grossSales, 3500);
+  assert.equal(data.overview.grossSales, 4000);
+  assert.equal(data.overview.totalDiscount, 250);
+  assert.equal(data.overview.productRefunds, 950);
   assert.equal(data.overview.netSales, 2800);
-  assert.equal(data.overview.shippingCollected, 100);
+  assert.equal(
+    data.overview.grossSales - data.overview.totalDiscount - data.overview.productRefunds,
+    data.overview.netSales
+  );
+  assert.equal(data.overview.totalRefunded, 1047.5);
+  assert.equal(data.overview.shippingCollected, 150);
   assert.equal(data.overview.taxLiability, 140);
   assert.equal(data.monthlyComparison.monthlySalesTarget, 50000);
   assert.equal(data.couponReport.length, 1);
@@ -200,6 +231,8 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
   assert.equal(csvRes.status, 200);
   const csvText = await csvRes.text();
   assert.match(csvText, /FINANCIAL SUMMARY/);
+  assert.match(csvText, /Product Refunds \(INR\)/);
+  assert.match(csvText, /Total Refunded \(INR\)/);
   assert.match(csvText, /Monstera/);
 
   const pdfRes = await fetch(`${origin}/admin/analytics/export?range=this_month&format=pdf`, {
