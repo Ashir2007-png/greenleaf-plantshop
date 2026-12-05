@@ -1,14 +1,8 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 
-function buildProductGallery(version, slug) {
-  const base = "https://res.cloudinary.com/fncqn1wg/image/upload";
-  return [
-    `${base}/v${version}/greenleaf_products/${slug}.jpg`,
-    `${base}/c_fill,g_center,w_760,h_760,z_1.35/v${version}/greenleaf_products/${slug}.jpg`,
-    `${base}/c_fill,g_north,w_760,h_760,z_1.25/v${version}/greenleaf_products/${slug}.jpg`,
-    `${base}/c_fill,g_south,w_760,h_760,z_1.25/v${version}/greenleaf_products/${slug}.jpg`,
-  ];
+function buildDistinctGallery(heroUrl, detailUrl, roomUrl, potUrl) {
+  return [heroUrl, detailUrl, roomUrl, potUrl];
 }
 
 const initialCategories = [
@@ -266,7 +260,12 @@ const initialProducts = [
     price: 1199,
     discountPrice: 949,
     stock: 26,
-    images: buildProductGallery("1796450492", "peace-lily"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450492/greenleaf_products/peace-lily.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452883/greenleaf_products/peace-lily-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452878/greenleaf_products/peace-lily-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452937/greenleaf_products/peace-lily-pot.jpg"
+    ),
     highlights: ["Air Purifying", "Low Light Tolerant", "White Blooms"],
     isPublished: true,
   },
@@ -277,7 +276,12 @@ const initialProducts = [
     price: 1799,
     discountPrice: 1499,
     stock: 18,
-    images: buildProductGallery("1796450509", "rubber-plant-burgundy"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450509/greenleaf_products/rubber-plant-burgundy.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452879/greenleaf_products/rubber-plant-burgundy-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452880/greenleaf_products/rubber-plant-burgundy-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452879/greenleaf_products/rubber-plant-burgundy-pot.jpg"
+    ),
     highlights: ["Rich Foliage", "Air Purifying", "Easy Care"],
     isPublished: true,
   },
@@ -288,7 +292,12 @@ const initialProducts = [
     price: 949,
     discountPrice: 749,
     stock: 24,
-    images: buildProductGallery("1796450536", "boston-fern"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450536/greenleaf_products/boston-fern.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452790/greenleaf_products/boston-fern-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452780/greenleaf_products/boston-fern-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452779/greenleaf_products/boston-fern-pot.jpg"
+    ),
     highlights: ["Pet Friendly", "Humidity Lover", "Trailing Fronds"],
     isPublished: true,
   },
@@ -299,7 +308,12 @@ const initialProducts = [
     price: 2299,
     discountPrice: 1899,
     stock: 15,
-    images: buildProductGallery("1796450556", "areca-palm"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450556/greenleaf_products/areca-palm.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452795/greenleaf_products/areca-palm-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452802/greenleaf_products/areca-palm-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452779/greenleaf_products/areca-palm-pot.jpg"
+    ),
     highlights: ["Balcony & Patio", "Tropical Privacy", "Pet Friendly"],
     isPublished: true,
   },
@@ -310,7 +324,12 @@ const initialProducts = [
     price: 899,
     discountPrice: 699,
     stock: 29,
-    images: buildProductGallery("1796450578", "lavender-pot"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450578/greenleaf_products/lavender-pot.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452842/greenleaf_products/lavender-pot-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452842/greenleaf_products/lavender-pot-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452842/greenleaf_products/lavender-pot-pot.jpg"
+    ),
     highlights: ["Fragrant Blooms", "Full Sun Lover", "Pollinator Magnet"],
     isPublished: true,
   },
@@ -321,7 +340,12 @@ const initialProducts = [
     price: 1399,
     discountPrice: 1149,
     stock: 20,
-    images: buildProductGallery("1796450623", "hibiscus-shrub"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450623/greenleaf_products/hibiscus-shrub.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452822/greenleaf_products/hibiscus-shrub-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452827/greenleaf_products/hibiscus-shrub-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452822/greenleaf_products/hibiscus-shrub-pot.jpg"
+    ),
     highlights: ["Continuous Blooms", "Direct Sunlight", "Hardy Shrub"],
     isPublished: true,
   },
@@ -332,7 +356,12 @@ const initialProducts = [
     price: 549,
     discountPrice: 429,
     stock: 42,
-    images: buildProductGallery("1796450671", "echeveria-elegans"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450671/greenleaf_products/echeveria-elegans.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452805/greenleaf_products/echeveria-elegans-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452805/greenleaf_products/echeveria-elegans-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452805/greenleaf_products/echeveria-elegans-pot.jpg"
+    ),
     highlights: ["Geometric Rosette", "Minimal Water", "Sunny Window"],
     isPublished: true,
   },
@@ -343,7 +372,12 @@ const initialProducts = [
     price: 1099,
     discountPrice: 899,
     stock: 25,
-    images: buildProductGallery("1796450736", "jade-plant"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450736/greenleaf_products/jade-plant.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452864/greenleaf_products/jade-plant-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452842/greenleaf_products/jade-plant-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452855/greenleaf_products/jade-plant-pot.jpg"
+    ),
     highlights: ["Woody Bonsai Form", "Drought Hardy", "Low Maintenance"],
     isPublished: true,
   },
@@ -354,7 +388,12 @@ const initialProducts = [
     price: 599,
     discountPrice: 469,
     stock: 36,
-    images: buildProductGallery("1796450779", "haworthia-zebra"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450779/greenleaf_products/haworthia-zebra.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452839/greenleaf_products/haworthia-zebra-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452822/greenleaf_products/haworthia-zebra-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452822/greenleaf_products/haworthia-zebra-pot.jpg"
+    ),
     highlights: ["Pet Friendly", "Compact Desk Plant", "Water Sparingly"],
     isPublished: true,
   },
@@ -365,7 +404,12 @@ const initialProducts = [
     price: 799,
     discountPrice: 649,
     stock: 21,
-    images: buildProductGallery("1796450817", "bunny-ears-cactus"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450817/greenleaf_products/bunny-ears-cactus.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452819/greenleaf_products/bunny-ears-cactus-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452805/greenleaf_products/bunny-ears-cactus-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452805/greenleaf_products/bunny-ears-cactus-pot.jpg"
+    ),
     highlights: ["Sculptural Desert Form", "Bright Sunlight", "Ultra Drought Hardy"],
     isPublished: true,
   },
@@ -376,7 +420,12 @@ const initialProducts = [
     price: 1149,
     discountPrice: 899,
     stock: 34,
-    images: buildProductGallery("1796450852", "nordic-ceramic-planter"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450852/greenleaf_products/nordic-ceramic-planter.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452874/greenleaf_products/nordic-ceramic-planter-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452867/greenleaf_products/nordic-ceramic-planter-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452867/greenleaf_products/nordic-ceramic-planter-pot.jpg"
+    ),
     highlights: ["Drainage Hole", "Bamboo Tray Included", "Matte Stoneware"],
     isPublished: true,
   },
@@ -387,7 +436,12 @@ const initialProducts = [
     price: 999,
     discountPrice: 799,
     stock: 28,
-    images: buildProductGallery("1796450909", "seagrass-basket"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450909/greenleaf_products/seagrass-basket.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452988/greenleaf_products/seagrass-basket-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452939/greenleaf_products/seagrass-basket-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452940/greenleaf_products/seagrass-basket-pot.jpg"
+    ),
     highlights: ["100% Natural Seagrass", "Fits 8-10\" Pots", "Handwoven Finish"],
     isPublished: true,
   },
@@ -398,7 +452,12 @@ const initialProducts = [
     price: 499,
     discountPrice: 399,
     stock: 55,
-    images: buildProductGallery("1796450978", "organic-potting-mix"),
+    images: buildDistinctGallery(
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796450978/greenleaf_products/organic-potting-mix.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452877/greenleaf_products/organic-potting-mix-detail.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452867/greenleaf_products/organic-potting-mix-room.jpg",
+      "https://res.cloudinary.com/fncqn1wg/image/upload/v1796452867/greenleaf_products/organic-potting-mix-pot.jpg"
+    ),
     highlights: ["Root Aeration", "Peat-Free Formula", "Ready to Pot"],
     isPublished: true,
   },
@@ -426,12 +485,12 @@ export async function seedCatalogIfNeeded() {
       catMap[cat.name] = cat._id;
     }
 
-    const existingProducts = await Product.find({}, "name").lean();
-    const existingProductNames = new Set(
-      existingProducts.map((p) => String(p.name || "").trim().toLowerCase())
+    const existingProducts = await Product.find({}, "name images").lean();
+    const existingByName = new Map(
+      existingProducts.map((p) => [String(p.name || "").trim().toLowerCase(), p])
     );
     const missingProducts = initialProducts.filter(
-      (p) => !existingProductNames.has(p.name.trim().toLowerCase())
+      (p) => !existingByName.has(p.name.trim().toLowerCase())
     );
 
     if (missingProducts.length > 0) {
@@ -445,6 +504,27 @@ export async function seedCatalogIfNeeded() {
 
       await Product.insertMany(productsToInsert);
       console.log(`Seeded ${productsToInsert.length} products successfully`);
+    }
+
+    const cropOps = [];
+    for (const seedProd of initialProducts) {
+      const existing = existingByName.get(seedProd.name.trim().toLowerCase());
+      if (
+        existing &&
+        Array.isArray(existing.images) &&
+        existing.images.some((url) => typeof url === "string" && url.includes("/c_fill,g_"))
+      ) {
+        cropOps.push({
+          updateOne: {
+            filter: { _id: existing._id },
+            update: { $set: { images: seedProd.images } },
+          },
+        });
+      }
+    }
+    if (cropOps.length > 0) {
+      await Product.bulkWrite(cropOps);
+      console.log(`Updated ${cropOps.length} product galleries with distinct photos`);
     }
   } catch (error) {
     console.error("Catalog seed check warning:", error.message);
