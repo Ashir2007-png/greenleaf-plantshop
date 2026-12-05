@@ -3,8 +3,8 @@ import Review from "../models/Review.js";
 import { returnedQuantities } from "./returnItems.js";
 import { notifyCustomerOrderEvent } from "./orderNotifications.js";
 
-const DEFAULT_DELAY_MINUTES = 2;
-const POLL_INTERVAL_MS = 20 * 1000;
+const DEFAULT_DELAY_MINUTES = 120;
+const POLL_INTERVAL_MS = 60 * 1000;
 const LOOKBACK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 let schedulerTimer = null;

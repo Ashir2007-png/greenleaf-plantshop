@@ -19,7 +19,7 @@ import {
 
 const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
 
-test("delayed review reminder fires after 2 minutes for unreviewed kept delivered orders", { skip: !mongoUri }, async (t) => {
+test("delayed review reminder fires after 2 hours for unreviewed kept delivered orders", { skip: !mongoUri }, async (t) => {
   assert.match(mongoUri, /^mongodb:\/\/(127\.0\.0\.1|localhost):\d+(?:\/|$)/);
   const dbName = `greenleaf_review_reminder_test_${randomUUID().replaceAll("-", "")}`;
   await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
@@ -30,7 +30,7 @@ test("delayed review reminder fires after 2 minutes for unreviewed kept delivere
 
   process.env.JWT_SECRET = "isolated-reminder-test-secret";
   delete process.env.REVIEW_REMINDER_DELAY_MINUTES;
-  assert.equal(getReviewReminderDelayMs(), 2 * 60 * 1000);
+  assert.equal(getReviewReminderDelayMs(), 120 * 60 * 1000);
 
   await Promise.all([
     Order.init(),
@@ -124,8 +124,8 @@ test("delayed review reminder fires after 2 minutes for unreviewed kept delivere
   });
 
   const now = new Date();
-  const thirtySecondsAgo = new Date(now.getTime() - 30 * 1000);
-  const threeMinutesAgo = new Date(now.getTime() - 3 * 60 * 1000);
+  const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
+  const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
 
   const baseAddr = {
     fullName: "Customer",
@@ -156,10 +156,10 @@ test("delayed review reminder fires after 2 minutes for unreviewed kept delivere
   });
 
   await Order.create([
-    makeOrder(1, buyerFresh, thirtySecondsAgo),
-    makeOrder(2, buyerEligible, threeMinutesAgo),
-    makeOrder(3, buyerReviewed, threeMinutesAgo),
-    makeOrder(4, buyerReturned, threeMinutesAgo, {
+    makeOrder(1, buyerFresh, thirtyMinutesAgo),
+    makeOrder(2, buyerEligible, threeHoursAgo),
+    makeOrder(3, buyerReviewed, threeHoursAgo),
+    makeOrder(4, buyerReturned, threeHoursAgo, {
       returnHistory: [
         {
           reason: "Returned item",
