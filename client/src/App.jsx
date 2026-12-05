@@ -271,6 +271,14 @@ function renderContent(path, onNavigate) {
     );
   }
 
+  if (path === "/admin/reviews") {
+    return (
+      <ProtectedRoute adminOnly={true}>
+        <AdminDashboard initialTab="reviews" />
+      </ProtectedRoute>
+    );
+  }
+
   if (path === "/admin/users") {
     return (
       <ProtectedRoute adminOnly={true}>

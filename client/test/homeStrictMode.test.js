@@ -530,6 +530,18 @@ test("Shop, ProductDetails, and Checkout clear loading when background catalog u
   const detailRequests = new Map();
   globalThis.fetch = async (url) => {
     const str = String(url);
+    if (str.includes("/reviews")) {
+      return new Response(
+        JSON.stringify({
+          summary: { rating: 0, totalReviews: 0, breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } },
+          reviews: [],
+          pagination: { page: 1, totalPages: 1, total: 0, limit: 6 },
+          myReview: null,
+          eligibility: { canReview: false, reason: "" },
+        }),
+        { status: 200 }
+      );
+    }
     if (str.includes("/api/products/prod1")) {
       const deferred = createDeferred();
       const list = detailRequests.get("prod1") || [];

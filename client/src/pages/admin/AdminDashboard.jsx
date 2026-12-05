@@ -9,6 +9,7 @@ import AdminProducts from "../../components/admin/AdminProducts.jsx";
 import AdminOrders from "../../components/admin/AdminOrders.jsx";
 import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
 import AdminOffers from "../../components/admin/AdminOffers.jsx";
+import AdminReviews from "../../components/admin/AdminReviews.jsx";
 import { formatINR, formatOrderDate } from "../../utils/orders.js";
 import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 import { ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
@@ -185,7 +186,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   useEffect(() => {
     function handlePopState() {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
-      const tabs = ["users", "categories", "products", "orders", "coupons", "offers"];
+      const tabs = ["users", "categories", "products", "orders", "coupons", "offers", "reviews"];
       const tab = path === "/admin" ? "dashboard" : path.slice("/admin/".length);
       if (path === "/admin" || (path.startsWith("/admin/") && tabs.includes(tab))) {
         setActiveTab(tab);
@@ -717,6 +718,26 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </svg>
             <span>Offers</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToTab("reviews")}
+            className={`gl-admin-sidebar-item ${
+              activeTab === "reviews" ? "active" : ""
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span>Reviews</span>
+          </button>
         </nav>
 
         <div className="gl-admin-sidebar-section-title">Quick Links</div>
@@ -833,6 +854,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     ? "Coupons & Discounts"
                     : activeTab === "offers"
                     ? "Promotional Offers"
+                    : activeTab === "reviews"
+                    ? "Reviews & Ratings"
                     : "Overview"}
                 </span>
               </div>
@@ -849,6 +872,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Coupons & Discounts"
                   : activeTab === "offers"
                   ? "Promotional Offers"
+                  : activeTab === "reviews"
+                  ? "Ratings & Review Moderation"
                   : "Admin Overview"}
               </h1>
               <p className="gl-admin-page-subtitle">
@@ -864,6 +889,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   ? "Manage promotional coupon codes, discounts, usage limits, and validity periods."
                   : activeTab === "offers"
                   ? "Launch and curate plant-specific or category-wide promotional sales."
+                  : activeTab === "reviews"
+                  ? "Monitor customer product ratings, hide inappropriate feedback with reasons, and remove abusive reviews."
                   : "Overview of customer accounts, security status, and operational metrics."}
               </p>
             </div>
@@ -1596,6 +1623,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
         {activeTab === "offers" && (
           <AdminOffers token={token} refreshKey={tabRefreshKey} />
+        )}
+
+        {activeTab === "reviews" && (
+          <AdminReviews token={token} refreshKey={tabRefreshKey} />
         )}
 
       </main>

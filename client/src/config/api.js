@@ -34,3 +34,5 @@ export const COUPONS_API = `${API_BASE}/coupons`;
 export const ADMIN_COUPONS_API = `${ADMIN_API}/coupons`;
 export const OFFERS_API = `${API_BASE}/offers`;
 export const ADMIN_OFFERS_API = `${ADMIN_API}/offers`;
+export const REVIEWS_API = `${API_BASE}/reviews`;
+export const ADMIN_REVIEWS_API = `${ADMIN_API}/reviews`;

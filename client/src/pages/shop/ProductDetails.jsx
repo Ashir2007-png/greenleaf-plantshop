@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import "./ProductDetails.css";
 import "./Shop.css";
 import Header from "../../components/common/Header.jsx";
+import ProductReviews from "../../components/shop/ProductReviews.jsx";
 
 import { PRODUCTS_API, CART_API, WISHLIST_API } from "../../config/api.js";
 import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
@@ -53,6 +54,24 @@ export default function ProductDetails({ productId: propProductId }) {
       setToastMessage("");
       toastTimerRef.current = null;
     }, 2800);
+  }, []);
+
+  const handleReviewSummaryChange = useCallback((nextSummary) => {
+    if (!nextSummary) return;
+    setProduct((prev) => {
+      if (!prev) return prev;
+      const nextRating = Number(nextSummary.rating || 0);
+      const nextReviews = Number(nextSummary.totalReviews || 0);
+      if (Number(prev.rating || 0) === nextRating && Number(prev.reviews || 0) === nextReviews) {
+        return prev;
+      }
+      return {
+        ...prev,
+        rating: nextRating,
+        reviews: nextReviews,
+        ratingBreakdown: nextSummary.breakdown,
+      };
+    });
   }, []);
 
   useEffect(() => {
@@ -444,6 +463,22 @@ export default function ProductDetails({ productId: propProductId }) {
             </span>
             <h1 className="gl-details-title">{product.name}</h1>
 
+            <a href="#product-reviews" className="gl-details-rating-pill">
+              <svg viewBox="0 0 24 24" className="gl-details-rating-star" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              {Number(product.reviews || 0) > 0 ? (
+                <>
+                  <strong>{Number(product.rating || 0).toFixed(1)}</strong>
+                  <span>
+                    ({product.reviews} {product.reviews === 1 ? "review" : "reviews"})
+                  </span>
+                </>
+              ) : (
+                <span>No reviews yet</span>
+              )}
+            </a>
+
             {product.activeOffer && (
               <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#fef3c7", color: "#92400e", fontSize: "0.82rem", fontWeight: 700, padding: "5px 12px", borderRadius: "8px", margin: "6px 0 12px", border: "1px dashed #f59e0b" }}>
                 <span>Offer: {product.activeOffer.title} ({product.activeOffer.discountPercentage}% OFF)</span>
@@ -662,6 +697,11 @@ export default function ProductDetails({ productId: propProductId }) {
 
           </div>
         </section>
+
+        <ProductReviews
+          productId={product._id}
+          onSummaryChange={handleReviewSummaryChange}
+        />
 
         {related.length > 0 && (
           <section className="gl-related-section">

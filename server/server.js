@@ -15,8 +15,10 @@ import orderRoutes from "./routes/orderRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
 import offerRoutes from "./routes/offerRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
 import Order from "./models/Order.js";
 import Coupon from "./models/Coupon.js";
+import Review from "./models/Review.js";
 import { handleRazorpayWebhook } from "./controllers/orderController.js";
 import { seedCatalogIfNeeded } from "./utils/seedCatalog.js";
 import { migrateDatabaseImagesToCloudinary } from "./utils/cloudinaryManifest.js";
@@ -99,6 +101,7 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/wallet", walletRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/offers", offerRoutes);
+app.use("/api/reviews", reviewRoutes);
 
 app.get("/", (req, res) => {
   res.json({
@@ -119,6 +122,7 @@ async function startServer() {
     await Promise.all([
       seedCatalogIfNeeded().then(() => migrateDatabaseImagesToCloudinary()),
       Order.init(),
+      Review.init().catch(() => {}),
       Coupon.syncIndexes().catch(() => {}),
       mongoose.model("Product").init().catch(() => {}),
       mongoose.model("Offer").init().catch(() => {}),

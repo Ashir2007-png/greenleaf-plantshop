@@ -42,6 +42,12 @@ import {
   toggleOfferStatus,
   deleteOffer,
 } from "../controllers/offerController.js";
+import {
+  deleteAdminReview,
+  getAdminReviews,
+  moderateReview,
+  removeAdminReviewImage,
+} from "../controllers/reviewController.js";
 
 const router = express.Router();
 
@@ -169,5 +175,10 @@ router.post("/offers", createOffer);
 router.put("/offers/:id", updateOffer);
 router.patch("/offers/:id/toggle", toggleOfferStatus);
 router.delete("/offers/:id", deleteOffer);
+
+router.get("/reviews", getAdminReviews);
+router.patch("/reviews/:reviewId/moderate", moderateReview);
+router.delete("/reviews/:reviewId", deleteAdminReview);
+router.delete("/reviews/:reviewId/images", removeAdminReviewImage);
 
 export default router;
