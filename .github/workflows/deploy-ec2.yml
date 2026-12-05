@@ -1,0 +1,60 @@
+name: Deploy to EC2
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install client dependencies and build
+        run: |
+          npm --prefix client ci
+          npm --prefix client run build
+
+      - name: Deploy to EC2 via rsync and SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/greenleaf_deploy_key
+          chmod 600 ~/.ssh/greenleaf_deploy_key
+          SSH_CMD="ssh -i ~/.ssh/greenleaf_deploy_key -o StrictHostKeyChecking=accept-new"
+          rsync -az --delete \
+            --filter='P node_modules/' \
+            --filter='P .env' \
+            --filter='P .env.*' \
+            --filter='P uploads/' \
+            --exclude='.git/' \
+            --exclude='node_modules/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='uploads/' \
+            --exclude='client/dist/' \
+            -e "$SSH_CMD" \
+            ./ "${EC2_USER}@${EC2_HOST}:/home/ubuntu/greenleaf/"
+          rsync -az --delete \
+            -e "$SSH_CMD" \
+            ./client/dist/ "${EC2_USER}@${EC2_HOST}:/home/ubuntu/greenleaf/client/dist/"
+          $SSH_CMD "${EC2_USER}@${EC2_HOST}" bash -s <<'ENDSSH'
+          set -euo pipefail
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+          npm --prefix /home/ubuntu/greenleaf/server install --omit=dev --no-audit --no-fund
+          sudo mkdir -p /var/www/greenleaf
+          sudo rsync -a --delete /home/ubuntu/greenleaf/client/dist/ /var/www/greenleaf/
+          pm2 restart greenleaf-api --update-env
+          pm2 save >/dev/null 2>&1 || true
+          ENDSSH
