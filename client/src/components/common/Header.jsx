@@ -262,7 +262,9 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
     }
-    if (item?.order) {
+    if (item?.link) {
+      navigateTo(item.link);
+    } else if (item?.order) {
       navigateTo(`/orders/${item.order}`);
     } else {
       navigateTo("/orders");
@@ -866,7 +868,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
               handleNotificationClick(target);
             }}
           >
-            Track Order
+            {liveToast.type === "review_reminder" ? "Rate & Review" : "Track Order"}
           </button>
         </div>
       )}

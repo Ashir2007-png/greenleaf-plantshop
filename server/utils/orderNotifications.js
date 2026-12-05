@@ -12,15 +12,35 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-function buildOrderNotificationCopy({ type, order, reason = "" }) {
+function buildOrderNotificationCopy({ type, order, reason = "", product = null, extraCount = 0 }) {
   const orderNumber = order.number || String(order._id || "");
   const cleanReason = typeof reason === "string" ? reason.trim() : "";
 
   switch (type) {
+    case "review_reminder": {
+      const productName = product?.name || "your plants";
+      const suffix = extraCount > 0 ? ` (+${extraCount} more)` : "";
+      const targetLink = product?.product
+        ? `/product/${String(product.product)}#product-reviews`
+        : `/orders/${String(order._id)}`;
+      return {
+        type: "review_reminder",
+        status: "Rate & Review",
+        link: targetLink,
+        title: `How is your ${productName}?`,
+        message: `You received ${productName}${suffix} from order #${orderNumber}. Tap to leave a star rating and review photo!`,
+        emailSubject: `How is your ${productName}? Share a review — GreenLeaf`,
+        emailHeadline: "Share Your Experience With Your New Plant",
+        emailMessage: `Hi! Your order <strong>#${escapeHtml(orderNumber)}</strong> arrived a short while ago. We would love to know how <strong>${escapeHtml(productName)}</strong>${suffix ? escapeHtml(suffix) : ""} is settling in — your star rating and photo help fellow plant lovers choose with confidence!`,
+        emailItems: product ? [{ name: productName, quantity: product.quantity || 1 }] : [],
+        actionLabel: "Rate & Review",
+      };
+    }
     case "order_confirmed":
       return {
         type,
         status: order.status || "Confirmed",
+        link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Confirmed`,
         message: "Thank you for your order! Our nursery team is preparing your plants for dispatch.",
         emailSubject: `Order #${orderNumber} Confirmed — GreenLeaf`,
@@ -31,6 +51,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "order_shipped",
         status: "Shipped",
+        link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Shipped`,
         message: cleanReason
           ? `Your order has been dispatched (${cleanReason}). Track delivery live in your orders page.`
@@ -43,6 +64,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "order_out_for_delivery",
         status: "Out for Delivery",
+        link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Out for Delivery`,
         message: cleanReason
           ? `Our delivery partner is heading to your address today (${cleanReason}).`
@@ -55,16 +77,18 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "order_delivered",
         status: "Delivered",
+        link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Delivered`,
-        message: "Your order has been delivered! Enjoy your greenery and share a rating when you settle it in.",
+        message: "Your order has been delivered! Enjoy your greenery — we'll also nudge you shortly to share a rating.",
         emailSubject: `Order #${orderNumber} Delivered — GreenLeaf`,
         emailHeadline: "Your GreenLeaf Order Has Arrived!",
-        emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been marked as <strong>Delivered</strong>. We hope your new plants bring joy to your space! You can now rate and review them on the product page.`,
+        emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been marked as <strong>Delivered</strong>. We hope your new plants bring joy to your space!`,
       };
     case "Cancelled":
       return {
         type: "order_cancelled",
         status: "Cancelled",
+        link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Cancelled`,
         message: cleanReason
           ? `Order cancelled: ${cleanReason}. Any eligible refund has been initiated.`
@@ -78,6 +102,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "return_approved",
         status: "Returned",
+        link: `/orders/${String(order._id)}`,
         title: `Return Approved for #${orderNumber}`,
         message: cleanReason
           ? `Your return request was approved (${cleanReason}). Refund processing has started.`
@@ -90,6 +115,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "return_rejected",
         status: order.status || "Delivered",
+        link: `/orders/${String(order._id)}`,
         title: `Return Update for #${orderNumber}`,
         message: cleanReason
           ? `Your return request could not be approved: ${cleanReason}.`
@@ -102,6 +128,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "refund_processed",
         status: order.status || "Refunded",
+        link: `/orders/${String(order._id)}`,
         title: `Refund Completed for #${orderNumber}`,
         message: "Your refund has been processed. Funds will reflect in your account or GreenLeaf Wallet shortly.",
         emailSubject: `Refund Processed for Order #${orderNumber} — GreenLeaf`,
@@ -112,6 +139,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "refund_failed",
         status: order.status || "Refund Pending",
+        link: `/orders/${String(order._id)}`,
         title: `Refund Attention Needed for #${orderNumber}`,
         message: "Automatic gateway refund needs review. Please check your order page or contact GreenLeaf support.",
         emailSubject: `Refund Update for Order #${orderNumber} — GreenLeaf`,
@@ -122,6 +150,7 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
       return {
         type: "order_update",
         status: order.status || "",
+        link: `/orders/${String(order._id)}`,
         title: `Update on Order #${orderNumber}`,
         message: order.status
           ? `Your order status is now ${order.status}.`
@@ -133,16 +162,24 @@ function buildOrderNotificationCopy({ type, order, reason = "" }) {
   }
 }
 
-export async function notifyCustomerOrderEvent({ type, order, reason = "" } = {}) {
+export async function notifyCustomerOrderEvent({
+  type,
+  order,
+  reason = "",
+  product = null,
+  extraCount = 0,
+} = {}) {
   try {
     if (!order || !order.user || !order._id) return null;
 
-    const copy = buildOrderNotificationCopy({ type, order, reason });
+    const copy = buildOrderNotificationCopy({ type, order, reason, product, extraCount });
     const orderNumber = order.number || String(order._id);
 
     const created = await Notification.create({
       user: order.user,
       order: order._id,
+      product: product?.product || null,
+      link: copy.link || `/orders/${String(order._id)}`,
       orderNumber,
       type: copy.type,
       status: copy.status,
@@ -153,6 +190,8 @@ export async function notifyCustomerOrderEvent({ type, order, reason = "" } = {}
     const payload = {
       _id: String(created._id),
       order: String(created.order),
+      product: created.product ? String(created.product) : null,
+      link: created.link || "",
       orderNumber: created.orderNumber,
       type: created.type,
       status: created.status,
@@ -180,7 +219,8 @@ export async function notifyCustomerOrderEvent({ type, order, reason = "" } = {}
             .split(",")[0]
             .trim()
             .replace(/\/$/, "");
-          const orderUrl = `${baseClientUrl}/orders/${String(order._id)}`;
+          const actionPath = copy.link || `/orders/${String(order._id)}`;
+          const orderUrl = `${baseClientUrl}${actionPath.startsWith("/") ? actionPath : `/${actionPath}`}`;
           const html = formatOrderStatusEmail({
             customerName: recipientName,
             orderNumber,
@@ -188,8 +228,9 @@ export async function notifyCustomerOrderEvent({ type, order, reason = "" } = {}
             headline: copy.emailHeadline,
             message: copy.emailMessage,
             orderUrl,
-            items: Array.isArray(order.items) ? order.items : [],
-            total: order.total,
+            items: copy.emailItems || (Array.isArray(order.items) ? order.items : []),
+            total: type === "review_reminder" ? undefined : order.total,
+            actionLabel: copy.actionLabel,
           });
           await sendEmail(recipientEmail, copy.emailSubject, copy.message, html);
         })

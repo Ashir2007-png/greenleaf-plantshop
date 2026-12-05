@@ -28,6 +28,10 @@ import { closeAllCatalogEventStreams } from "./utils/catalogEvents.js";
 import { closeAllOrderEventStreams } from "./utils/orderEvents.js";
 import { warmCatalogCache } from "./controllers/productController.js";
 import { warmCategoryCache } from "./controllers/categoryController.js";
+import {
+  startReviewReminderScheduler,
+  stopReviewReminderScheduler,
+} from "./utils/reviewReminderScheduler.js";
 
 dotenv.config({ quiet: true });
 
@@ -138,6 +142,7 @@ async function startServer() {
 
     server = app.listen(PORT, () => {
       console.log(`Server running at http://localhost:${PORT}`);
+      startReviewReminderScheduler();
     });
 
     server.on("error", async (error) => {
@@ -159,6 +164,7 @@ async function gracefulShutdown(signal, { rethrow = false } = {}) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}. Shutting down gracefully...`);
+  stopReviewReminderScheduler();
   closeAllCatalogEventStreams();
   closeAllOrderEventStreams();
 

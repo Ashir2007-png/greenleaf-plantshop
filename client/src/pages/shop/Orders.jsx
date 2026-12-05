@@ -691,6 +691,14 @@ export default function Orders({ orderId = null }) {
                             })()}
                             {!["Cancelled", "Returned"].includes(order.status) && item.quantity > returned[idx] && (
                               <div className="gl-return-item-action">
+                                {order.status === "Delivered" && (
+                                  <a
+                                    href={`/product/${item.product}#product-reviews`}
+                                    className="gl-order-review-btn"
+                                  >
+                                    &#9733; Rate &amp; Review
+                                  </a>
+                                )}
                                 <button
                                   type="button"
                                   className="gl-return-item-button"

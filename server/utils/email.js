@@ -127,10 +127,12 @@ export function formatOrderStatusEmail({
   orderUrl,
   items = [],
   total,
+  actionLabel = "View Order Status",
 }) {
   const safeName = String(customerName || "Plant Lover").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const safeStatus = String(status || "Updated").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const safeOrderNo = String(orderNumber || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeAction = String(actionLabel || "View Order Status").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const itemRows = (items || [])
     .slice(0, 6)
     .map((item) => {
@@ -180,7 +182,7 @@ export function formatOrderStatusEmail({
                   : ""
               }
               <div style="text-align: center; margin: 22px 0;">
-                <a href="${orderUrl}" style="background-color: #2d6a4f; color: #ffffff; padding: 13px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;" target="_blank">View Order Status</a>
+                <a href="${orderUrl}" style="background-color: #2d6a4f; color: #ffffff; padding: 13px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;" target="_blank">${safeAction}</a>
               </div>
             </td>
           </tr>

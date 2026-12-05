@@ -776,6 +776,24 @@
   font-weight: 700;
   cursor: pointer;
 }
+.gl-order-review-btn {
+  margin-top: 9px;
+  padding: 6px 12px;
+  border: 1px solid #214c34;
+  border-radius: 7px;
+  background: #214c34;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gl-order-review-btn:hover {
+  background: #173827;
+}
 .gl-return-item-action {
   display: flex;
   flex-wrap: wrap;

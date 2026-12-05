@@ -90,6 +90,7 @@ const orderSchema = new mongoose.Schema(
     cancellationReason: String,
     cancelledAt: Date,
     deliveredAt: Date,
+    reviewReminderSentAt: { type: Date, default: null },
     returnRequest: { type: returnSchema, default: undefined },
     returnHistory: { type: [returnSchema], default: [] },
     payment: {
@@ -115,6 +116,7 @@ orderSchema.index({ user: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ status: 1, createdAt: -1, _id: -1 });
 orderSchema.index({ createdAt: -1, _id: -1 });
 orderSchema.index({ "returnRequest.status": 1, createdAt: -1 });
+orderSchema.index({ status: 1, reviewReminderSentAt: 1, deliveredAt: 1 });
 orderSchema.index({ "payment.gatewayOrderId": 1 }, { unique: true, sparse: true });
 orderSchema.index({ "payment.gatewayPaymentId": 1 }, { unique: true, sparse: true });
 

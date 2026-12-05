@@ -13,6 +13,16 @@ const notificationSchema = new mongoose.Schema(
       ref: "Order",
       required: true,
     },
+    product: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Product",
+      default: null,
+    },
+    link: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     orderNumber: {
       type: String,
       required: true,

@@ -130,6 +130,13 @@ export default function ProductDetails({ productId: propProductId }) {
   }, [productId, catalogRevision]);
 
   useEffect(() => {
+    if (!loading && product && typeof window !== "undefined" && window.location.hash === "#product-reviews") {
+      const target = document.getElementById("product-reviews");
+      target?.scrollIntoView?.({ behavior: "smooth" });
+    }
+  }, [loading, product]);
+
+  useEffect(() => {
     if (!loading && (error || !product)) {
       if (redirectCountdown <= 0) {
         navigateTo("/shop", { replace: true });
