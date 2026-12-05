@@ -68,6 +68,22 @@ export function broadcastOrderChange(userId) {
   }
 }
 
+export function broadcastUserNotification(userId, payload) {
+  if (!userId || !payload) return;
+  const clients = clientsByUser.get(String(userId));
+  if (!clients) return;
+  const frame = `event: order-notification\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of Array.from(clients)) {
+    try {
+      client.write(frame);
+      client.flush?.();
+    } catch {
+      cleanupByClient.get(client)?.();
+      try { client.end(); } catch {}
+    }
+  }
+}
+
 export function streamAdminOrderEvents(req, res) {
   registerSseStream(req, res, adminClients, adminCleanupByClient);
 }

@@ -25,6 +25,7 @@ import { buildInvoicePdfBuffer } from "../utils/invoicePdf.js";
 import { creditWallet, getOrCreateWallet } from "../utils/walletService.js";
 import { validateReturnItems, returnRefundAmount } from "../utils/returnItems.js";
 import { emitAdminOrderEvent } from "../utils/orderEvents.js";
+import { notifyCustomerOrderEvent } from "../utils/orderNotifications.js";
 
 function handleOrderError(res, err, fallbackMessage) {
   if (err instanceof OrderError || err instanceof CartError) {
@@ -122,6 +123,7 @@ export async function placeOrder(req, res) {
     const isConfirmed = result.order?.status === "Confirmed" || result.order?.payment?.status === "paid";
     if (!result.idempotent && result.order && (isConfirmed || result.order.payment?.method === "cod")) {
       emitAdminOrderEvent({ type: "order_placed", order: result.order });
+      await notifyCustomerOrderEvent({ type: "order_confirmed", order: result.order });
     }
     return res.status(result.idempotent ? 200 : 201).json({
       message: result.idempotent
@@ -225,6 +227,7 @@ export async function verifyOrderPayment(req, res) {
 
     if (result.order && !result.alreadyProcessed) {
       emitAdminOrderEvent({ type: "order_placed", order: result.order });
+      await notifyCustomerOrderEvent({ type: "order_confirmed", order: result.order });
     }
 
     return res.json({
@@ -330,6 +333,7 @@ export async function retryOrderPayment(req, res) {
         });
         if (confirmed.order && !confirmed.alreadyProcessed) {
           emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+          await notifyCustomerOrderEvent({ type: "order_confirmed", order: confirmed.order });
         }
         return res.json({ ...confirmed, alreadyPaid: true });
       }
@@ -362,6 +366,7 @@ export async function retryOrderPayment(req, res) {
           });
           if (confirmed.order && !confirmed.alreadyProcessed) {
             emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+            await notifyCustomerOrderEvent({ type: "order_confirmed", order: confirmed.order });
           }
           return res.json({ ...confirmed, alreadyPaid: true });
         }
@@ -506,6 +511,7 @@ export async function handleRazorpayWebhook(req, res) {
           });
           if (confirmed?.order && !confirmed?.alreadyProcessed) {
             emitAdminOrderEvent({ type: "order_placed", order: confirmed.order });
+            await notifyCustomerOrderEvent({ type: "order_confirmed", order: confirmed.order });
           }
         } catch (err) {
           if (err instanceof OrderError && err.status === 409) {
@@ -656,6 +662,7 @@ export async function cancelMyOrder(req, res) {
 
     if (!result.alreadyCancelled && result.order) {
       emitAdminOrderEvent({ type: "order_cancelled", order: result.order, reason });
+      await notifyCustomerOrderEvent({ type: "Cancelled", order: result.order, reason });
     }
 
     return res.json({

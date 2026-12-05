@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import "./Header.css";
 import GreenLeafLogo from "./GreenLeafLogo.jsx";
-import { AUTH_API, CART_API, WISHLIST_API } from "../../config/api.js";
+import { AUTH_API, CART_API, NOTIFICATIONS_API, ORDERS_API, WISHLIST_API } from "../../config/api.js";
 import { cachedFetch, invalidateClientCache } from "../../utils/cachedFetch.js";
 import { navigateTo } from "../../utils/navigation.js";
 import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { subscribeToUserNotifications } from "../../utils/orderUpdates.js";
 import {
   clearAuthStorage,
   getAuthToken,
@@ -22,6 +23,12 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   const [wishlistCount, setWishlistCount] = useState(0);
   const [imgError, setImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [liveToast, setLiveToast] = useState(null);
+  const notifWrapRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   const rawToken = typeof window !== "undefined" ? getAuthToken() : null;
   const token = isTokenUsable(rawToken) ? rawToken : null;
@@ -155,6 +162,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   useEffect(() => {
     function handleNavigate() {
       setMobileMenuOpen(false);
+      setNotifOpen(false);
     }
     window.addEventListener("greenleaf-navigate", handleNavigate);
     window.addEventListener("popstate", handleNavigate);
@@ -163,6 +171,130 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
       window.removeEventListener("popstate", handleNavigate);
     };
   }, []);
+
+  useEffect(() => {
+    if (!token || currentUser?.role === "admin") {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+
+    let active = true;
+
+    async function loadNotifications() {
+      try {
+        const res = await fetch(NOTIFICATIONS_API, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (!active || !res.ok) return;
+        const data = await res.json();
+        if (!active) return;
+        if (Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+        if (typeof data.unreadCount === "number") {
+          setUnreadCount(data.unreadCount);
+        }
+      } catch {}
+    }
+
+    loadNotifications();
+
+    const stopStream = subscribeToUserNotifications({
+      url: `${ORDERS_API}/events`,
+      getToken: () => {
+        const current = getAuthToken();
+        return isTokenUsable(current) ? current : null;
+      },
+      onNotification: (incoming) => {
+        if (!active || !incoming?._id) return;
+        setNotifications((prev) => {
+          if (prev.some((n) => n._id === incoming._id)) return prev;
+          return [incoming, ...prev].slice(0, 20);
+        });
+        setUnreadCount((c) => c + 1);
+        setLiveToast(incoming);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => {
+          setLiveToast(null);
+          toastTimerRef.current = null;
+        }, 7000);
+      },
+      onReconnect: () => {
+        loadNotifications();
+      },
+    });
+
+    return () => {
+      active = false;
+      stopStream();
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, [token, currentUser?.role]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    function handleOutsideClick(event) {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".gl-store-notif-area")) {
+        return;
+      }
+      setNotifOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [notifOpen]);
+
+  async function handleNotificationClick(item) {
+    setNotifOpen(false);
+    setMobileMenuOpen(false);
+    if (token && item?._id && !item.isRead) {
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === item._id ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      fetch(`${NOTIFICATIONS_API}/${item._id}/read`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+    if (item?.order) {
+      navigateTo(`/orders/${item.order}`);
+    } else {
+      navigateTo("/orders");
+    }
+  }
+
+  async function handleMarkAllRead() {
+    if (!token) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
+    fetch(`${NOTIFICATIONS_API}/read-all`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+  }
+
+  function formatNotifTime(value) {
+    if (!value) return "";
+    const diffMs = Date.now() - new Date(value).getTime();
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    try {
+      return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(
+        new Date(value)
+      );
+    } catch {
+      return "";
+    }
+  }
 
   function handleSearchSubmit(e) {
     e.preventDefault();
@@ -205,6 +337,34 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
           </a>
 
           <div className="gl-store-mobile-quick">
+            {token && currentUser?.role !== "admin" && (
+              <button
+                type="button"
+                className="gl-store-mobile-icon-btn gl-store-notif-area"
+                aria-label={`Notifications (${unreadCount})`}
+                title="Notifications"
+                onClick={() => setNotifOpen((prev) => !prev)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="gl-store-mobile-badge">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {currentUser?.role !== "admin" && (
               <a
                 href="/cart"
@@ -416,6 +576,37 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
               </a>
             )}
 
+            {token && currentUser?.role !== "admin" && (
+              <div className="gl-store-notif-wrap gl-store-notif-area" ref={notifWrapRef}>
+                <button
+                  type="button"
+                  className="gl-store-notif-btn"
+                  aria-label={`Notifications (${unreadCount})`}
+                  title="Order Notifications"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{ width: "17px", height: "17px" }}
+                    aria-hidden="true"
+                  >
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  {unreadCount > 0 && (
+                    <span className="gl-store-notif-badge">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
             {token ? (
               <div className="gl-store-account-wrap">
                 <a
@@ -600,7 +791,85 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             </nav>
           </div>
         )}
+
+        {notifOpen && token && currentUser?.role !== "admin" && (
+          <div className="gl-store-notif-dropdown gl-store-notif-area" role="dialog" aria-label="Order notifications">
+            <div className="gl-store-notif-head">
+              <strong>Order Updates</strong>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  className="gl-store-notif-mark-all"
+                  onClick={handleMarkAllRead}
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+            <div className="gl-store-notif-list">
+              {notifications.length === 0 ? (
+                <div className="gl-store-notif-empty">
+                  No notifications yet. Shipping and delivery updates will appear here.
+                </div>
+              ) : (
+                notifications.map((item) => (
+                  <button
+                    key={item._id}
+                    type="button"
+                    className={`gl-store-notif-item ${!item.isRead ? "unread" : ""}`}
+                    onClick={() => handleNotificationClick(item)}
+                  >
+                    <div className="gl-store-notif-item-top">
+                      <span className="gl-store-notif-title">
+                        {!item.isRead && <span className="gl-store-notif-dot" />}
+                        {item.title}
+                      </span>
+                      <span className="gl-store-notif-time">
+                        {formatNotifTime(item.createdAt)}
+                      </span>
+                    </div>
+                    <p className="gl-store-notif-msg">{item.message}</p>
+                    {item.status && (
+                      <span className="gl-store-notif-status-tag">{item.status}</span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </header>
+
+      {liveToast && (
+        <div className="gl-user-live-toast" role="status">
+          <div className="gl-user-live-toast-head">
+            <span className="gl-user-live-toast-badge">
+              {liveToast.status || "Order Update"}
+            </span>
+            <button
+              type="button"
+              className="gl-user-live-toast-close"
+              onClick={() => setLiveToast(null)}
+              aria-label="Close live notification"
+            >
+              &times;
+            </button>
+          </div>
+          <strong>{liveToast.title}</strong>
+          <p>{liveToast.message}</p>
+          <button
+            type="button"
+            className="gl-user-live-toast-link"
+            onClick={() => {
+              const target = liveToast;
+              setLiveToast(null);
+              handleNotificationClick(target);
+            }}
+          >
+            Track Order
+          </button>
+        </div>
+      )}
     </>
   );
 }

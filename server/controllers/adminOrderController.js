@@ -2,6 +2,7 @@ import Order, { fulfillmentStatuses } from "../models/Order.js";
 import { catalogSearch, isObjectId, queryText } from "../utils/catalog.js";
 import { OrderError } from "../utils/razorpay.js";
 import { broadcastOrderChange } from "../utils/orderEvents.js";
+import { notifyCustomerOrderEvent } from "../utils/orderNotifications.js";
 import {
   advanceOrderStatus,
   decideReturnRequest,
@@ -139,6 +140,9 @@ export async function updateAdminOrderStatus(req, res) {
     });
 
     broadcastOrderChange(result.order?.user);
+    if (!result.alreadyUpdated && !result.alreadyCancelled && result.order) {
+      await notifyCustomerOrderEvent({ type: targetStatus, order: result.order, reason });
+    }
 
     return res.json({
       message: result.alreadyUpdated || result.alreadyCancelled
@@ -169,6 +173,13 @@ export async function reviewAdminReturnRequest(req, res) {
     });
 
     broadcastOrderChange(result.order?.user);
+    if (!result.alreadyProcessed && result.order) {
+      await notifyCustomerOrderEvent({
+        type: decision === "approved" ? "return_approved" : "return_rejected",
+        order: result.order,
+        reason: adminNote,
+      });
+    }
 
     return res.json({
       message:
@@ -205,6 +216,12 @@ export async function syncAdminOrderRefund(req, res) {
     const updated = await processRazorpayRefund(order._id, req.user._id, "admin");
     broadcastOrderChange(updated?.user);
     const status = updated?.payment?.refundStatus || "unknown";
+    if (updated && (status === "processed" || status === "failed")) {
+      await notifyCustomerOrderEvent({
+        type: status === "processed" ? "refund_processed" : "refund_failed",
+        order: updated,
+      });
+    }
     const message = status === "processed"
       ? "Refund processed successfully"
       : status === "processing"

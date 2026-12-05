@@ -118,7 +118,87 @@ export function formatLinkEmail({ title, headline, message, actionText, actionUr
 </html>`;
 }
 
+export function formatOrderStatusEmail({
+  customerName,
+  orderNumber,
+  status,
+  headline,
+  message,
+  orderUrl,
+  items = [],
+  total,
+}) {
+  const safeName = String(customerName || "Plant Lover").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeStatus = String(status || "Updated").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeOrderNo = String(orderNumber || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const itemRows = (items || [])
+    .slice(0, 6)
+    .map((item) => {
+      const name = String(item?.name || "Plant").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const qty = Number(item?.quantity || 1);
+      return `<tr>
+        <td style="padding: 8px 0; border-bottom: 1px solid #edf2ef; font-size: 14px; color: #1b4332;">${name}</td>
+        <td style="padding: 8px 0; border-bottom: 1px solid #edf2ef; font-size: 14px; color: #4a5568; text-align: right;">Qty ${qty}</td>
+      </tr>`;
+    })
+    .join("");
+  const totalBlock =
+    typeof total === "number"
+      ? `<p style="margin: 12px 0 0; font-size: 14px; font-weight: 700; color: #1b4332; text-align: right;">Order Total: ₹${Number(total).toFixed(2)}</p>`
+      : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GreenLeaf Order #${safeOrderNo}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f7f4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #2d3748; line-height: 1.6;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f4f7f4; padding: 32px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8e0;" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="background-color: #1b4332; padding: 26px 32px; text-align: center;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700; letter-spacing: 0.5px;">GreenLeaf</h1>
+              <p style="margin: 6px 0 0; color: #b7e4c7; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase;">Order Status Notification</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px 32px 24px;">
+              <p style="margin: 0 0 10px; font-size: 14px; color: #4a5568;">Hi ${safeName},</p>
+              <span style="display: inline-block; background-color: #e6f4ea; color: #1b4332; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${safeStatus}</span>
+              <h2 style="margin: 14px 0 10px; color: #1b4332; font-size: 20px; font-weight: 700;">${headline}</h2>
+              <p style="margin: 0 0 20px; color: #4a5568; font-size: 15px;">${message}</p>
+              ${
+                itemRows
+                  ? `<div style="background-color: #f8fbf8; border: 1px solid #e2ebe3; border-radius: 10px; padding: 14px 16px; margin-bottom: 22px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${itemRows}</table>
+                      ${totalBlock}
+                    </div>`
+                  : ""
+              }
+              <div style="text-align: center; margin: 22px 0;">
+                <a href="${orderUrl}" style="background-color: #2d6a4f; color: #ffffff; padding: 13px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block;" target="_blank">View Order Status</a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f8fafc; padding: 18px 32px; border-top: 1px solid #edf2f7; text-align: center;">
+              <p style="margin: 0; color: #94a3b8; font-size: 12px;">© 2026 GreenLeaf Botanical Sanctuary. All rights reserved.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 export async function sendEmail(to, subject, text, html) {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !to) return;
   await emailTransporter.sendMail({
     from: {
       name: "GreenLeaf Botanical Sanctuary",

@@ -125,3 +125,24 @@ export function subscribeToAdminOrderEvents({
     retryDelay,
   });
 }
+
+export function subscribeToUserNotifications({
+  url,
+  getToken,
+  onNotification,
+  onReconnect,
+  fetcher = fetch,
+  retryDelay = 1000,
+}) {
+  return subscribeToOrderStream({
+    url,
+    getToken,
+    eventName: "order-notification",
+    onConnect: (connections) => {
+      if (connections > 1) onReconnect?.();
+    },
+    onEvent: onNotification,
+    fetcher,
+    retryDelay,
+  });
+}
