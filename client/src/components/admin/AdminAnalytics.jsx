@@ -9,8 +9,18 @@ const RANGE_OPTIONS = [
   { id: "this_month", label: "This Month" },
   { id: "last_month", label: "Last Month" },
   { id: "this_year", label: "This Year" },
-  { id: "custom", label: "Custom Range" },
+  { id: "custom", label: "Custom" },
 ];
+
+const STATUS_DOT_COLORS = {
+  Delivered: "#16a34a",
+  Shipped: "#2563eb",
+  "Out for Delivery": "#0891b2",
+  Confirmed: "#47764d",
+  Pending: "#d97706",
+  Cancelled: "#dc2626",
+  Returned: "#7c3aed",
+};
 
 export default function AdminAnalytics({ token, refreshKey = 0 }) {
   const [range, setRange] = useState("this_month");
@@ -77,7 +87,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.message || "Could not save target");
-      setNotice("Monthly sales target updated.");
+      setNotice("Monthly sales target saved.");
       await fetchAnalytics();
     } catch (err) {
       setError(err.message || "Failed to save target");
@@ -123,16 +133,22 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
   const inv = data?.inventory || {};
   const dailyMax = Math.max(1, ...(data?.dailySales || []).map((d) => d.netSales || 0));
   const monthlyMax = Math.max(1, ...(data?.monthlySeries || []).map((m) => m.netSales || 0));
+  const totalCatRevenue = Math.max(
+    1,
+    ...(data?.topCategories || []).map((c) => c.netRevenue || 0)
+  );
 
   return (
-    <div className="gl-analytics-page">
-      <div className="gl-analytics-toolbar">
-        <div className="gl-analytics-range-pills">
+    <div className="gl-an-wrap">
+      <div className="gl-an-topbar">
+        <div className="gl-an-segmented" role="tablist" aria-label="Date range">
           {RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
-              className={`gl-analytics-pill ${range === opt.id ? "active" : ""}`}
+              role="tab"
+              aria-selected={range === opt.id}
+              className={`gl-an-seg-btn ${range === opt.id ? "active" : ""}`}
               onClick={() => setRange(opt.id)}
             >
               {opt.label}
@@ -140,131 +156,192 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
           ))}
         </div>
 
-        {range === "custom" && (
-          <div className="gl-analytics-custom-dates">
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              aria-label="Start date"
-            />
-            <span>to</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              aria-label="End date"
-            />
-          </div>
-        )}
+        <div className="gl-an-topbar-right">
+          {range === "custom" && (
+            <div className="gl-an-date-range">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                aria-label="Start date"
+              />
+              <span>to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                aria-label="End date"
+              />
+            </div>
+          )}
 
-        <div className="gl-analytics-exports">
-          <button
-            type="button"
-            className="gl-analytics-export-btn"
-            disabled={loading || Boolean(exporting)}
-            onClick={() => handleExport("csv")}
-          >
-            {exporting === "csv" ? "Exporting..." : "Export Excel (CSV)"}
-          </button>
-          <button
-            type="button"
-            className="gl-analytics-export-btn primary"
-            disabled={loading || Boolean(exporting)}
-            onClick={() => handleExport("pdf")}
-          >
-            {exporting === "pdf" ? "Exporting..." : "Export PDF"}
-          </button>
+          <div className="gl-an-export-group">
+            <button
+              type="button"
+              className="gl-an-btn"
+              disabled={loading || Boolean(exporting)}
+              onClick={() => handleExport("csv")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>{exporting === "csv" ? "Exporting..." : "Excel (CSV)"}</span>
+            </button>
+            <button
+              type="button"
+              className="gl-an-btn primary"
+              disabled={loading || Boolean(exporting)}
+              onClick={() => handleExport("pdf")}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+              <span>{exporting === "pdf" ? "Exporting..." : "PDF Report"}</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {data?.meta?.basisNote && (
-        <div className="gl-analytics-basis-note">
-          <strong>Accounting Rule ({data.meta.startDate} to {data.meta.endDate}):</strong>{" "}
-          {data.meta.basisNote} {data.meta.costNote}
+      {data?.meta && (
+        <div className="gl-an-meta-bar">
+          <span className="gl-an-period-chip">
+            {data.meta.startDate} &rarr; {data.meta.endDate}
+          </span>
+          <span className="gl-an-meta-text">
+            Order Date (IST) &middot; Excludes Pending, Failed &amp; Cancelled &middot; Deducts Discounts &amp; Returns
+          </span>
         </div>
       )}
 
       {error && (
-        <div className="gl-analytics-alert error" role="alert">
+        <div className="gl-an-banner error" role="alert">
           <span>{error}</span>
           <button type="button" onClick={() => setError("")}>&times;</button>
         </div>
       )}
 
       {notice && (
-        <div className="gl-analytics-alert success" role="status">
+        <div className="gl-an-banner success" role="status">
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice("")}>&times;</button>
         </div>
       )}
 
       {loading && !data ? (
-        <div className="gl-analytics-loading">Computing sales analytics...</div>
+        <div className="gl-an-skeleton-grid">
+          <div className="gl-an-skeleton" />
+          <div className="gl-an-skeleton" />
+          <div className="gl-an-skeleton" />
+          <div className="gl-an-skeleton" />
+        </div>
       ) : data ? (
         <>
-          <div className="gl-analytics-kpi-grid">
-            <div className="gl-analytics-kpi">
-              <span>Gross Sales</span>
-              <strong>{formatINR(ov.grossSales || 0)}</strong>
-              <small>Before discounts &amp; refunds</small>
-            </div>
-            <div className="gl-analytics-kpi highlight">
-              <span>Net Sales (Excl. Tax)</span>
-              <strong>{formatINR(ov.netSales || 0)}</strong>
-              <small>Discounts: -{formatINR(ov.totalDiscount || 0)} | Refunds: -{formatINR(ov.totalRefunded || 0)}</small>
-            </div>
-            <div className="gl-analytics-kpi profit">
-              <span>Net Profit</span>
-              <strong>{formatINR(ov.netProfit || 0)}</strong>
-              <small>Margin: {ov.profitMarginPct || 0}%</small>
-            </div>
-            <div className="gl-analytics-kpi">
-              <span>Recognized Orders</span>
-              <strong>{ov.totalOrders || 0}</strong>
-              <small>AOV: {formatINR(ov.avgOrderValue || 0)}</small>
-            </div>
-            <div className="gl-analytics-kpi">
-              <span>Products Sold</span>
-              <strong>{ov.productsSold || 0}</strong>
-              <small>Returned Orders: {ov.returnedOrdersCount || 0}</small>
-            </div>
-            <div className="gl-analytics-kpi">
-              <span>Tax Liability (GST)</span>
+          <div className="gl-an-hero-kpis">
+            <article className="gl-an-kpi-card">
+              <div className="gl-an-kpi-top">
+                <span>Gross Sales</span>
+                <span className="gl-an-kpi-tag">Pre-discount</span>
+              </div>
+              <div className="gl-an-kpi-value">{formatINR(ov.grossSales || 0)}</div>
+              <div className="gl-an-kpi-sub">Total item value before deductions</div>
+            </article>
+
+            <article className="gl-an-kpi-card primary">
+              <div className="gl-an-kpi-top">
+                <span>Net Sales (Excl. Tax)</span>
+                <span className="gl-an-kpi-tag green">Recognized</span>
+              </div>
+              <div className="gl-an-kpi-value">{formatINR(ov.netSales || 0)}</div>
+              <div className="gl-an-kpi-sub">
+                -{formatINR(ov.totalDiscount || 0)} discount &middot; -{formatINR(ov.totalRefunded || 0)} refund
+              </div>
+            </article>
+
+            <article className="gl-an-kpi-card">
+              <div className="gl-an-kpi-top">
+                <span>Net Profit</span>
+                <span className="gl-an-kpi-tag">{ov.profitMarginPct || 0}% margin</span>
+              </div>
+              <div className="gl-an-kpi-value">{formatINR(ov.netProfit || 0)}</div>
+              <div className="gl-an-kpi-sub">After estimated product COGS</div>
+            </article>
+
+            <article className="gl-an-kpi-card">
+              <div className="gl-an-kpi-top">
+                <span>Orders &amp; AOV</span>
+                <span className="gl-an-kpi-tag">{ov.productsSold || 0} qty</span>
+              </div>
+              <div className="gl-an-kpi-value">{ov.totalOrders || 0} orders</div>
+              <div className="gl-an-kpi-sub">Avg {formatINR(ov.avgOrderValue || 0)} / order</div>
+            </article>
+          </div>
+
+          <div className="gl-an-mini-strip">
+            <div className="gl-an-mini-item">
+              <span>GST Liability</span>
               <strong>{formatINR(ov.taxLiability || 0)}</strong>
-              <small>Shipping Collected: {formatINR(ov.shippingCollected || 0)}</small>
+            </div>
+            <div className="gl-an-mini-item">
+              <span>Shipping Collected</span>
+              <strong>{formatINR(ov.shippingCollected || 0)}</strong>
+            </div>
+            <div className="gl-an-mini-item">
+              <span>Returned Orders</span>
+              <strong>{ov.returnedOrdersCount || 0}</strong>
+            </div>
+            <div className="gl-an-mini-item">
+              <span>Repeat Customers</span>
+              <strong>{cust.repeatCustomers || 0} / {cust.uniqueCustomers || 0}</strong>
+            </div>
+            <div className="gl-an-mini-item">
+              <span>Peak Hour (IST)</span>
+              <strong>{hi.peakSalesTime || "—"}</strong>
             </div>
           </div>
 
-          <div className="gl-analytics-two-col">
-            <section className="gl-analytics-card">
-              <div className="gl-analytics-card-head">
-                <h3>Monthly Comparison &amp; Target</h3>
-                <span className={`gl-growth-badge ${(mc.revenueGrowthPct || 0) >= 0 ? "up" : "down"}`}>
-                  {(mc.revenueGrowthPct || 0) >= 0 ? "+" : ""}
-                  {mc.revenueGrowthPct || 0}% vs Last Month
+          <div className="gl-an-grid-2">
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <div>
+                  <h3>Monthly Target &amp; Comparison</h3>
+                  <p>Current month vs previous month performance</p>
+                </div>
+                <span className={`gl-an-growth ${(mc.revenueGrowthPct || 0) >= 0 ? "up" : "down"}`}>
+                  {(mc.revenueGrowthPct || 0) >= 0 ? "▲ +" : "▼ "}
+                  {mc.revenueGrowthPct || 0}%
                 </span>
               </div>
-              <div className="gl-target-stats">
-                <div>
-                  <span>This Month Net Sales</span>
+
+              <div className="gl-an-compare-pair">
+                <div className="gl-an-compare-box">
+                  <span>This Month</span>
                   <strong>{formatINR(mc.thisMonthNetSales || 0)}</strong>
                 </div>
-                <div>
-                  <span>Last Month Net Sales</span>
+                <div className="gl-an-compare-box">
+                  <span>Last Month</span>
                   <strong>{formatINR(mc.lastMonthNetSales || 0)}</strong>
                 </div>
               </div>
-              <div className="gl-target-bar-wrap">
-                <div className="gl-target-bar-track">
+
+              <div className="gl-an-progress-block">
+                <div className="gl-an-progress-labels">
+                  <span>Goal Achievement</span>
+                  <strong>{mc.targetAchievementPct || 0}% of {formatINR(mc.monthlySalesTarget || 0)}</strong>
+                </div>
+                <div className="gl-an-progress-track">
                   <div
-                    className="gl-target-bar-fill"
+                    className="gl-an-progress-fill"
                     style={{ width: `${Math.min(100, mc.targetAchievementPct || 0)}%` }}
                   />
                 </div>
-                <span>{mc.targetAchievementPct || 0}% of {formatINR(mc.monthlySalesTarget || 0)} target</span>
               </div>
-              <form className="gl-target-form" onSubmit={handleSaveTarget}>
+
+              <form className="gl-an-target-form" onSubmit={handleSaveTarget}>
                 <input
                   type="number"
                   min="0"
@@ -274,219 +351,209 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
                   aria-label="Monthly sales target"
                 />
                 <button type="submit" disabled={savingTarget}>
-                  {savingTarget ? "Saving..." : "Save Target"}
+                  {savingTarget ? "Saving..." : "Update Target"}
                 </button>
               </form>
             </section>
 
-            <section className="gl-analytics-card">
-              <h3>Customer &amp; Peak Time Insights</h3>
-              <div className="gl-insights-grid">
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
                 <div>
-                  <span>Unique Customers</span>
-                  <strong>{cust.uniqueCustomers || 0}</strong>
-                </div>
-                <div>
-                  <span>New Customers</span>
-                  <strong>{cust.newCustomers || 0}</strong>
-                </div>
-                <div>
-                  <span>Repeat Customers</span>
-                  <strong>{cust.repeatCustomers || 0}</strong>
-                </div>
-                <div>
-                  <span>Avg Customer LTV</span>
-                  <strong>{formatINR(cust.avgCustomerLtv || 0)}</strong>
+                  <h3>Daily Sales Trend</h3>
+                  <p>{data.meta.label} net sales by day</p>
                 </div>
               </div>
-              <div className="gl-highlights-strip">
-                <div><strong>Peak Sales Time:</strong> {hi.peakSalesTime}</div>
-                <div><strong>Best Product:</strong> {hi.bestSellingProduct ? `${hi.bestSellingProduct.name} (${hi.bestSellingProduct.quantitySold} sold)` : "—"}</div>
-                <div><strong>Lowest Product:</strong> {hi.lowestSellingProduct ? `${hi.lowestSellingProduct.name} (${hi.lowestSellingProduct.quantitySold} sold)` : "—"}</div>
-                <div><strong>Best Category:</strong> {hi.bestSellingCategory ? `${hi.bestSellingCategory.name} (${formatINR(hi.bestSellingCategory.netRevenue)})` : "—"}</div>
-              </div>
-            </section>
-          </div>
-
-          <div className="gl-analytics-two-col">
-            <section className="gl-analytics-card">
-              <h3>Daily Sales ({data.meta.label})</h3>
               {data.dailySales?.length ? (
-                <div className="gl-bar-chart">
-                  {data.dailySales.slice(-14).map((d) => (
-                    <div key={d.date} className="gl-bar-col" title={`${d.date}: ${formatINR(d.netSales)} (${d.orders} orders)`}>
-                      <span className="gl-bar-val">{d.netSales >= 1000 ? `${(d.netSales / 1000).toFixed(1)}k` : d.netSales}</span>
-                      <div className="gl-bar-track">
-                        <div className="gl-bar-fill" style={{ height: `${Math.max(6, (d.netSales / dailyMax) * 100)}%` }} />
+                <div className="gl-an-chart">
+                  {data.dailySales.slice(-12).map((d) => (
+                    <div
+                      key={d.date}
+                      className="gl-an-bar-col"
+                      title={`${d.date}: ${formatINR(d.netSales)} (${d.orders} orders)`}
+                    >
+                      <span className="gl-an-bar-val">
+                        {d.netSales >= 1000 ? `${(d.netSales / 1000).toFixed(1)}k` : Math.round(d.netSales)}
+                      </span>
+                      <div className="gl-an-bar-track">
+                        <div
+                          className="gl-an-bar-fill"
+                          style={{ height: `${Math.max(8, (d.netSales / dailyMax) * 100)}%` }}
+                        />
                       </div>
-                      <span className="gl-bar-label">{d.date.slice(5)}</span>
+                      <span className="gl-an-bar-lbl">{d.date.slice(5)}</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="gl-analytics-empty">No recognized sales in this period.</p>
-              )}
-            </section>
-
-            <section className="gl-analytics-card">
-              <h3>Monthly Sales Trend</h3>
-              {data.monthlySeries?.length ? (
-                <div className="gl-bar-chart">
-                  {data.monthlySeries.map((m) => (
-                    <div key={m.month} className="gl-bar-col" title={`${m.month}: ${formatINR(m.netSales)} (${m.orders} orders)`}>
-                      <span className="gl-bar-val">{m.netSales >= 1000 ? `${(m.netSales / 1000).toFixed(1)}k` : m.netSales}</span>
-                      <div className="gl-bar-track">
-                        <div className="gl-bar-fill monthly" style={{ height: `${Math.max(6, (m.netSales / monthlyMax) * 100)}%` }} />
-                      </div>
-                      <span className="gl-bar-label">{m.month.slice(5)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="gl-analytics-empty">No monthly sales recorded yet.</p>
+                <div className="gl-an-empty-chart">No recognized sales in this period yet.</div>
               )}
             </section>
           </div>
 
-          <div className="gl-analytics-two-col">
-            <section className="gl-analytics-card">
-              <h3>Order Status Breakdown</h3>
-              <div className="gl-kv-list">
-                {Object.entries(data.statusBreakdown || {}).map(([st, info]) => (
-                  <div key={st} className="gl-kv-row">
-                    <span>{st}</span>
-                    <strong>{info.count} orders ({formatINR(info.amount)})</strong>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="gl-analytics-card">
-              <h3>Payment Method Report</h3>
-              <div className="gl-kv-list">
-                {Object.entries(data.paymentBreakdown || {}).map(([method, info]) => (
-                  <div key={method} className="gl-kv-row">
-                    <span>{method.toUpperCase()}</span>
-                    <strong>{info.count} orders — {formatINR(info.netSales)}</strong>
-                  </div>
-                ))}
-              </div>
-              <h4 className="gl-subhead">Inventory Valuation &amp; Low Stock</h4>
-              <div className="gl-kv-list">
-                <div className="gl-kv-row">
-                  <span>Stock Units / Retail Value</span>
-                  <strong>{inv.totalUnits || 0} units — {formatINR(inv.retailValue || 0)}</strong>
-                </div>
-                <div className="gl-kv-row">
-                  <span>Estimated Inventory Cost</span>
-                  <strong>{formatINR(inv.costValue || 0)}</strong>
-                </div>
-                <div className="gl-kv-row">
-                  <span>Low Stock Items (&le; 5)</span>
-                  <strong style={{ color: inv.lowStockCount > 0 ? "#b91c1c" : "#166534" }}>
-                    {inv.lowStockCount || 0} products
-                  </strong>
+          <div className="gl-an-grid-2">
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <div>
+                  <h3>Top Selling Products</h3>
+                  <p>Net quantity &amp; revenue after returns</p>
                 </div>
               </div>
-            </section>
-          </div>
-
-          <div className="gl-analytics-two-col">
-            <section className="gl-analytics-card">
-              <h3>Top Selling Products</h3>
               {data.topProducts?.length ? (
-                <table className="gl-analytics-table">
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Qty Sold</th>
-                      <th>Returned</th>
-                      <th>Net Revenue</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.topProducts.map((p) => (
-                      <tr key={p.productId}>
-                        <td>{p.name}</td>
-                        <td>{p.quantitySold}</td>
-                        <td>{p.returnedQty}</td>
-                        <td>{formatINR(p.netRevenue)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="gl-analytics-empty">No product sales in selected range.</p>
-              )}
-            </section>
-
-            <section className="gl-analytics-card">
-              <h3>Top Categories &amp; Coupons</h3>
-              {data.topCategories?.length ? (
-                <table className="gl-analytics-table">
-                  <thead>
-                    <tr>
-                      <th>Category</th>
-                      <th>Qty Sold</th>
-                      <th>Net Revenue</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.topCategories.map((c) => (
-                      <tr key={c.categoryId}>
-                        <td>{c.name}</td>
-                        <td>{c.quantitySold}</td>
-                        <td>{formatINR(c.netRevenue)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="gl-analytics-empty">No category sales in selected range.</p>
-              )}
-
-              {data.couponReport?.length > 0 && (
-                <>
-                  <h4 className="gl-subhead">Coupon Performance</h4>
-                  <table className="gl-analytics-table">
+                <div className="gl-an-table-wrap">
+                  <table className="gl-an-table">
                     <thead>
                       <tr>
-                        <th>Code</th>
-                        <th>Orders</th>
-                        <th>Discount</th>
+                        <th>#</th>
+                        <th>Product</th>
+                        <th>Sold</th>
                         <th>Net Revenue</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {data.couponReport.map((c) => (
-                        <tr key={c.code}>
-                          <td><strong>{c.code}</strong></td>
-                          <td>{c.orders}</td>
-                          <td>{formatINR(c.discountGiven)}</td>
-                          <td>{formatINR(c.netRevenue)}</td>
+                      {data.topProducts.map((p, idx) => (
+                        <tr key={p.productId}>
+                          <td><span className="gl-an-rank">{idx + 1}</span></td>
+                          <td className="gl-an-td-name">{p.name}</td>
+                          <td>{p.quantitySold}</td>
+                          <td><strong>{formatINR(p.netRevenue)}</strong></td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </>
+                </div>
+              ) : (
+                <div className="gl-an-empty-chart">No product sales recorded in this range.</div>
+              )}
+            </section>
+
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <div>
+                  <h3>Category Share &amp; Monthly Trend</h3>
+                  <p>Revenue contribution by botanical category</p>
+                </div>
+              </div>
+              {data.topCategories?.length ? (
+                <div className="gl-an-cat-bars">
+                  {data.topCategories.map((c) => (
+                    <div key={c.categoryId} className="gl-an-cat-row">
+                      <div className="gl-an-cat-info">
+                        <span>{c.name}</span>
+                        <strong>{formatINR(c.netRevenue)} ({c.quantitySold} sold)</strong>
+                      </div>
+                      <div className="gl-an-cat-track">
+                        <div
+                          className="gl-an-cat-fill"
+                          style={{ width: `${Math.max(5, (c.netRevenue / totalCatRevenue) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="gl-an-empty-chart">No category sales in selected range.</div>
+              )}
+
+              {data.monthlySeries?.length > 0 && (
+                <div className="gl-an-monthly-mini">
+                  <div className="gl-an-mini-title">Year-to-Date Monthly Sales</div>
+                  <div className="gl-an-chart compact">
+                    {data.monthlySeries.map((m) => (
+                      <div
+                        key={m.month}
+                        className="gl-an-bar-col"
+                        title={`${m.month}: ${formatINR(m.netSales)} (${m.orders} orders)`}
+                      >
+                        <span className="gl-an-bar-val">
+                          {m.netSales >= 1000 ? `${(m.netSales / 1000).toFixed(1)}k` : Math.round(m.netSales)}
+                        </span>
+                        <div className="gl-an-bar-track">
+                          <div
+                            className="gl-an-bar-fill alt"
+                            style={{ height: `${Math.max(8, (m.netSales / monthlyMax) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="gl-an-bar-lbl">{m.month.slice(5)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </section>
           </div>
 
-          {inv.lowStockProducts?.length > 0 && (
-            <section className="gl-analytics-card">
-              <h3>Low Stock Alerts (&le; 5 units)</h3>
-              <div className="gl-low-stock-grid">
-                {inv.lowStockProducts.map((p) => (
-                  <div key={p._id} className="gl-low-stock-item">
-                    <strong>{p.name}</strong>
-                    <span>{p.category}</span>
-                    <span className="gl-stock-warn">{p.stock === 0 ? "Out of stock" : `${p.stock} left`}</span>
+          <div className="gl-an-grid-3">
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <h3>Order Statuses</h3>
+              </div>
+              <div className="gl-an-list">
+                {Object.entries(data.statusBreakdown || {}).map(([st, info]) => (
+                  <div key={st} className="gl-an-list-row">
+                    <span className="gl-an-status-label">
+                      <i style={{ background: STATUS_DOT_COLORS[st] || "#64748b" }} />
+                      {st}
+                    </span>
+                    <strong>{info.count} &middot; {formatINR(info.amount)}</strong>
                   </div>
                 ))}
               </div>
             </section>
-          )}
+
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <h3>Payment &amp; Customers</h3>
+              </div>
+              <div className="gl-an-list">
+                {Object.entries(data.paymentBreakdown || {}).map(([method, info]) => (
+                  <div key={method} className="gl-an-list-row">
+                    <span>{method.toUpperCase()}</span>
+                    <strong>{info.count} &middot; {formatINR(info.netSales)}</strong>
+                  </div>
+                ))}
+                <div className="gl-an-list-row">
+                  <span>New Customers</span>
+                  <strong>{cust.newCustomers || 0}</strong>
+                </div>
+                <div className="gl-an-list-row">
+                  <span>Avg Customer LTV</span>
+                  <strong>{formatINR(cust.avgCustomerLtv || 0)}</strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="gl-an-panel">
+              <div className="gl-an-panel-head">
+                <h3>Inventory &amp; Coupons</h3>
+              </div>
+              <div className="gl-an-list">
+                <div className="gl-an-list-row">
+                  <span>Stock Retail Value</span>
+                  <strong>{formatINR(inv.retailValue || 0)}</strong>
+                </div>
+                <div className="gl-an-list-row">
+                  <span>Est. Inventory Cost</span>
+                  <strong>{formatINR(inv.costValue || 0)}</strong>
+                </div>
+                <div className="gl-an-list-row">
+                  <span>Low Stock (&le; 5)</span>
+                  <strong className={inv.lowStockCount > 0 ? "gl-an-warn-text" : ""}>
+                    {inv.lowStockCount || 0} items
+                  </strong>
+                </div>
+              </div>
+              {data.couponReport?.length > 0 && (
+                <div className="gl-an-coupon-pills">
+                  {data.couponReport.map((c) => (
+                    <div key={c.code} className="gl-an-coupon-pill">
+                      <strong>{c.code}</strong>
+                      <span>{c.orders} uses &middot; {formatINR(c.netRevenue)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         </>
       ) : null}
     </div>
