@@ -29,6 +29,10 @@ import {
 } from "../controllers/adminOrderController.js";
 import { streamAdminOrderEvents } from "../utils/orderEvents.js";
 import {
+  getAdminOrderNotifications,
+  markAdminOrderNotificationsRead,
+} from "../controllers/adminOrderNotificationController.js";
+import {
   getAdminCoupons,
   createCoupon,
   updateCoupon,
@@ -164,6 +168,8 @@ router.use("/orders", (_req, res, next) => {
 });
 router.get("/orders", getAdminOrders);
 router.get("/orders/events", streamAdminOrderEvents);
+router.get("/orders/notifications", getAdminOrderNotifications);
+router.patch("/orders/notifications/read", markAdminOrderNotificationsRead);
 router.get("/orders/:orderId", getAdminOrderDetails);
 router.patch("/orders/:orderId/status", updateAdminOrderStatus);
 router.patch("/orders/:orderId/return", reviewAdminReturnRequest);

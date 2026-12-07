@@ -1,8 +1,9 @@
+import AdminOrderNotification from "../models/AdminOrderNotification.js";
+
 const clientsByUser = new Map();
 const cleanupByClient = new WeakMap();
 const adminClients = new Set();
 const adminCleanupByClient = new WeakMap();
-let adminEventSeq = 0;
 
 function registerSseStream(req, res, clientSet, cleanupMap, onRemove) {
   res.set({
@@ -102,26 +103,43 @@ export function broadcastAdminOrderEvent(payload) {
   }
 }
 
-export function emitAdminOrderEvent({ type, order, reason = "" } = {}) {
-  if (!type || !order) return;
-  adminEventSeq += 1;
+export function serializeAdminOrderNotification(notification, adminId) {
+  const { _id, orderId, readBy, ...detail } = notification;
+  return {
+    ...detail,
+    id: String(_id),
+    orderId: String(orderId),
+    read: Boolean(adminId && readBy?.some((id) => String(id) === String(adminId))),
+  };
+}
+
+export async function emitAdminOrderEvent(
+  { type, order, reason = "" } = {},
+  saveNotification = (event) => AdminOrderNotification.create(event)
+) {
+  if (!type || !(order?._id || order?.id)) return;
   const items = Array.isArray(order.items) ? order.items : [];
   const itemsCount = items.reduce((sum, item) => sum + Number(item?.quantity || 1), 0);
-  broadcastAdminOrderEvent({
-    id: `${Date.now()}-${adminEventSeq}`,
+  const event = {
     type,
     orderId: String(order._id || order.id || ""),
-    orderNumber: order.number || String(order._id || ""),
+    orderNumber: order.number || String(order._id || order.id),
     customerName: order.customer?.name || order.address?.fullName || "Customer",
-    customerEmail: order.customer?.email || "",
     total: Number(order.total || 0),
     refundAmount: Number(order.returnRequest?.refundAmount ?? 0),
     itemsCount,
     status: order.status || "",
     paymentMethod: order.payment?.method || "",
     reason: typeof reason === "string" ? reason.trim() : "",
-    createdAt: new Date().toISOString(),
-  });
+    createdAt: new Date(),
+  };
+  try {
+    const notification = await saveNotification(event);
+    broadcastAdminOrderEvent(serializeAdminOrderNotification(notification.toObject()));
+  } catch (error) {
+    // The order operation has already succeeded, so an alert failure should not fail its response.
+    console.error("Could not save admin order notification", error.name);
+  }
 }
 
 export function closeAllOrderEventStreams() {

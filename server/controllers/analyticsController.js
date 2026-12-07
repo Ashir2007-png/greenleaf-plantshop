@@ -127,7 +127,7 @@ function computeOrderFinancials(order, productCostMap) {
     keptQty += netQty;
 
     const prodMeta = productCostMap.get(String(item.product));
-    const unitCost = prodMeta?.costPrice > 0 ? prodMeta.costPrice : unitAmt * DEFAULT_COST_RATIO;
+    const unitCost = prodMeta?.costPrice ?? unitAmt * DEFAULT_COST_RATIO;
     keptCost += unitCost * netQty;
 
     return {
@@ -193,7 +193,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
       .select("number user status items subtotal discount coupon shipping tax total payment returnRequest returnHistory createdAt")
       .lean(),
     Product.find({ isDeleted: false })
-      .select("_id name category price discountPrice stock costPrice images")
+      .select("_id name category price discountPrice stock images +costPrice")
       .lean(),
     Category.find({ isDeleted: false }).select("_id name").lean(),
     StoreSetting.findOne({ key: "global" }).lean(),
@@ -222,7 +222,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
         name: p.name,
         image: Array.isArray(p.images) ? p.images[0] || "" : "",
         categoryId: String(p.category || ""),
-        costPrice: Number(p.costPrice || 0),
+        costPrice: p.costPrice ?? null,
         price: Number(p.price || 0),
         stock: Number(p.stock || 0),
       },
@@ -463,7 +463,7 @@ async function buildAnalyticsPayload({ range, startDate, endDate }) {
     (acc, p) => {
       const stock = Math.max(0, Number(p.stock || 0));
       const retail = Number(p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price || 0);
-      const cost = p.costPrice > 0 ? Number(p.costPrice) : retail * DEFAULT_COST_RATIO;
+      const cost = p.costPrice ?? retail * DEFAULT_COST_RATIO;
       acc.totalUnits += stock;
       acc.retailValue = roundMoney(acc.retailValue + retail * stock);
       acc.costValue = roundMoney(acc.costValue + cost * stock);

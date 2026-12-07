@@ -109,6 +109,7 @@ export function subscribeToAdminOrderEvents({
   url,
   getToken,
   onEvent,
+  onConnect,
   onReconnect,
   fetcher = fetch,
   retryDelay = 1000,
@@ -118,6 +119,7 @@ export function subscribeToAdminOrderEvents({
     getToken,
     eventName: "admin-order-event",
     onConnect: (connections) => {
+      onConnect?.();
       if (connections > 1) onReconnect?.();
     },
     onEvent,

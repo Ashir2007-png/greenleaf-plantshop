@@ -57,6 +57,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     category: "",
     price: "",
     discountPrice: "",
+    costPrice: "",
     stock: "",
     images: [],
     highlights: [],
@@ -181,6 +182,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       category: categories[0]?._id || "",
       price: "",
       discountPrice: "",
+      costPrice: "",
       stock: "10",
       images: [],
       highlights: ["Air Purifying", "Easy Care"],
@@ -199,6 +201,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       category: prod.category?._id || prod.category || categories[0]?._id || "",
       price: prod.price !== undefined ? String(prod.price) : "",
       discountPrice: prod.discountPrice !== undefined ? String(prod.discountPrice) : "",
+      costPrice: prod.costPrice == null ? "" : String(prod.costPrice),
       stock: prod.stock !== undefined ? String(prod.stock) : "0",
       images: prod.images || [],
       highlights: prod.highlights || [],
@@ -516,6 +519,13 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       return;
     }
 
+    const rawCost = formData.costPrice.trim();
+    const costNum = rawCost === "" ? null : Number(rawCost);
+    if (costNum !== null && (!Number.isFinite(costNum) || costNum < 0 || !Number.isSafeInteger(Math.round(costNum * 100)))) {
+      setFormError("Product cost must be a valid non-negative number");
+      return;
+    }
+
     const rawStock = String(formData.stock ?? "").trim();
     const stockNum = Number(rawStock);
     if (rawStock === "" || !Number.isSafeInteger(stockNum) || stockNum < 0) {
@@ -540,6 +550,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
         ...restFormData,
         price: priceNum,
         discountPrice: discountNum,
+        costPrice: costNum,
       };
       if (!isEdit || stockNum !== productModal.initialStock) {
         payload.stock = stockNum;
@@ -1233,6 +1244,21 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                   disabled={formBusy}
                 />
               </div>
+            </div>
+
+            <div className="gl-form-field">
+              <label className="gl-form-label" htmlFor="admin-product-cost">Product Cost per Unit (₹)</label>
+              <input
+                id="admin-product-cost"
+                type="number"
+                className="gl-form-input"
+                min="0"
+                step="0.01"
+                placeholder="Optional"
+                value={formData.costPrice}
+                onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
+                disabled={formBusy}
+              />
             </div>
 
             <div className="gl-form-field">

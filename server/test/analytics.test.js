@@ -10,6 +10,7 @@ import Product from "../models/Product.js";
 import StoreSetting from "../models/StoreSetting.js";
 import User from "../models/User.js";
 import adminRoutes from "../routes/adminRoutes.js";
+import productRoutes from "../routes/productRoutes.js";
 
 const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
 
@@ -28,6 +29,7 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
   const app = express();
   app.use(express.json());
   app.use("/admin", adminRoutes);
+  app.use("/products", productRoutes);
 
   const server = await new Promise((resolve, reject) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -47,6 +49,7 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
     process.env.JWT_SECRET,
     { expiresIn: "1h" }
   );
+  const adminHeaders = { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" };
 
   const [indoorCat, outdoorCat] = await Category.create([
     { name: "Indoor Plants", image: "i.jpg" },
@@ -188,6 +191,31 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
     },
   ]);
 
+  const editCost = (id, body) => fetch(`${origin}/admin/products/${id}`, {
+    method: "PUT", headers: adminHeaders, body: JSON.stringify(body),
+  });
+  assert.equal((await editCost(monstera.id, { costPrice: -1 })).status, 400);
+  assert.equal((await editCost(monstera.id, { costPrice: 400 })).status, 200);
+  const saveZero = await editCost(fern.id, { costPrice: 0 });
+  assert.equal(saveZero.status, 200);
+  assert.equal((await saveZero.json()).product.costPrice, 0);
+  assert.equal((await editCost(fern.id, { costPrice: null })).status, 200);
+  assert.equal((await editCost(monstera.id, { stock: 3 })).status, 200);
+  const adminCatalog = await fetch(`${origin}/admin/products`, { headers: adminHeaders });
+  assert.equal((await adminCatalog.json()).products.find((p) => p._id === monstera.id).costPrice, 400);
+
+  for (const query of ["", "?sort=price-low", "?sort=price-low&page=999"]) {
+    const catalog = await fetch(`${origin}/products${query}`);
+    assert.equal(catalog.status, 200);
+    const { products } = await catalog.json();
+    assert.ok(products.length > 0);
+    assert.ok(products.every((p) => !Object.hasOwn(p, "costPrice")));
+  }
+  const publicDetail = await fetch(`${origin}/products/${monstera.id}`);
+  assert.equal(publicDetail.status, 200);
+  const detail = await publicDetail.json();
+  assert.ok([detail.product, ...detail.relatedProducts].every((p) => !Object.hasOwn(p, "costPrice")));
+
   const targetRes = await fetch(`${origin}/admin/analytics/target`, {
     method: "PATCH",
     headers: {
@@ -210,6 +238,7 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
   assert.equal(data.overview.totalDiscount, 250);
   assert.equal(data.overview.productRefunds, 950);
   assert.equal(data.overview.netSales, 2800);
+  assert.equal(data.overview.netProfit, 1600);
   assert.equal(
     data.overview.grossSales - data.overview.totalDiscount - data.overview.productRefunds,
     data.overview.netSales

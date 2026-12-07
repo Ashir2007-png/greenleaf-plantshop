@@ -67,7 +67,7 @@ test("closeAllOrderEventStreams ends all open user streams and clears listeners"
   assert.equal(second.res.chunks.length, 1);
 });
 
-test("admin order notification stream receives placed orders and return requests and cleans up on shutdown", (t) => {
+test("admin order notification stream receives saved alerts and cleans up on shutdown", async (t) => {
   const req = new EventEmitter();
   const res = new EventEmitter();
   res.chunks = [];
@@ -79,7 +79,13 @@ test("admin order notification stream receives placed orders and return requests
   streamAdminOrderEvents(req, res);
   t.after(() => res.end());
 
-  emitAdminOrderEvent({
+  const savedEvents = [];
+  async function saveNotification(event) {
+    const saved = { ...event, _id: `alert-${savedEvents.length + 1}` };
+    savedEvents.push(saved);
+    return { toObject: () => saved };
+  }
+  await emitAdminOrderEvent({
     type: "order_placed",
     order: {
       _id: "ord-101",
@@ -90,9 +96,9 @@ test("admin order notification stream receives placed orders and return requests
       status: "Confirmed",
       payment: { method: "cod" },
     },
-  });
+  }, saveNotification);
 
-  emitAdminOrderEvent({
+  await emitAdminOrderEvent({
     type: "return_requested",
     order: {
       _id: "ord-101",
@@ -104,13 +110,15 @@ test("admin order notification stream receives placed orders and return requests
       status: "Delivered",
     },
     reason: "Damaged leaf on delivery",
-  });
+  }, saveNotification);
 
   assert.equal(res.chunks.length, 3);
   const placedFrame = res.chunks[1];
   const returnFrame = res.chunks[2];
   assert.ok(placedFrame.startsWith("event: admin-order-event\ndata: "));
   const placedPayload = JSON.parse(placedFrame.split("data: ")[1]);
+  assert.equal(placedPayload.id, savedEvents[0]._id);
+  assert.equal(placedPayload.read, false);
   assert.equal(placedPayload.type, "order_placed");
   assert.equal(placedPayload.customerName, "Ashir");
   assert.equal(placedPayload.orderNumber, "GL-20261204-101");
@@ -123,9 +131,10 @@ test("admin order notification stream receives placed orders and return requests
   assert.equal(returnPayload.reason, "Damaged leaf on delivery");
 
   closeAllOrderEventStreams();
-  emitAdminOrderEvent({
+  await emitAdminOrderEvent({
     type: "order_cancelled",
     order: { _id: "ord-102", number: "GL-20261204-102", total: 500 },
-  });
+  }, saveNotification);
   assert.equal(res.chunks.length, 3);
+  assert.equal(savedEvents.length, 3, "Offline admins can load the alert later");
 });

@@ -30,6 +30,12 @@ const productSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    costPrice: {
+      type: Number,
+      default: null,
+      min: 0,
+      select: false,
+    },
     stock: {
       type: Number,
       required: true,

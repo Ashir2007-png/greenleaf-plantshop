@@ -21,6 +21,19 @@ import {
   getStoredUser,
 } from "../../utils/auth.js";
 
+const ORDER_NOTIFICATIONS_URL = `${ADMIN_ORDERS_API}/notifications`;
+
+function mergeOrderNotifications(current, incoming) {
+  const byId = new Map(current.map((item) => [item.id, item]));
+  for (const notification of incoming) {
+    const read = notification.read || Boolean(byId.get(notification.id)?.read);
+    byId.set(notification.id, { ...notification, read });
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(0, 25);
+}
+
 export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [users, setUsers] = useState([]);
@@ -69,12 +82,28 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     setLiveOrderPopups((prev) => prev.filter((item) => item.id !== popupId));
   }, []);
 
+  const markNotificationsRead = useCallback(async (ids) => {
+    if (!ids.length) return;
+    try {
+      const response = await fetch(`${ORDER_NOTIFICATIONS_URL}/read`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!response.ok) throw new Error("Could not mark order notifications as read");
+      const markedIds = new Set(ids);
+      setOrderNotifications((current) =>
+        current.map((item) => markedIds.has(item.id) ? { ...item, read: true } : item)
+      );
+    } catch {
+      setMessage("Could not mark order notifications as read. Please try again.");
+    }
+  }, [token]);
+
   const handleOpenNotifOrder = useCallback(
     (notif) => {
       if (!notif) return;
-      setOrderNotifications((prev) =>
-        prev.map((item) => (item.id === notif.id ? { ...item, read: true } : item))
-      );
+      if (!notif.read) void markNotificationsRead([notif.id]);
       dismissLivePopup(notif.id);
       setNotifMenuOpen(false);
       if (notif.orderId) {
@@ -85,7 +114,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
         setActiveTab("orders");
       }
     },
-    [activeTab, dismissLivePopup]
+    [activeTab, dismissLivePopup, markNotificationsRead]
   );
 
   const handleFocusOrderHandled = useCallback(() => {
@@ -128,17 +157,32 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     }
     if (role && role !== "admin") return;
 
+    const request = new AbortController();
+    async function loadNotifications() {
+      try {
+        const response = await fetch(ORDER_NOTIFICATIONS_URL, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: request.signal,
+        });
+        if (!response.ok) return;
+        const { notifications } = await response.json();
+        if (!request.signal.aborted && Array.isArray(notifications)) {
+          setOrderNotifications((prev) => mergeOrderNotifications(prev, notifications));
+        }
+      } catch {
+        // Reconnecting to the stream retries loading notification history.
+      }
+    }
+
+    void loadNotifications();
     const unsubscribe = subscribeToAdminOrderEvents({
       url: `${ADMIN_ORDERS_API}/events`,
       getToken: () => getAuthToken(),
+      onConnect: loadNotifications,
       onEvent: (eventData) => {
-        if (!eventData?.type) return;
-        const entry = {
-          ...eventData,
-          id: eventData.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          read: false,
-        };
-        setOrderNotifications((prev) => [entry, ...prev].slice(0, 25));
+        if (!eventData?.type || !eventData.id) return;
+        const entry = eventData;
+        setOrderNotifications((prev) => mergeOrderNotifications(prev, [entry]));
         setLiveOrderPopups((prev) => [entry, ...prev].slice(0, 3));
         setOrdersLiveRefreshKey((prev) => prev + 1);
 
@@ -154,6 +198,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     });
 
     return () => {
+      request.abort();
       unsubscribe();
     };
   }, [token]);
@@ -956,13 +1001,13 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   <div className="gl-admin-notif-popover" role="region" aria-label="Order notifications">
                     <div className="gl-admin-notif-popover-head">
                       <strong>Live Order Alerts</strong>
-                      {orderNotifications.length > 0 && (
+                      {unreadOrderNotifCount > 0 && (
                         <button
                           type="button"
                           className="gl-admin-notif-mark-btn"
-                          onClick={() =>
-                            setOrderNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
-                          }
+                          onClick={() => markNotificationsRead(
+                            orderNotifications.filter((item) => !item.read).map((item) => item.id)
+                          )}
                         >
                           Mark all read
                         </button>

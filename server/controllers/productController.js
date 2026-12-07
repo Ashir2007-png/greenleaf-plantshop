@@ -170,6 +170,7 @@ export async function getAdminProducts(req, res) {
       Product.countDocuments({}),
       requestedPage === 1
         ? Product.find(filter)
+            .select("+costPrice")
             .populate("category", "name isDeleted")
             .sort({ createdAt: -1, _id: -1 })
             .limit(limit)
@@ -184,6 +185,7 @@ export async function getAdminProducts(req, res) {
       initialProducts !== null && page === 1
         ? initialProducts
         : await Product.find(filter)
+            .select("+costPrice")
             .populate("category", "name isDeleted")
             .sort({ createdAt: -1, _id: -1 })
             .skip(skip)
@@ -253,7 +255,7 @@ async function processProductImage(image) {
 }
 
 async function applyProductFields(product, input, creating) {
-  const { name, description, category, price, discountPrice, stock, images, highlights, isPublished, isBlocked } = input;
+  const { name, description, category, price, discountPrice, costPrice, stock, images, highlights, isPublished, isBlocked } = input;
 
   if (creating || name !== undefined) {
     if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 120) {
@@ -293,6 +295,14 @@ async function applyProductFields(product, input, creating) {
   }
   if (product.discountPrice > product.price) {
     return "Update the discount price so it does not exceed the regular price";
+  }
+
+  if (costPrice !== undefined) {
+    const amount = costPrice === null || costPrice === "" ? null : numericValue(costPrice);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(Math.round(amount * 100)))) {
+      return "Enter a valid non-negative product cost";
+    }
+    product.costPrice = amount === null ? null : Math.round(amount * 100) / 100;
   }
 
   if (creating || stock !== undefined) {
@@ -351,7 +361,7 @@ export async function updateProduct(req, res) {
   try {
     const { id } = req.params;
     if (!isObjectId(id)) return res.status(400).json({ message: "Invalid product ID" });
-    const product = await Product.findById(id);
+    const product = await Product.findById(id).select("+costPrice");
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     if (
@@ -680,7 +690,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
       results = initialList;
     }
   } else {
-    const pipeline = [{ $match: filter }];
+    const pipeline = [{ $match: filter }, { $unset: "costPrice" }];
     if (activeOffers.length > 100) {
       pipeline.push(
         {
