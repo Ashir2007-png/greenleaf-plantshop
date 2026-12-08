@@ -8,7 +8,7 @@ const MONGO_URI = process.env.GREENLEAF_WALLET_TEST_URI || "mongodb://127.0.0.1:
 
 test("wallet credits and debits maintain exact 2-decimal precision without float drift", async () => {
   const dbName = `greenleaf_wallet_rounding_${Date.now()}`;
-  await mongoose.connect(`${MONGO_URI}/${dbName}`);
+  await mongoose.connect(MONGO_URI, { dbName });
 
   try {
     const userId = new mongoose.Types.ObjectId();

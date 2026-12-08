@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../common/Modal.jsx";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { ADMIN_CATEGORIES_API } from "../../config/api.js";
 
 export default function AdminCategories({ token, refreshKey = 0 }) {
@@ -9,9 +9,12 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
   const [allCategoriesCount, setAllCategoriesCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 350);
   const [activeSearch, setActiveSearch] = useState("");
+  const { value: search, update: setSearch, cancel: cancelSearch } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  });
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -77,13 +80,6 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
     e.target.value = "";
   }
 
-  useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch]);
-
   const fetchCategories = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     if (abortControllerRef.current) {
@@ -125,16 +121,56 @@ export default function AdminCategories({ token, refreshKey = 0 }) {
   }, [token, page, activeSearch, statusFilter]);
 
   useEffect(() => {
-    fetchCategories();
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncCategories() {
+      try {
+        const queryParams = new URLSearchParams({
+          page: String(page),
+          limit: "8",
+          q: activeSearch.trim(),
+          status: statusFilter,
+        });
+
+        const response = await fetch(`${ADMIN_CATEGORIES_API}?${queryParams.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (requestId !== requestIdRef.current) return;
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load categories");
+        }
+
+        setError("");
+        setCategories(data.categories || []);
+        setTotal(data.total || 0);
+        setAllCategoriesCount(data.allCategoriesCount ?? data.total ?? 0);
+        setTotalPages(data.totalPages || 1);
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setError(err.message || "Network error. Please try again.");
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
       }
+    }
+
+    syncCategories();
+    return () => {
+      requestIdRef.current += 1;
+      controller.abort();
     };
-  }, [fetchCategories, refreshKey]);
+  }, [token, page, activeSearch, statusFilter, refreshKey]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     const trimmed = search.trim();
     setPage(1);
     if (page === 1 && trimmed === activeSearch) {

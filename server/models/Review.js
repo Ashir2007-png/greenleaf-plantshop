@@ -121,5 +121,9 @@ reviewSchema.index({ product: 1, isHidden: 1, isDeleted: 1, createdAt: -1 });
 reviewSchema.index({ product: 1, isHidden: 1, isDeleted: 1, rating: -1, createdAt: -1 });
 reviewSchema.index({ product: 1, isHidden: 1, isDeleted: 1, helpfulCount: -1, createdAt: -1 });
 reviewSchema.index({ isHidden: 1, isDeleted: 1, createdAt: -1 });
+reviewSchema.index({ createdAt: -1, _id: -1 });
+reviewSchema.index({ rating: -1, createdAt: -1, _id: -1 });
+reviewSchema.index({ helpfulCount: -1, createdAt: -1, _id: -1 });
+reviewSchema.index({ isHidden: 1, isDeleted: 1, rating: -1, createdAt: -1, _id: -1 });
 
 export default mongoose.model("Review", reviewSchema);

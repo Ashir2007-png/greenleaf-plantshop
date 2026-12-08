@@ -11,10 +11,18 @@ import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
 import {
-  CLOUDINARY_ASSETS,
   CLOUDINARY_CATEGORY_FALLBACKS,
   CLOUDINARY_PRODUCT_FALLBACKS,
+  HOME_HERO_IMAGE,
+  optimizeCloudinaryUrl,
 } from "../../config/cloudinaryAssets.js";
+
+function readWelcomeName() {
+  const justLoggedIn = sessionStorage.getItem("greenleafJustLoggedIn") === "true";
+  const welcomeParam = new URLSearchParams(window.location.search).get("welcome") === "true";
+  if (!justLoggedIn && !welcomeParam) return null;
+  return sessionStorage.getItem("greenleafWelcomeUser") || getStoredUser()?.name || "";
+}
 
 export default function Home() {
   const catalogRevision = useCatalogUpdates();
@@ -23,12 +31,14 @@ export default function Home() {
   const [products, setProducts] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
-  const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
-  const [welcomeName, setWelcomeName] = useState("");
+  const [welcomePreference, setWelcomePreference] = useState(readWelcomeName);
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
 
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
+  const showWelcomeNotification = welcomePreference !== null;
+  const welcomeFullName = (welcomePreference || currentUser?.name || "Member").trim();
+  const welcomeName = welcomeFullName.length <= 18 ? welcomeFullName : welcomeFullName.split(" ")[0];
 
   useEffect(() => {
     let isMounted = true;
@@ -181,56 +191,11 @@ export default function Home() {
   }, [catalogRevision]);
 
   useEffect(() => {
-    const justLoggedIn =
-      sessionStorage.getItem("greenleafJustLoggedIn") === "true";
-    const urlParams = new URLSearchParams(window.location.search);
-    const welcomeParam = urlParams.get("welcome") === "true";
-
-    if (justLoggedIn || welcomeParam) {
-      sessionStorage.removeItem("greenleafJustLoggedIn");
-      let name = sessionStorage.getItem("greenleafWelcomeUser") || "";
-      sessionStorage.removeItem("greenleafWelcomeUser");
-
-      if (!name) {
-        try {
-          const saved =
-            localStorage.getItem("greenleafUser") ||
-            sessionStorage.getItem("greenleafUser");
-          if (saved) {
-            name = JSON.parse(saved)?.name || "";
-          }
-        } catch {
-          name = "";
-        }
-      }
-
-      if (!name && currentUser?.name) {
-        name = currentUser.name;
-      }
-
-      const trimmed = (name || "Member").trim();
-      const finalName =
-        trimmed.length <= 18 ? trimmed : trimmed.split(" ")[0];
-      setWelcomeName(finalName);
-      setShowWelcomeNotification(true);
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    if (
-      showWelcomeNotification &&
-      (!welcomeName || welcomeName === "Member") &&
-      currentUser?.name
-    ) {
-      const trimmed = currentUser.name.trim();
-      setWelcomeName(trimmed.length <= 18 ? trimmed : trimmed.split(" ")[0]);
-    }
-  }, [currentUser, showWelcomeNotification, welcomeName]);
-
-  useEffect(() => {
     if (!showWelcomeNotification) return;
+    sessionStorage.removeItem("greenleafJustLoggedIn");
+    sessionStorage.removeItem("greenleafWelcomeUser");
     const timer = setTimeout(() => {
-      setShowWelcomeNotification(false);
+      setWelcomePreference(null);
     }, 5000);
     return () => clearTimeout(timer);
   }, [showWelcomeNotification]);
@@ -272,12 +237,19 @@ export default function Home() {
       <Header activeNav="home" />
 
       <section className="gl-home-hero">
-        <div
-          className="gl-hero-card"
-          style={{
-            backgroundImage: `url("${CLOUDINARY_ASSETS.heroInterior}")`,
-          }}
-        >
+        <div className="gl-hero-card">
+          <picture>
+            <source
+              media={HOME_HERO_IMAGE.mobileMedia}
+              srcSet={HOME_HERO_IMAGE.mobile}
+            />
+            <img
+              className="gl-hero-photo"
+              src={HOME_HERO_IMAGE.desktop}
+              alt=""
+              fetchPriority="high"
+            />
+          </picture>
           <div className="gl-hero-overlay" />
           <div className="gl-hero-content">
             <div className="gl-hero-pill">
@@ -388,7 +360,7 @@ export default function Home() {
               <a key={cat.id} href={cat.href || "/shop"} className="gl-category-card">
                 <div className="gl-category-img-box">
                   <img
-                    src={cat.img}
+                    src={optimizeCloudinaryUrl(cat.img, { width: 600 })}
                     alt={cat.title}
                     className="gl-category-img"
                     loading="lazy"
@@ -461,7 +433,7 @@ export default function Home() {
           </div>
         ) : (
           <div className="gl-products-grid">
-            {filteredProducts.map((p, idx) => {
+            {filteredProducts.map((p) => {
               const productId = String(p.id || p._id);
               return (
                 <a
@@ -472,11 +444,10 @@ export default function Home() {
                 >
                   <div className="gl-product-img-box">
                     <img
-                      src={p.img}
+                      src={optimizeCloudinaryUrl(p.img, { width: 600 })}
                       alt={p.name}
                       className="gl-product-img"
-                      loading={idx < 4 ? "eager" : "lazy"}
-                      fetchPriority={idx < 4 ? "high" : "auto"}
+                      loading="lazy"
                       decoding="async"
                       onError={(e) => {
                         e.currentTarget.onerror = null;
@@ -569,7 +540,7 @@ export default function Home() {
 
           <div className="gl-welcome-notif-text">
             <span className="gl-welcome-notif-title">
-              Welcome back, {welcomeName || "Ashir"}!
+              Welcome back, {welcomeName || "Member"}!
             </span>
             <span className="gl-welcome-notif-sub">
               Signed in successfully
@@ -579,7 +550,7 @@ export default function Home() {
           <button
             type="button"
             className="gl-welcome-notif-close"
-            onClick={() => setShowWelcomeNotification(false)}
+            onClick={() => setWelcomePreference(null)}
             aria-label="Dismiss notification"
           >
             <svg

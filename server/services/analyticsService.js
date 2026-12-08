@@ -1,0 +1,713 @@
+import PDFDocument from "pdfkit";
+import Order from "../models/Order.js";
+import Product from "../models/Product.js";
+import Category from "../models/Category.js";
+import StoreSetting from "../models/StoreSetting.js";
+import { returnedQuantities } from "../utils/returnItems.js";
+import { formatIstDayKey, isIstDayKey, istMidnightUtc, toIstDateParts } from "../utils/istDates.js";
+
+export { formatIstDayKey, istMidnightUtc, toIstDateParts } from "../utils/istDates.js";
+
+const DEFAULT_COST_RATIO = 0.55;
+const RECOGNIZED_STATUSES = new Set([
+  "Confirmed",
+  "Shipped",
+  "Out for Delivery",
+  "Delivered",
+  "Returned",
+]);
+
+function formatIstMonthKey(date) {
+  const { year, month } = toIstDateParts(date);
+  return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+export function roundMoney(value) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function resolveDateRange(range = "this_month", startDateStr = "", endDateStr = "", now = new Date()) {
+  const { year, month, day } = toIstDateParts(now);
+  const todayStart = istMidnightUtc(year, month, day);
+  const tomorrowStart = istMidnightUtc(year, month, day + 1);
+
+  if (range === "today") {
+    return { range, label: "Today", start: todayStart, end: tomorrowStart };
+  }
+  if (range === "last_7_days") {
+    return {
+      range,
+      label: "Last 7 Days",
+      start: istMidnightUtc(year, month, day - 6),
+      end: tomorrowStart,
+    };
+  }
+  if (range === "last_month") {
+    return {
+      range,
+      label: "Last Month",
+      start: istMidnightUtc(year, month - 1, 1),
+      end: istMidnightUtc(year, month, 1),
+    };
+  }
+  if (range === "this_year") {
+    return {
+      range,
+      label: `Year ${year}`,
+      start: istMidnightUtc(year, 0, 1),
+      end: istMidnightUtc(year + 1, 0, 1),
+    };
+  }
+  if (range === "custom" && isIstDayKey(startDateStr) && isIstDayKey(endDateStr)) {
+    const [sy, sm, sd] = startDateStr.split("-").map(Number);
+    const [ey, em, ed] = endDateStr.split("-").map(Number);
+    if (sy && sm && sd && ey && em && ed) {
+      const start = istMidnightUtc(sy, sm - 1, sd);
+      const end = istMidnightUtc(ey, em - 1, ed + 1);
+      if (start < end) {
+        return {
+          range: "custom",
+          label: `${startDateStr} to ${endDateStr}`,
+          start,
+          end,
+        };
+      }
+    }
+  }
+  return {
+    range: "this_month",
+    label: "This Month",
+    start: istMidnightUtc(year, month, 1),
+    end: istMidnightUtc(year, month + 1, 1),
+  };
+}
+
+function computeOrderFinancials(order, productMap) {
+  const items = Array.isArray(order.items) ? order.items : [];
+  const returned = returnedQuantities(order);
+
+  const grossSubtotal = items.reduce((sum, item) => {
+    const qty = Math.max(0, Number(item.quantity || 0));
+    const cancelledQty = Math.min(qty, Math.max(0, Number(item.cancelledQuantity || 0)));
+    const activeQty = Math.max(0, qty - cancelledQty);
+    return sum + Number(item.unitAmount || 0) * activeQty;
+  }, 0);
+  const discount = Math.max(0, Number(order.discount ?? order.coupon?.discount ?? 0));
+  const shipping = Math.max(0, Number(order.shipping || 0));
+  const tax = Math.max(0, Number(order.tax || 0));
+
+  let returnedGross = 0;
+  let keptQty = 0;
+  let keptCost = 0;
+
+  const itemBreakdown = items.map((item, idx) => {
+    const originalQty = Math.max(0, Number(item.quantity || 0));
+    const cancelledQty = Math.min(originalQty, Math.max(0, Number(item.cancelledQuantity || 0)));
+    const activeBeforeReturn = Math.max(0, originalQty - cancelledQty);
+    const retQty = Math.min(activeBeforeReturn, Math.max(0, Number(returned[idx] || 0)));
+    const netQty = Math.max(0, activeBeforeReturn - retQty);
+    const unitAmt = Number(item.unitAmount || 0);
+    const itemGross = unitAmt * activeBeforeReturn;
+    const itemReturnedGross = unitAmt * retQty;
+    returnedGross += itemReturnedGross;
+    keptQty += netQty;
+
+    const prodMeta = productMap.get(String(item.product));
+    const unitCost = prodMeta?.costPrice ?? unitAmt * DEFAULT_COST_RATIO;
+    keptCost += unitCost * netQty;
+
+    return {
+      productId: String(item.product),
+      name: item.name || prodMeta?.name || "Plant",
+      categoryId: prodMeta?.categoryId || "",
+      qty: activeBeforeReturn,
+      retQty,
+      netQty,
+      itemGross,
+      itemNetBeforeDiscount: itemGross - itemReturnedGross,
+    };
+  });
+
+  const approvedRefundSum = (order.returnHistory || [])
+    .filter((r) => r.status === "approved")
+    .reduce((sum, r) => sum + Number(r.refundAmount || 0), 0);
+
+  const singleApprovedRefund =
+    !order.returnHistory?.length && order.returnRequest?.status === "approved"
+      ? Number(order.returnRequest.refundAmount || 0)
+      : 0;
+
+  const totalRefunded = approvedRefundSum || singleApprovedRefund;
+  const returnShare = grossSubtotal > 0 ? Math.min(1, returnedGross / grossSubtotal) : 0;
+  const discountRatio = grossSubtotal > 0 ? Math.min(1, discount / grossSubtotal) : 0;
+  const productRefunds = Math.max(0, returnedGross * (1 - discountRatio));
+  const netTax = tax * (1 - returnShare);
+  const netSales = Math.max(0, grossSubtotal - discount - productRefunds);
+  const netProfit = netSales - keptCost;
+
+  return {
+    grossSales: roundMoney(grossSubtotal),
+    discount: roundMoney(discount),
+    productRefunds: roundMoney(productRefunds),
+    refundedAmount: roundMoney(totalRefunded || productRefunds),
+    netSales: roundMoney(netSales),
+    taxLiability: roundMoney(netTax),
+    shippingCollected: roundMoney(shipping),
+    cogs: roundMoney(keptCost),
+    netProfit: roundMoney(netProfit),
+    keptQty,
+    itemBreakdown,
+  };
+}
+
+function getPeriodCustomerOrderStats({ start, end }) {
+  const recognizedOrders = {
+    status: { $in: Array.from(RECOGNIZED_STATUSES) },
+    "payment.status": { $nin: ["failed", "void"] },
+  };
+  return Order.aggregate([
+    { $match: { ...recognizedOrders, createdAt: { $gte: start, $lt: end }, user: { $ne: null } } },
+    { $group: { _id: "$user" } },
+    {
+      $lookup: {
+        from: Order.collection.name,
+        localField: "_id",
+        foreignField: "user",
+        pipeline: [
+          { $match: recognizedOrders },
+          { $group: { _id: null, orderCount: { $sum: 1 }, firstOrderAt: { $min: "$createdAt" } } },
+          { $project: { _id: 0, orderCount: 1, firstOrderAt: 1 } },
+        ],
+        as: "orders",
+      },
+    },
+    { $project: { orderCount: { $first: "$orders.orderCount" }, firstOrderAt: { $first: "$orders.firstOrderAt" } } },
+  ]);
+}
+
+export async function buildAnalyticsPayload({ range, startDate, endDate }) {
+  const now = new Date();
+  const resolved = resolveDateRange(range, startDate, endDate, now);
+  const { year, month } = toIstDateParts(now);
+
+  const thisMonthStart = istMidnightUtc(year, month, 1);
+  const nextMonthStart = istMidnightUtc(year, month + 1, 1);
+  const lastMonthStart = istMidnightUtc(year, month - 1, 1);
+  const yearStart = istMidnightUtc(year, 0, 1);
+
+  const earliestFetch = new Date(
+    Math.min(resolved.start.getTime(), lastMonthStart.getTime(), yearStart.getTime())
+  );
+  const latestFetch = new Date(Math.max(resolved.end.getTime(), nextMonthStart.getTime()));
+
+  const ordersRequest = Order.find({ createdAt: { $gte: earliestFetch, $lt: latestFetch } })
+    .select("number user status items.product items.name items.quantity items.cancelledQuantity items.unitAmount items.unitCost discount coupon.code coupon.discount shipping tax total payment.method payment.status payment.capturedAmount returnRequest.status returnRequest.refundAmount returnRequest.items returnHistory.requestId returnHistory.status returnHistory.items returnHistory.refundAmount createdAt")
+    .batchSize(10000)
+    .lean()
+    .exec();
+  const settingRequest = StoreSetting.findOne({ key: "global" }).lean().exec();
+  const periodStartDay = formatIstDayKey(resolved.start);
+  const periodEndDay = formatIstDayKey(new Date(resolved.end.getTime() - 1));
+  const [orders, products, categories, setting, repeatCustomersById] = await Promise.all([
+    ordersRequest,
+    Product.find({ isDeleted: false })
+      .select("_id name category price discountPrice stock images +costPrice")
+      .slice("images", 1)
+      .batchSize(10000)
+      .lean(),
+    Category.find({ isDeleted: false }).select("_id name").lean(),
+    settingRequest,
+    getPeriodCustomerOrderStats(resolved),
+  ]);
+
+  const categoryMap = new Map(categories.map((c) => [String(c._id), c.name]));
+  const productMap = new Map(
+    products.map((p) => [
+      String(p._id),
+      {
+        name: p.name,
+        costPrice: p.costPrice ?? null,
+        image: Array.isArray(p.images) ? p.images[0] || "" : "",
+        categoryId: String(p.category || ""),
+      },
+    ])
+  );
+
+  const userOrderStats = new Map(repeatCustomersById.map((r) => [String(r._id), r]));
+
+  let grossSales = 0;
+  let netSales = 0;
+  let netProfit = 0;
+  let totalDiscount = 0;
+  let totalTax = 0;
+  let totalShipping = 0;
+  let totalProductRefunds = 0;
+  let totalRefunded = 0;
+  let recognizedOrders = 0;
+  let productsSold = 0;
+  let returnedOrdersCount = 0;
+  let returnedItemsCount = 0;
+  let partialReturnsCount = 0;
+  let refundRequestsCount = 0;
+  const recentRefunds = [];
+
+  const statusBreakdown = {
+    Pending: { count: 0, amount: 0 },
+    Confirmed: { count: 0, amount: 0 },
+    Shipped: { count: 0, amount: 0 },
+    "Out for Delivery": { count: 0, amount: 0 },
+    Delivered: { count: 0, amount: 0 },
+    Cancelled: { count: 0, amount: 0 },
+    Returned: { count: 0, amount: 0 },
+  };
+
+  const paymentBreakdown = {
+    cod: { count: 0, netSales: 0 },
+    razorpay: { count: 0, netSales: 0 },
+    wallet: { count: 0, netSales: 0 },
+  };
+
+  const dailyMap = new Map();
+  const productPerfMap = new Map();
+  const categoryPerfMap = new Map();
+  const couponMap = new Map();
+  const hourHistogram = Array.from({ length: 24 }, () => 0);
+  const customerPeriodRevenue = new Map();
+  const periodCustomers = new Set();
+
+  let thisMonthNetSales = 0;
+  let lastMonthNetSales = 0;
+  const monthlySeriesMap = new Map();
+
+  for (const order of orders) {
+    const createdAt = new Date(order.createdAt);
+    const inSelectedRange = createdAt >= resolved.start && createdAt < resolved.end;
+    const isFailedPayment = ["failed", "void"].includes(order.payment?.status);
+    const isRecognized = RECOGNIZED_STATUSES.has(order.status) && !isFailedPayment;
+
+    if (inSelectedRange && statusBreakdown[order.status]) {
+      statusBreakdown[order.status].count += 1;
+      statusBreakdown[order.status].amount = roundMoney(
+        statusBreakdown[order.status].amount + Number(order.total || 0)
+      );
+    }
+
+    if (!isRecognized) continue;
+
+    const fin = computeOrderFinancials(order, productMap);
+
+    if (createdAt >= thisMonthStart && createdAt < nextMonthStart) {
+      thisMonthNetSales += fin.netSales;
+    } else if (createdAt >= lastMonthStart && createdAt < thisMonthStart) {
+      lastMonthNetSales += fin.netSales;
+    }
+
+    if (createdAt >= yearStart && createdAt < nextMonthStart) {
+      const mKey = formatIstMonthKey(createdAt);
+      const prevM = monthlySeriesMap.get(mKey) || { month: mKey, netSales: 0, orders: 0 };
+      prevM.netSales = roundMoney(prevM.netSales + fin.netSales);
+      prevM.orders += 1;
+      monthlySeriesMap.set(mKey, prevM);
+    }
+
+    if (!inSelectedRange) continue;
+
+    recognizedOrders += 1;
+    grossSales += fin.grossSales;
+    netSales += fin.netSales;
+    netProfit += fin.netProfit;
+    totalDiscount += fin.discount;
+    totalTax += fin.taxLiability;
+    totalShipping += fin.shippingCollected;
+    totalProductRefunds += fin.productRefunds;
+    totalRefunded += fin.refundedAmount;
+    productsSold += fin.keptQty;
+    if (fin.refundedAmount > 0 || order.status === "Returned") {
+      returnedOrdersCount += 1;
+      const orderRetQty = fin.itemBreakdown.reduce((s, it) => s + it.retQty, 0);
+      returnedItemsCount += orderRetQty;
+      if (order.status === "Delivered" && fin.keptQty > 0 && orderRetQty > 0) {
+        partialReturnsCount += 1;
+      }
+      if (fin.refundedAmount > 0) {
+        recentRefunds.push({
+          orderId: String(order._id),
+          number: order.number,
+          amount: fin.refundedAmount,
+          date: order.createdAt,
+        });
+      }
+    }
+    if (order.returnRequest?.status === "requested") {
+      refundRequestsCount += 1;
+    }
+
+    const method = order.payment?.method || "cod";
+    if (paymentBreakdown[method]) {
+      paymentBreakdown[method].count += 1;
+      paymentBreakdown[method].netSales = roundMoney(paymentBreakdown[method].netSales + fin.netSales);
+    }
+
+    const dayKey = formatIstDayKey(createdAt);
+    const dayEntry = dailyMap.get(dayKey) || { date: dayKey, netSales: 0, grossSales: 0, orders: 0 };
+    dayEntry.netSales = roundMoney(dayEntry.netSales + fin.netSales);
+    dayEntry.grossSales = roundMoney(dayEntry.grossSales + fin.grossSales);
+    dayEntry.orders += 1;
+    dailyMap.set(dayKey, dayEntry);
+
+    const { hour } = toIstDateParts(createdAt);
+    hourHistogram[hour] += 1;
+
+    const uid = String(order.user);
+    periodCustomers.add(uid);
+    customerPeriodRevenue.set(uid, roundMoney((customerPeriodRevenue.get(uid) || 0) + fin.netSales));
+
+    if (order.coupon?.code) {
+      const code = order.coupon.code;
+      const cEntry = couponMap.get(code) || {
+        code,
+        orders: 0,
+        discountGiven: 0,
+        netRevenue: 0,
+      };
+      cEntry.orders += 1;
+      cEntry.discountGiven = roundMoney(cEntry.discountGiven + fin.discount);
+      cEntry.netRevenue = roundMoney(cEntry.netRevenue + fin.netSales);
+      couponMap.set(code, cEntry);
+    }
+
+    const totalItemBeforeDiscount = fin.itemBreakdown.reduce((s, it) => s + it.itemNetBeforeDiscount, 0);
+    for (const item of fin.itemBreakdown) {
+      const itemNetShare =
+        totalItemBeforeDiscount > 0
+          ? fin.netSales * (item.itemNetBeforeDiscount / totalItemBeforeDiscount)
+          : 0;
+
+      const pEntry = productPerfMap.get(item.productId) || {
+        productId: item.productId,
+        name: item.name,
+        image: productMap.get(item.productId)?.image || "",
+        categoryName: categoryMap.get(item.categoryId) || "Plant",
+        quantitySold: 0,
+        returnedQty: 0,
+        netRevenue: 0,
+      };
+      pEntry.quantitySold += item.netQty;
+      pEntry.returnedQty += item.retQty;
+      pEntry.netRevenue = roundMoney(pEntry.netRevenue + itemNetShare);
+      productPerfMap.set(item.productId, pEntry);
+
+      if (item.categoryId) {
+        const catName = categoryMap.get(item.categoryId) || "Other";
+        const catEntry = categoryPerfMap.get(item.categoryId) || {
+          categoryId: item.categoryId,
+          name: catName,
+          quantitySold: 0,
+          netRevenue: 0,
+        };
+        catEntry.quantitySold += item.netQty;
+        catEntry.netRevenue = roundMoney(catEntry.netRevenue + itemNetShare);
+        categoryPerfMap.set(item.categoryId, catEntry);
+      }
+    }
+  }
+
+  let newCustomers = 0;
+  let repeatCustomers = 0;
+  for (const uid of periodCustomers) {
+    const stat = userOrderStats.get(uid);
+    if (stat && stat.orderCount > 1) repeatCustomers += 1;
+    if (stat && stat.firstOrderAt >= resolved.start && stat.firstOrderAt < resolved.end) {
+      newCustomers += 1;
+    }
+  }
+
+  const productPerfList = Array.from(productPerfMap.values()).sort(
+    (a, b) => b.quantitySold - a.quantitySold || b.netRevenue - a.netRevenue
+  );
+  const categoryPerfList = Array.from(categoryPerfMap.values()).sort(
+    (a, b) => b.netRevenue - a.netRevenue || b.quantitySold - a.quantitySold
+  );
+
+  const bestSellingProduct = productPerfList[0] || null;
+  const lowestSellingProduct =
+    productPerfList.length > 0 ? productPerfList[productPerfList.length - 1] : null;
+  const bestSellingCategory = categoryPerfList[0] || null;
+
+  let peakHour = 0;
+  let peakHourOrders = 0;
+  hourHistogram.forEach((cnt, hr) => {
+    if (cnt > peakHourOrders) {
+      peakHourOrders = cnt;
+      peakHour = hr;
+    }
+  });
+
+  const formatHourLabel = (hr) => {
+    const h12 = hr % 12 === 0 ? 12 : hr % 12;
+    const ampm = hr < 12 ? "AM" : "PM";
+    const nextH12 = (hr + 1) % 12 === 0 ? 12 : (hr + 1) % 12;
+    const nextAmPm = (hr + 1) % 24 < 12 ? "AM" : "PM";
+    return `${h12}:00 ${ampm} – ${nextH12}:00 ${nextAmPm}`;
+  };
+
+  const lowStockProducts = products
+    .filter((p) => Number(p.stock || 0) <= 5)
+    .sort((a, b) => Number(a.stock || 0) - Number(b.stock || 0))
+    .slice(0, 12)
+    .map((p) => ({
+      _id: p._id,
+      name: p.name,
+      image: Array.isArray(p.images) ? p.images[0] || "" : "",
+      stock: Number(p.stock || 0),
+      category: categoryMap.get(String(p.category)) || "Uncategorized",
+    }));
+
+  const inventoryValuation = products.reduce(
+    (acc, p) => {
+      const stock = Math.max(0, Number(p.stock || 0));
+      const retail = Number(p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price || 0);
+      const cost = p.costPrice ?? retail * DEFAULT_COST_RATIO;
+      acc.totalUnits += stock;
+      acc.retailValue = roundMoney(acc.retailValue + retail * stock);
+      acc.costValue = roundMoney(acc.costValue + cost * stock);
+      return acc;
+    },
+    { totalUnits: 0, retailValue: 0, costValue: 0 }
+  );
+
+  const avgOrderValue = recognizedOrders > 0 ? roundMoney(netSales / recognizedOrders) : 0;
+  const profitMarginPct = netSales > 0 ? roundMoney((netProfit / netSales) * 100) : 0;
+  const monthlySalesTarget = Number(setting?.monthlySalesTarget ?? 100000);
+  const targetAchievementPct =
+    monthlySalesTarget > 0 ? roundMoney((thisMonthNetSales / monthlySalesTarget) * 100) : 0;
+  const revenueGrowthPct =
+    lastMonthNetSales > 0
+      ? roundMoney(((thisMonthNetSales - lastMonthNetSales) / lastMonthNetSales) * 100)
+      : thisMonthNetSales > 0
+        ? 100
+        : 0;
+  const avgCustomerLtv =
+    periodCustomers.size > 0 ? roundMoney(netSales / periodCustomers.size) : 0;
+
+  return {
+    meta: {
+      range: resolved.range,
+      label: resolved.label,
+      startDate: periodStartDay,
+      endDate: periodEndDay,
+      basisNote: "Based on Order Date (IST). Excludes Pending, Failed, and Cancelled orders; deducts partial/full returns.",
+      costNote: "COGS uses product costPrice when configured, otherwise 55% default botanical margin estimate.",
+    },
+    overview: {
+      grossSales: roundMoney(grossSales),
+      netSales: roundMoney(netSales),
+      netProfit: roundMoney(netProfit),
+      profitMarginPct,
+      totalDiscount: roundMoney(totalDiscount),
+      productRefunds: roundMoney(totalProductRefunds),
+      taxLiability: roundMoney(totalTax),
+      shippingCollected: roundMoney(totalShipping),
+      totalRefunded: roundMoney(totalRefunded),
+      totalOrders: recognizedOrders,
+      productsSold,
+      avgOrderValue,
+      returnedOrdersCount,
+    },
+    monthlyComparison: {
+      thisMonthNetSales: roundMoney(thisMonthNetSales),
+      lastMonthNetSales: roundMoney(lastMonthNetSales),
+      revenueGrowthPct,
+      monthlySalesTarget,
+      targetAchievementPct,
+    },
+    dailySales: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+    monthlySeries: Array.from(monthlySeriesMap.values()).sort((a, b) => a.month.localeCompare(b.month)),
+    topProducts: productPerfList.slice(0, 10),
+    lowestProducts: [...productPerfList].sort((a, b) => a.quantitySold - b.quantitySold || a.netRevenue - b.netRevenue).slice(0, 5),
+    topCategories: categoryPerfList,
+    hourHistogram,
+    returnsSummary: {
+      returnedOrdersCount,
+      returnedItemsCount,
+      partialReturnsCount,
+      refundRequestsCount,
+      recentRefunds: recentRefunds.sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5),
+    },
+    highlights: {
+      bestSellingProduct,
+      lowestSellingProduct,
+      bestSellingCategory,
+      peakSalesTime: peakHourOrders > 0 ? `${formatHourLabel(peakHour)} (${peakHourOrders} orders)` : "No orders in range",
+    },
+    statusBreakdown,
+    paymentBreakdown,
+    couponReport: Array.from(couponMap.values()).sort((a, b) => b.netRevenue - a.netRevenue),
+    customers: {
+      uniqueCustomers: periodCustomers.size,
+      newCustomers,
+      repeatCustomers,
+      avgCustomerLtv,
+    },
+    inventory: {
+      lowStockCount: lowStockProducts.length,
+      lowStockProducts,
+      ...inventoryValuation,
+    },
+  };
+}
+
+export async function getSalesAnalytics({ range = "this_month", startDate = "", endDate = "" } = {}) {
+  try {
+    const data = await buildAnalyticsPayload({
+      range: String(range || "this_month"),
+      startDate: String(startDate || ""),
+      endDate: String(endDate || ""),
+    });
+    return { status: 200, body: data };
+  } catch {
+    return { status: 500, body: { message: "Could not compute sales analytics" } };
+  }
+}
+
+export async function updateSalesTarget({ monthlySalesTarget } = {}) {
+  try {
+    const target = Number(monthlySalesTarget);
+    if (!Number.isFinite(target) || target < 0 || target > 100000000) {
+      return { status: 400, body: { message: "Monthly sales target must be a valid non-negative number" } };
+    }
+    const updated = await StoreSetting.findOneAndUpdate(
+      { key: "global" },
+      { $set: { monthlySalesTarget: roundMoney(target) } },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+
+    return {
+      status: 200,
+      body: {
+        message: "Monthly sales target updated",
+        monthlySalesTarget: updated.monthlySalesTarget,
+      },
+    };
+  } catch {
+    return { status: 500, body: { message: "Could not update monthly sales target" } };
+  }
+}
+
+function escapeCsvCell(val) {
+  const cell = String(val ?? "");
+  const str = typeof val === "string" && /^[\s]*[=+@-]/.test(cell) ? `'${cell}` : cell;
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replaceAll('"', '""')}"`;
+  }
+  return str;
+}
+
+export async function generateSalesCsvExport({ range = "this_month", startDate = "", endDate = "" } = {}) {
+  const data = await buildAnalyticsPayload({
+    range: String(range || "this_month"),
+    startDate: String(startDate || ""),
+    endDate: String(endDate || ""),
+  });
+
+  const lines = [];
+  lines.push(["GreenLeaf Sales Analytics Report", data.meta.label, `${data.meta.startDate} to ${data.meta.endDate}`].map(escapeCsvCell).join(","));
+  lines.push(["Basis", data.meta.basisNote].map(escapeCsvCell).join(","));
+  lines.push("");
+  lines.push("FINANCIAL SUMMARY");
+  lines.push(["Metric", "Value"].join(","));
+  lines.push(["Gross Sales (INR)", data.overview.grossSales].join(","));
+  lines.push(["Discounts (INR)", data.overview.totalDiscount].join(","));
+  lines.push(["Product Refunds (INR)", data.overview.productRefunds].join(","));
+  lines.push(["Net Sales Excl. Tax (INR)", data.overview.netSales].join(","));
+  lines.push(["Total Refunded (INR)", data.overview.totalRefunded].join(","));
+  lines.push(["Net Profit (INR)", data.overview.netProfit].join(","));
+  lines.push(["Profit Margin (%)", data.overview.profitMarginPct].join(","));
+  lines.push(["Tax Liability GST (INR)", data.overview.taxLiability].join(","));
+  lines.push(["Shipping Collected (INR)", data.overview.shippingCollected].join(","));
+  lines.push(["Recognized Orders", data.overview.totalOrders].join(","));
+  lines.push(["Products Sold (Qty)", data.overview.productsSold].join(","));
+  lines.push(["Average Order Value (INR)", data.overview.avgOrderValue].join(","));
+  lines.push("");
+  lines.push("DAILY SALES");
+  lines.push(["Date", "Orders", "Gross Sales", "Net Sales"].join(","));
+  data.dailySales.forEach((d) => {
+    lines.push([d.date, d.orders, d.grossSales, d.netSales].map(escapeCsvCell).join(","));
+  });
+  lines.push("");
+  lines.push("TOP PRODUCTS");
+  lines.push(["Product", "Quantity Sold", "Returned Qty", "Net Revenue"].join(","));
+  data.topProducts.forEach((p) => {
+    lines.push([p.name, p.quantitySold, p.returnedQty, p.netRevenue].map(escapeCsvCell).join(","));
+  });
+  lines.push("");
+  lines.push("TOP CATEGORIES");
+  lines.push(["Category", "Quantity Sold", "Net Revenue"].join(","));
+  data.topCategories.forEach((c) => {
+    lines.push([c.name, c.quantitySold, c.netRevenue].map(escapeCsvCell).join(","));
+  });
+
+  return {
+    filename: `greenleaf-sales-${data.meta.startDate}-to-${data.meta.endDate}.csv`,
+    csvPayload: "\uFEFF" + lines.join("\r\n"),
+  };
+}
+
+export async function generateSalesPdfBuffer({ range = "this_month", startDate = "", endDate = "" } = {}) {
+  const data = await buildAnalyticsPayload({
+    range: String(range || "this_month"),
+    startDate: String(startDate || ""),
+    endDate: String(endDate || ""),
+  });
+
+  const buffer = await new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 44, size: "A4" });
+    const chunks = [];
+    doc.on("data", (chunk) => chunks.push(chunk));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    doc.fontSize(20).fillColor("#173c2a").text("GreenLeaf Botanical Sanctuary");
+    doc.fontSize(13).fillColor("#2d6a4f").text(`Sales Analytics Report (${data.meta.label})`);
+    doc.fontSize(9).fillColor("#64748b").text(`Period: ${data.meta.startDate} to ${data.meta.endDate}`);
+    doc.text(data.meta.basisNote);
+    doc.moveDown();
+
+    doc.fontSize(12).fillColor("#173c2a").text("Financial Summary", { underline: true });
+    doc.fontSize(10).fillColor("#1e293b");
+    doc.text(`Gross Sales: INR ${data.overview.grossSales.toFixed(2)}`);
+    doc.text(`Discounts: INR ${data.overview.totalDiscount.toFixed(2)}`);
+    doc.text(`Product Refunds: INR ${data.overview.productRefunds.toFixed(2)}`);
+    doc.text(`Net Sales (Excl. Tax): INR ${data.overview.netSales.toFixed(2)}`);
+    doc.text(`Total Refunded (incl. GST/shipping if applicable): INR ${data.overview.totalRefunded.toFixed(2)}`);
+    doc.text(`Net Profit (${data.overview.profitMarginPct}% Margin): INR ${data.overview.netProfit.toFixed(2)}`);
+    doc.text(`Tax Liability (GST): INR ${data.overview.taxLiability.toFixed(2)}`);
+    doc.text(`Shipping Collected: INR ${data.overview.shippingCollected.toFixed(2)}`);
+    doc.text(`Orders: ${data.overview.totalOrders} | Products Sold: ${data.overview.productsSold} | AOV: INR ${data.overview.avgOrderValue.toFixed(2)}`);
+    doc.moveDown();
+
+    if (data.topProducts.length) {
+      doc.fontSize(12).fillColor("#173c2a").text("Top Selling Products", { underline: true });
+      doc.fontSize(9.5).fillColor("#1e293b");
+      data.topProducts.slice(0, 8).forEach((p, idx) => {
+        doc.text(`${idx + 1}. ${p.name} — Qty: ${p.quantitySold} | Net Revenue: INR ${p.netRevenue.toFixed(2)}`);
+      });
+      doc.moveDown();
+    }
+
+    if (data.topCategories.length) {
+      doc.fontSize(12).fillColor("#173c2a").text("Category Performance", { underline: true });
+      doc.fontSize(9.5).fillColor("#1e293b");
+      data.topCategories.forEach((c) => {
+        doc.text(`• ${c.name} — Qty: ${c.quantitySold} | Net Revenue: INR ${c.netRevenue.toFixed(2)}`);
+      });
+    }
+
+    doc.end();
+  });
+
+  return {
+    filename: `greenleaf-sales-${data.meta.startDate}-to-${data.meta.endDate}.pdf`,
+    buffer,
+  };
+}

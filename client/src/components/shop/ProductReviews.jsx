@@ -135,8 +135,48 @@ export default function ProductReviews({ productId, onSummaryChange }) {
   }, [productId, page, sortBy, ratingFilter, token, notifyParentSummary]);
 
   useEffect(() => {
-    loadReviews();
-  }, [loadReviews]);
+    if (!productId) return;
+    let active = true;
+    async function syncReviews() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "6",
+          sort: sortBy,
+        });
+        if (ratingFilter) {
+          params.set("rating", String(ratingFilter));
+        }
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`${PRODUCTS_API}/${productId}/reviews?${params.toString()}`, {
+          headers,
+          cache: "no-store",
+        });
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok) {
+          throw new Error(data.message || "Could not load reviews");
+        }
+        setSummary(
+          data.summary || { rating: 0, totalReviews: 0, breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } }
+        );
+        setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+        setMyReview(data.myReview || null);
+        setEligibility(data.eligibility || { canReview: false, reason: "" });
+        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0, limit: 6 });
+        setStatusError("");
+        notifyParentSummary(data.summary);
+      } catch (err) {
+        if (active) setStatusError(err.message || "Failed to load reviews");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    syncReviews();
+    return () => {
+      active = false;
+    };
+  }, [productId, page, sortBy, ratingFilter, token, notifyParentSummary]);
 
   const openCreateForm = () => {
     setEditingReviewId(null);

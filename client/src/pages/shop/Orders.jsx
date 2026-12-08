@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import useOrderUpdates from "../../hooks/useOrderUpdates.js";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
-import { ORDERS_API } from "../../config/api.js";
+import { ORDERS_API, WALLET_API } from "../../config/api.js";
 import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
+import { notifyWalletUpdated } from "../../utils/cachedFetch.js";
 import {
   apiFetch,
   downloadOrderInvoicePdf,
   formatINR,
   formatOrderDate,
+  getItemActiveQuantity,
+  getOrderRefundBreakdown,
   getOrderRefundedAmount,
   getStatusTone,
   launchRazorpayForOrder,
@@ -35,7 +38,7 @@ function returnedQuantities(order) {
   const decisions = history.length ? history : order?.returnRequest?.status === "approved" ? [order.returnRequest] : [];
   decisions.filter((request) => request.status === "approved").forEach((request) => {
     if (!request.items?.length) {
-      items.forEach((item, index) => { quantities[index] = item.quantity; });
+      items.forEach((item, index) => { quantities[index] = getItemActiveQuantity(item); });
       return;
     }
     request.items.forEach(({ itemIndex, quantity }) => {
@@ -52,9 +55,17 @@ export default function Orders({ orderId = null }) {
   const [allOrdersCount, setAllOrdersCount] = useState(0);
   const [page, setPage] = useState(initialFilterState.page);
   const [totalPages, setTotalPages] = useState(1);
-  const [searchInput, setSearchInput] = useState(initialFilterState.search);
   const [activeSearch, setActiveSearch] = useState(initialFilterState.search);
-  const debouncedSearch = useDebouncedValue(searchInput, 350);
+  const {
+    value: searchInput,
+    update: setSearchInput,
+    replace: replaceSearchInput,
+    cancel: cancelSearch,
+  } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  }, initialFilterState.search);
   const [statusFilter, setStatusFilter] = useState(initialFilterState.status);
 
   const [order, setOrder] = useState(null);
@@ -67,6 +78,12 @@ export default function Orders({ orderId = null }) {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelError, setCancelError] = useState("");
+  const [itemCancelTarget, setItemCancelTarget] = useState(null);
+  const [itemCancelQty, setItemCancelQty] = useState(1);
+  const [itemCancelReason, setItemCancelReason] = useState("");
+  const [itemCancelError, setItemCancelError] = useState("");
+  const [itemCancelIdempKey, setItemCancelIdempKey] = useState("");
+  const [walletSummary, setWalletSummary] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
   const [returnReason, setReturnReason] = useState("");
   const [returnError, setReturnError] = useState("");
@@ -110,6 +127,19 @@ export default function Orders({ orderId = null }) {
     }
   }, [page, statusFilter, activeSearch]);
 
+  const loadWalletSummary = useCallback(async (signal) => {
+    try {
+      const data = await apiFetch(WALLET_API, { signal });
+      if (!signal?.aborted && data?.success) {
+        setWalletSummary({
+          balance: Math.round((Number(data.balance) || 0) * 100) / 100,
+          currency: data.currency || "INR",
+          transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        });
+      }
+    } catch {}
+  }, []);
+
   const loadOrderDetail = useCallback(async ({ background = false } = {}) => {
     if (!orderId) return;
     const requestId = ++requestRef.current;
@@ -123,9 +153,12 @@ export default function Orders({ orderId = null }) {
       setError("");
     }
     try {
-      const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
-        signal: controller.signal,
-      });
+      const [data] = await Promise.all([
+        apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
+          signal: controller.signal,
+        }),
+        loadWalletSummary(controller.signal),
+      ]);
       if (requestId !== requestRef.current) return;
       setOrder(data.order);
     } catch (err) {
@@ -134,15 +167,7 @@ export default function Orders({ orderId = null }) {
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, [orderId]);
-
-  useEffect(() => {
-    if (orderId) return;
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch, orderId]);
+  }, [orderId, loadWalletSummary]);
 
   useEffect(() => {
     if (orderId) return;
@@ -159,31 +184,75 @@ export default function Orders({ orderId = null }) {
   }, [orderId, activeSearch, statusFilter, page]);
 
   useEffect(() => {
-    if (orderId) return;
+    if (orderId) {
+      cancelSearch();
+      return;
+    }
     function handlePopState() {
       const next = readOrdersFilterFromUrl();
-      setSearchInput(next.search);
+      replaceSearchInput(next.search);
       setActiveSearch(next.search);
       setStatusFilter(next.status);
       setPage(next.page);
     }
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [orderId]);
+  }, [orderId, cancelSearch, replaceSearchInput]);
 
   useEffect(() => {
-    if (orderId) {
-      loadOrderDetail();
-    } else {
-      loadOrdersList();
+    const requestId = ++requestRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
     }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncOrders() {
+      try {
+        if (orderId) {
+          const [data] = await Promise.all([
+            apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
+              signal: controller.signal,
+            }),
+            loadWalletSummary(controller.signal),
+          ]);
+          if (requestId !== requestRef.current) return;
+          setError("");
+          setOrder(data.order);
+        } else {
+          const params = new URLSearchParams({
+            page: String(page),
+            limit: "8",
+            status: statusFilter,
+            search: activeSearch,
+          });
+          const data = await apiFetch(`${ORDERS_API}?${params.toString()}`, {
+            signal: controller.signal,
+          });
+          if (requestId !== requestRef.current) return;
+          setError("");
+          setOrders(data.orders || []);
+          setTotal(data.total || 0);
+          setAllOrdersCount(data.allOrdersCount ?? data.total ?? 0);
+          setTotalPages(data.totalPages || 1);
+          if (typeof data.page === "number" && data.page !== page) setPage(data.page);
+        }
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        if (requestId === requestRef.current) {
+          setError(err.message || (orderId ? "Could not load order details" : "Could not load your orders"));
+        }
+      } finally {
+        if (requestId === requestRef.current) setLoading(false);
+      }
+    }
+
+    syncOrders();
     return () => {
       requestRef.current += 1;
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      controller.abort();
     };
-  }, [orderId, loadOrderDetail, loadOrdersList]);
+  }, [orderId, page, statusFilter, activeSearch, loadWalletSummary]);
 
   const refreshLiveOrder = useCallback(() => {
     if (busy) {
@@ -281,12 +350,83 @@ export default function Orders({ orderId = null }) {
       setFeedback(data.message || "Order cancelled successfully.");
       if (orderId) {
         requestRef.current += 1;
+        abortControllerRef.current?.abort();
+        setOrder(data.order);
+        await loadWalletSummary();
+        notifyWalletUpdated();
+      } else {
+        await loadOrdersList();
+        notifyWalletUpdated();
+      }
+    } catch (err) {
+      setCancelError(err.message || "Could not cancel order");
+      if (err?.status === 409) {
+        if (orderId) await loadOrderDetail();
+        else await loadOrdersList();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openItemCancelModal(targetOrder, item) {
+    const activeQty = getItemActiveQuantity(item);
+    if (activeQty <= 0) return;
+    const key =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `ic-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    setItemCancelTarget({ order: targetOrder, item, activeQty });
+    setItemCancelQty(activeQty);
+    setItemCancelReason("");
+    setItemCancelError("");
+    setItemCancelIdempKey(key);
+  }
+
+  async function handleConfirmItemCancel() {
+    if (!itemCancelTarget?.order?._id || !itemCancelTarget?.item?._id || busy) return;
+    setBusy(true);
+    setItemCancelError("");
+    setError("");
+    setFeedback("");
+    try {
+      const data = await apiFetch(
+        `${ORDERS_API}/${itemCancelTarget.order._id}/items/${itemCancelTarget.item._id}/cancel`,
+        {
+          method: "POST",
+          headers: {
+            "Idempotency-Key": itemCancelIdempKey,
+          },
+          body: {
+            quantity: Number(itemCancelQty),
+            expectedCancelledQuantity: Number(itemCancelTarget.item.cancelledQuantity || 0),
+            reason: itemCancelReason.trim(),
+          },
+        }
+      );
+      setItemCancelTarget(null);
+      setItemCancelReason("");
+      setFeedback(data.message || "Order item cancelled.");
+      if (orderId) {
+        requestRef.current += 1;
+        abortControllerRef.current?.abort();
         setOrder(data.order);
       } else {
         await loadOrdersList();
       }
+      if (data.wallet) {
+        setWalletSummary({
+          balance: Math.round((Number(data.wallet.balance) || 0) * 100) / 100,
+          currency: data.wallet.currency || "INR",
+          transactions: Array.isArray(data.wallet.transactions) ? data.wallet.transactions : [],
+        });
+        notifyWalletUpdated(data.wallet);
+      } else {
+        await loadWalletSummary();
+        notifyWalletUpdated();
+      }
     } catch (err) {
-      setCancelError(err.message || "Could not cancel order");
+      setItemCancelError(err.message || "Could not cancel order item");
       if (err?.status === 409) {
         if (orderId) await loadOrderDetail();
         else await loadOrdersList();
@@ -342,6 +482,7 @@ export default function Orders({ orderId = null }) {
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     setFeedback("");
     setPage(1);
     const trimmed = searchInput.trim();
@@ -378,7 +519,7 @@ export default function Orders({ orderId = null }) {
       (order.returnHistory || []).some((request) => request.status === "approved" &&
         ["pending", "processing", "failed", "manual"].includes(request.refundStatus));
     const canReturn = order && order.status === "Delivered" && order.returnRequest?.status !== "requested" && !refundNeedsAttention &&
-      order.items.some((item, index) => item.quantity > returned[index]);
+      order.items.some((item, index) => getItemActiveQuantity(item) > returned[index]);
     const returnUnavailableReason = order?.status !== "Delivered"
       ? "Available after delivery"
       : order.returnRequest?.status === "requested"
@@ -656,69 +797,126 @@ export default function Orders({ orderId = null }) {
                       <span>Items ordered ({order.items.length})</span>
                     </h2>
                     <div className="gl-checkout-items-list">
-                      {order.items.map((item, idx) => (
-                        <div key={`${item.product}-${idx}`} className="gl-checkout-item-row">
-                          <a
-                            href={`/product/${item.product}`}
-                            className="gl-checkout-item-thumb-link"
-                          >
-                            <img
-                              src={item.image || DEFAULT_PRODUCT_IMAGE}
-                              alt={item.name}
-                              className="gl-checkout-item-thumb"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-                              }}
-                            />
-                          </a>
-                          <div className="gl-checkout-item-info">
+                      {order.items.map((item, idx) => {
+                        const cancelledQty = Math.min(
+                          Number(item.quantity) || 0,
+                          Math.max(0, Number(item.cancelledQuantity) || 0)
+                        );
+                        const activeQty = getItemActiveQuantity(item);
+                        const activeLineTotal =
+                          (Math.round((item.unitAmount || 0) * 100) * activeQty) / 100;
+                        const origLineTotal =
+                          (Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100;
+                        const canCancelLine = canCancel && activeQty > 0 && Boolean(item._id);
+                        return (
+                          <div key={`${item._id || item.product}-${idx}`} className="gl-checkout-item-row">
                             <a
                               href={`/product/${item.product}`}
-                              className="gl-checkout-item-name"
+                              className="gl-checkout-item-thumb-link"
                             >
-                              {item.name}
+                              <img
+                                src={item.image || DEFAULT_PRODUCT_IMAGE}
+                                alt={item.name}
+                                className="gl-checkout-item-thumb"
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
+                                }}
+                              />
                             </a>
-                            <div className="gl-checkout-item-meta">
-                              <span className="gl-order-qty-pill">Qty: {item.quantity}</span>
-                              <span>{formatINR(item.unitAmount)} each</span>
-                            </div>
-                            {returned[idx] > 0 && <div className="gl-return-item-status">Returned: {returned[idx]} of {item.quantity}</div>}
-                            {order.returnRequest?.status === "requested" && (() => {
-                              const pending = order.returnRequest.items?.find((entry) => entry.itemIndex === idx)?.quantity ??
-                                (!order.returnRequest.items?.length ? item.quantity : 0);
-                              return pending > 0 ? <div className="gl-return-item-status">Return requested: {pending}</div> : null;
-                            })()}
-                            {!["Cancelled", "Returned"].includes(order.status) && item.quantity > returned[idx] && (
-                              <div className="gl-return-item-action">
-                                {order.status === "Delivered" && (
-                                  <a
-                                    href={`/product/${item.product}#product-reviews`}
-                                    className="gl-order-review-btn"
-                                  >
-                                    &#9733; Rate &amp; Review
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  className="gl-return-item-button"
-                                  onClick={() => openReturnRequest(order, idx)}
-                                  disabled={!canReturn || busy}
-                                  aria-label={`Return ${item.name}`}
-                                >
-                                  Return this item
-                                </button>
-                                {returnUnavailableReason && (
-                                  <span className="gl-return-item-reason">{returnUnavailableReason}</span>
+                            <div className="gl-checkout-item-info">
+                              <a
+                                href={`/product/${item.product}`}
+                                className="gl-checkout-item-name"
+                              >
+                                {item.name}
+                              </a>
+                              <div className="gl-checkout-item-meta">
+                                <span className="gl-order-qty-pill">
+                                  {cancelledQty > 0
+                                    ? `Active Qty: ${activeQty} / ${item.quantity}`
+                                    : `Qty: ${item.quantity}`}
+                                </span>
+                                <span>{formatINR(item.unitAmount)} each</span>
+                                {cancelledQty > 0 && (
+                                  <span className="gl-item-cancelled-badge">
+                                    Cancelled x{cancelledQty}
+                                  </span>
                                 )}
                               </div>
-                            )}
+                              {Number(item.refundAmount || 0) > 0 && (
+                                <div className="gl-item-refund-badge">
+                                  Refunded {formatINR(item.refundAmount)} to{" "}
+                                  {item.refundDestination === "razorpay" ? "Razorpay" : "Wallet"}
+                                </div>
+                              )}
+                              {returned[idx] > 0 && (
+                                <div className="gl-return-item-status">
+                                  Returned: {returned[idx]} of {activeQty || item.quantity}
+                                </div>
+                              )}
+                              {order.returnRequest?.status === "requested" && (() => {
+                                const pending = order.returnRequest.items?.find((entry) => entry.itemIndex === idx)?.quantity ??
+                                  (!order.returnRequest.items?.length ? activeQty : 0);
+                                return pending > 0 ? <div className="gl-return-item-status">Return requested: {pending}</div> : null;
+                              })()}
+                              {(canCancelLine || (!["Cancelled", "Returned"].includes(order.status) && activeQty > returned[idx])) && (
+                                <div className="gl-return-item-action">
+                                  {order.status === "Delivered" && activeQty > returned[idx] && (
+                                    <a
+                                      href={`/product/${item.product}#product-reviews`}
+                                      className="gl-order-review-btn"
+                                    >
+                                      &#9733; Rate &amp; Review
+                                    </a>
+                                  )}
+                                  {canCancelLine && (
+                                    <button
+                                      type="button"
+                                      className="gl-cancel-item-button"
+                                      onClick={() => openItemCancelModal(order, item)}
+                                      disabled={busy}
+                                      aria-label={`Cancel ${item.name}`}
+                                    >
+                                      Cancel Item
+                                    </button>
+                                  )}
+                                  {!["Pending", "Confirmed"].includes(order.status) &&
+                                    !["Cancelled", "Returned"].includes(order.status) &&
+                                    activeQty > returned[idx] && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className="gl-return-item-button"
+                                          onClick={() => openReturnRequest(order, idx)}
+                                          disabled={!canReturn || busy}
+                                          aria-label={`Return ${item.name}`}
+                                        >
+                                          Return this item
+                                        </button>
+                                        {returnUnavailableReason && (
+                                          <span className="gl-return-item-reason">{returnUnavailableReason}</span>
+                                        )}
+                                      </>
+                                    )}
+                                </div>
+                              )}
+                            </div>
+                            <div className="gl-checkout-item-total">
+                              {cancelledQty > 0 && origLineTotal > activeLineTotal ? (
+                                <>
+                                  <div>{formatINR(activeLineTotal)}</div>
+                                  <div style={{ fontSize: "11.5px", color: "#94a3b8", textDecoration: "line-through", fontWeight: 500 }}>
+                                    {formatINR(origLineTotal)}
+                                  </div>
+                                </>
+                              ) : (
+                                formatINR(activeLineTotal)
+                              )}
+                            </div>
                           </div>
-                          <div className="gl-checkout-item-total">
-                            {formatINR((Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100)}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
 
@@ -746,14 +944,20 @@ export default function Orders({ orderId = null }) {
                   <section className="gl-order-panel">
                     <h2 className="gl-order-panel-title">Payment &amp; Totals</h2>
                     <div className="gl-summary-rows">
+                      {Number(order.originalTotal || 0) > Number(order.total || 0) && (
+                        <div className="gl-summary-row" style={{ color: "#64776a" }}>
+                          <span>Original Order Total</span>
+                          <strong>{formatINR(order.originalTotal)}</strong>
+                        </div>
+                      )}
                       <div className="gl-summary-row">
                         <span>Subtotal</span>
                         <strong>{formatINR(order.subtotal)}</strong>
                       </div>
-                      {Number(order.discount || order.coupon?.discount || 0) > 0 && (
+                      {Number(order.discount ?? order.coupon?.discount ?? 0) > 0 && (
                         <div className="gl-summary-row discount" style={{ color: "#214c34" }}>
                           <span>Discount{order.coupon?.code ? ` (${order.coupon.code})` : ""}</span>
-                          <strong>-{formatINR(order.discount || order.coupon?.discount)}</strong>
+                          <strong>-{formatINR(order.discount ?? order.coupon?.discount)}</strong>
                         </div>
                       )}
                       <div className="gl-summary-row">
@@ -770,13 +974,80 @@ export default function Orders({ orderId = null }) {
                         <span className="gl-total-label">Total Payable</span>
                         <span className="gl-total-price">{formatINR(order.total)}</span>
                       </div>
-                      {getOrderRefundedAmount(order) > 0 && (
-                        <div className="gl-summary-row" style={{ color: "#214c34" }}>
-                          <span>Total Refunded</span>
-                          <strong>{formatINR(getOrderRefundedAmount(order))}</strong>
-                        </div>
-                      )}
+                      {(() => {
+                        const { walletRefunded, gatewayRefunded, totalRefunded } =
+                          getOrderRefundBreakdown(order);
+                        if (totalRefunded <= 0) return null;
+                        if (walletRefunded > 0 && gatewayRefunded > 0) {
+                          return (
+                            <>
+                              <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 600 }}>
+                                <span>Refunded to Wallet</span>
+                                <strong>{formatINR(walletRefunded)}</strong>
+                              </div>
+                              <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 600 }}>
+                                <span>Refunded via Razorpay</span>
+                                <strong>{formatINR(gatewayRefunded)}</strong>
+                              </div>
+                              <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 700 }}>
+                                <span>Total Refunded</span>
+                                <strong>{formatINR(totalRefunded)}</strong>
+                              </div>
+                            </>
+                          );
+                        }
+                        if (walletRefunded > 0) {
+                          return (
+                            <>
+                              <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 700 }}>
+                                <span>Refunded to Wallet</span>
+                                <strong>{formatINR(walletRefunded)}</strong>
+                              </div>
+                              {totalRefunded > walletRefunded && (
+                                <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 700 }}>
+                                  <span>Total Refunded</span>
+                                  <strong>{formatINR(totalRefunded)}</strong>
+                                </div>
+                              )}
+                            </>
+                          );
+                        }
+                        return (
+                          <div className="gl-summary-row" style={{ color: "#16533c", fontWeight: 700 }}>
+                            <span>Total Refunded</span>
+                            <strong>{formatINR(totalRefunded)}</strong>
+                          </div>
+                        );
+                      })()}
                     </div>
+
+                    {walletSummary && (
+                      <div className="gl-wallet-inline-box" data-testid="order-wallet-summary">
+                        <div className="gl-wallet-inline-head">
+                          <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#16533c" }}>
+                            GreenLeaf Wallet Balance
+                          </span>
+                          <strong style={{ fontSize: "14px", color: "#14532d" }}>
+                            {formatINR(walletSummary.balance)}
+                          </strong>
+                        </div>
+                        {walletSummary.transactions.slice(0, 3).map((tx, txIdx) => (
+                          <div key={tx._id || txIdx} className="gl-wallet-inline-tx">
+                            <span style={{ color: "#475569", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {tx.description || (tx.type === "credit" ? "Wallet Credit" : "Wallet Debit")}
+                            </span>
+                            <strong style={{ color: tx.type === "credit" ? "#15803d" : "#b91c1c", flexShrink: 0 }}>
+                              {tx.type === "credit" ? "+" : "-"}{formatINR(tx.amount)}
+                            </strong>
+                          </div>
+                        ))}
+                        <div style={{ marginTop: "6px", textAlign: "right" }}>
+                          <a href="/wallet" style={{ fontSize: "12px", fontWeight: 700, color: "#214c34" }}>
+                            View Full Wallet History →
+                          </a>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="gl-order-meta-divider">
                       <div className="gl-order-meta-line">
@@ -810,6 +1081,12 @@ export default function Orders({ orderId = null }) {
                           </span>
                         </div>
                       )}
+                      {order.refundLedger?.filter((refund) => refund.kind === "duplicate_capture").map((refund) => (
+                        <div key={refund.gatewayPaymentId} className="gl-order-meta-line">
+                          <span>Additional payment refund to Razorpay</span>
+                          <strong>{formatINR(refund.amount)} · {refund.gatewayRefundStatus}</strong>
+                        </div>
+                      ))}
                       {order.payment?.status === "failed" && order.payment?.lastFailureReason && (
                         <div className="gl-order-meta-line" style={{ alignItems: "flex-start" }}>
                           <span>Failure Reason</span>
@@ -882,6 +1159,65 @@ export default function Orders({ orderId = null }) {
         </Modal>
 
         <Modal
+          isOpen={Boolean(itemCancelTarget)}
+          onClose={() => !busy && setItemCancelTarget(null)}
+          title={`Cancel "${itemCancelTarget?.item?.name || "Item"}"?`}
+          subtitle={
+            itemCancelTarget?.order?.payment?.status === "paid"
+              ? "Eligible refund for this item will be credited immediately to your GreenLeaf Wallet."
+              : "This order has not been paid yet, so no wallet refund applies."
+          }
+          type="danger"
+          confirmText={busy ? "Cancelling..." : "Confirm Item Cancellation"}
+          cancelText="Keep Item"
+          onConfirm={handleConfirmItemCancel}
+          isLoading={busy}
+        >
+          <div>
+            {itemCancelTarget && itemCancelTarget.activeQty > 1 && (
+              <div style={{ marginBottom: "12px" }}>
+                <label htmlFor="item-cancel-qty" style={{ fontSize: "13px", fontWeight: 700, display: "block", marginBottom: "4px" }}>
+                  Quantity to Cancel (of {itemCancelTarget.activeQty} active)
+                </label>
+                <select
+                  id="item-cancel-qty"
+                  className="gl-form-input"
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                  value={itemCancelQty}
+                  disabled={busy}
+                  onChange={(e) => setItemCancelQty(Number(e.target.value))}
+                >
+                  {Array.from({ length: itemCancelTarget.activeQty }, (_, i) => i + 1).map((q) => (
+                    <option key={q} value={q}>
+                      {q} {q === itemCancelTarget.activeQty ? "(All active units)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <label htmlFor="item-cancel-reason-input" style={{ fontSize: "13px", fontWeight: 700 }}>
+              Cancellation Reason (Optional)
+            </label>
+            <textarea
+              id="item-cancel-reason-input"
+              className="gl-modal-textarea"
+              placeholder="e.g., Ordered extra quantity or changed mind on this item..."
+              value={itemCancelReason}
+              onChange={(e) => {
+                setItemCancelReason(e.target.value);
+                if (itemCancelError) setItemCancelError("");
+              }}
+              maxLength={300}
+            />
+            {itemCancelError && (
+              <p style={{ color: "#dc2626", fontSize: "12.5px", fontWeight: 600, margin: "6px 0 0" }} role="alert">
+                {itemCancelError}
+              </p>
+            )}
+          </div>
+        </Modal>
+
+        <Modal
           isOpen={Boolean(returnTarget)}
           onClose={() => !busy && setReturnTarget(null)}
           title={`Request Return for ${returnTarget?.number || ""}`}
@@ -897,7 +1233,7 @@ export default function Orders({ orderId = null }) {
             <div className="gl-return-select-label">Items to return</div>
             <div className="gl-return-select-list">
               {returnTarget?.items.map((item, index) => {
-                const available = Math.max(0, item.quantity - returnedQuantities(returnTarget)[index]);
+                const available = Math.max(0, getItemActiveQuantity(item) - returnedQuantities(returnTarget)[index]);
                 return (
                   <div className="gl-return-select-item" key={`${item.product}-${index}`}>
                     <div>
@@ -1121,14 +1457,28 @@ export default function Orders({ orderId = null }) {
 
                   <div className="gl-order-card-body">
                     <div className="gl-order-items-preview">
-                      {ord.items.slice(0, 3).map((item, idx) => (
-                        <div key={`${item.product}-${idx}`}>
-                          <strong>{item.name}</strong> × {item.quantity}
-                        </div>
-                      ))}
+                      {ord.items.slice(0, 3).map((item, idx) => {
+                        const cancelledQty = Number(item.cancelledQuantity || 0);
+                        const activeQty = getItemActiveQuantity(item);
+                        return (
+                          <div key={`${item._id || item.product}-${idx}`}>
+                            <strong>{item.name}</strong> × {activeQty > 0 ? activeQty : item.quantity}
+                            {cancelledQty > 0 && (
+                              <span style={{ marginLeft: "6px", color: "#b91c1c", fontSize: "12px", fontWeight: 700 }}>
+                                ({cancelledQty} cancelled)
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                       {ord.items.length > 3 && (
                         <div style={{ color: "#64776a", fontSize: "12.5px" }}>
                           +{ord.items.length - 3} more item(s)
+                        </div>
+                      )}
+                      {getOrderRefundedAmount(ord) > 0 && (
+                        <div style={{ color: "#16533c", fontSize: "12.5px", fontWeight: 700, marginTop: "4px" }}>
+                          Refunded: {formatINR(getOrderRefundedAmount(ord))}
                         </div>
                       )}
                     </div>

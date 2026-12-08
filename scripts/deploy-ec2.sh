@@ -19,6 +19,19 @@ npm --prefix client run build
 
 SSH_CMD="ssh -i \"$SSH_KEY\" -o StrictHostKeyChecking=accept-new"
 
+ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$EC2_HOST" bash -s -- "$REMOTE_DIR" <<'ENDSSH'
+set -euo pipefail
+REMOTE_DIR="$1"
+if [ -f "$REMOTE_DIR/server/.env" ]; then
+  cp -p "$REMOTE_DIR/server/.env" "$HOME/.greenleaf-server.env.bak"
+  chmod 600 "$HOME/.greenleaf-server.env.bak"
+fi
+if [ -f "$REMOTE_DIR/client/.env" ]; then
+  cp -p "$REMOTE_DIR/client/.env" "$HOME/.greenleaf-client.env.bak"
+  chmod 600 "$HOME/.greenleaf-client.env.bak"
+fi
+ENDSSH
+
 rsync -az --delete \
   --filter='P node_modules/' \
   --filter='P .env' \
@@ -54,6 +67,15 @@ fi
 
 rm -f "$REMOTE_DIR"/._* "$REMOTE_DIR"/client/._* "$REMOTE_DIR"/server/._* 2>/dev/null || true
 
+if [ ! -f "$REMOTE_DIR/server/.env" ] && [ -f "$HOME/.greenleaf-server.env.bak" ]; then
+  cp -p "$HOME/.greenleaf-server.env.bak" "$REMOTE_DIR/server/.env"
+  chmod 600 "$REMOTE_DIR/server/.env"
+fi
+if [ ! -f "$REMOTE_DIR/client/.env" ] && [ -f "$HOME/.greenleaf-client.env.bak" ]; then
+  cp -p "$HOME/.greenleaf-client.env.bak" "$REMOTE_DIR/client/.env"
+  chmod 600 "$REMOTE_DIR/client/.env"
+fi
+
 npm --prefix "$REMOTE_DIR/server" install --omit=dev --no-audit --no-fund
 
 sudo mkdir -p "$WEB_ROOT"
@@ -66,14 +88,20 @@ else
 fi
 pm2 save >/dev/null 2>&1 || true
 
-for i in 1 2 3 4 5 6 7 8 9 10; do
+HEALTHY=0
+for i in $(seq 1 15); do
   if curl -fsS "http://127.0.0.1:5001/api/products?limit=1" >/dev/null 2>&1; then
+    HEALTHY=1
     break
   fi
   sleep 1
 done
 
 pm2 status "$PM2_APP"
+if [ "$HEALTHY" -ne 1 ]; then
+  echo "Backend healthcheck failed on 127.0.0.1:5001" >&2
+  exit 1
+fi
 ENDSSH
 
 curl -fsSI "https://greenleaf-plantshop.duckdns.org/" | head -n 5

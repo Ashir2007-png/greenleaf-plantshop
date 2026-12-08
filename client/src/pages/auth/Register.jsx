@@ -103,6 +103,7 @@ export default function Register() {
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
+  const [googleLinkContext, setGoogleLinkContext] = useState(null);
   const [touched, setTouched] = useState({
     name: false,
     email: false,
@@ -377,40 +378,49 @@ export default function Register() {
     }
   }
 
+  function completeGoogleAuth(data) {
+    localStorage.setItem("greenleafToken", data.token);
+    localStorage.setItem("token", data.token);
+    if (data.user) {
+      localStorage.setItem("greenleafUser", JSON.stringify(data.user));
+    }
+    sessionStorage.setItem("greenleafJustLoggedIn", "true");
+    if (data.user?.name) {
+      sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
+    }
+    setIsSuccess(true);
+    setMessage("Signed in with Google. Redirecting...");
+    setTimeout(() => {
+      window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
+    }, 500);
+  }
+
   function handleGoogleSignUp() {
     setMessage("");
-    const clientId =
-      import.meta.env.VITE_GOOGLE_CLIENT_ID || window.VITE_GOOGLE_CLIENT_ID;
-
-    if (clientId && (window.google?.accounts?.oauth2 || window.google?.accounts?.id)) {
-      triggerGoogleSignIn({
-        onStart: () => setBusy(true),
-        onSuccess: (data) => {
-          setBusy(false);
-          localStorage.setItem("greenleafToken", data.token);
-          localStorage.setItem("token", data.token);
-          if (data.user) {
-            localStorage.setItem("greenleafUser", JSON.stringify(data.user));
-          }
-          sessionStorage.setItem("greenleafJustLoggedIn", "true");
-          if (data.user?.name) {
-            sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
-          }
-          setIsSuccess(true);
-          setMessage("Signed in with Google. Redirecting...");
-          setTimeout(() => {
-            window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
-          }, 500);
-        },
-        onError: (err) => {
-          setBusy(false);
-          setIsSuccess(false);
-          setMessage(err || "Google authentication failed.");
-        },
-      });
-    } else {
-      setIsGoogleModalOpen(true);
-    }
+    setGoogleLinkContext(null);
+    triggerGoogleSignIn({
+      onStart: () => setBusy(true),
+      onSuccess: (data) => {
+        setBusy(false);
+        setIsGoogleModalOpen(false);
+        completeGoogleAuth(data);
+      },
+      onRequiresPasswordLink: (linkInfo) => {
+        setBusy(false);
+        setGoogleLinkContext({ type: "linkPassword", ...linkInfo });
+        setIsGoogleModalOpen(true);
+      },
+      onPopupBlocked: (popupInfo) => {
+        setBusy(false);
+        setGoogleLinkContext({ type: "popupBlocked", ...popupInfo });
+        setIsGoogleModalOpen(true);
+      },
+      onError: (err) => {
+        setBusy(false);
+        setIsSuccess(false);
+        setMessage(err || "Google authentication failed.");
+      },
+    });
   }
 
   if (checkingAuth) {
@@ -1287,23 +1297,15 @@ export default function Register() {
 
       <GoogleSignInModal
         isOpen={isGoogleModalOpen}
-        onClose={() => setIsGoogleModalOpen(false)}
+        onClose={() => {
+          setIsGoogleModalOpen(false);
+          setGoogleLinkContext(null);
+        }}
         mode="signup"
+        linkContext={googleLinkContext}
         onSuccess={(data) => {
-          localStorage.setItem("greenleafToken", data.token);
-          localStorage.setItem("token", data.token);
-          if (data.user) {
-            localStorage.setItem("greenleafUser", JSON.stringify(data.user));
-          }
-          sessionStorage.setItem("greenleafJustLoggedIn", "true");
-          if (data.user?.name) {
-            sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
-          }
-          setIsSuccess(true);
-          setMessage("Signed in with Google. Redirecting...");
-          setTimeout(() => {
-            window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
-          }, 500);
+          setGoogleLinkContext(null);
+          completeGoogleAuth(data);
         }}
         onError={(err) => {
           setIsSuccess(false);

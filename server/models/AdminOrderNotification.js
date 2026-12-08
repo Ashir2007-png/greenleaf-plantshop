@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const adminOrderNotificationSchema = new mongoose.Schema({
   type: {
     type: String,
-    enum: ["order_placed", "order_cancelled", "return_requested"],
+    enum: ["order_placed", "order_cancelled", "item_cancelled", "return_requested"],
     required: true,
   },
   orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true },

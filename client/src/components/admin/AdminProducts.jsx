@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "../common/Modal.jsx";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { ADMIN_PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
 import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
+import {
+  computeCropPlacement,
+  getMaxCropOffset,
+  PRODUCT_CROP_OUTPUT_SIZE,
+  PRODUCT_CROP_PREVIEW_SIZE,
+  PRODUCT_MAX_IMAGE_BYTES,
+  validateDecodedImageDimensions,
+  validateSelectedProductFile,
+} from "../../utils/productCrop.js";
 
 const ADMIN_PRODUCTS_PAGE_SIZE = 8;
 
@@ -38,9 +47,12 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
   const [allProductsCount, setAllProductsCount] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 350);
   const [activeSearch, setActiveSearch] = useState("");
+  const { value: search, update: setSearch, cancel: cancelSearch } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  });
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -65,9 +77,12 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
   });
 
   const [highlightInput, setHighlightInput] = useState("");
-  const [cropFile, setCropFile] = useState(null);
+  const [stagedCrops, setStagedCrops] = useState([]);
+  const [activeCropId, setActiveCropId] = useState(null);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
+  const [cropError, setCropError] = useState("");
+  const [preparingImages, setPreparingImages] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -82,26 +97,16 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
   const multiFileInputRef = useRef(null);
+  const dragPanRef = useRef(null);
+  const imageDecodeRef = useRef(null);
   const [uploadProgress, setUploadProgress] = useState("");
   const [urlImageInput, setUrlImageInput] = useState("");
 
-  useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch]);
+  const activeCropItem = stagedCrops.find((item) => item.id === activeCropId) || null;
+  const imageControlsBusy = formBusy || uploadingImage || preparingImages;
 
-  const fetchCategories = useCallback(async () => {
-    try {
-      const res = await fetch(CATEGORIES_API);
-      if (res.ok) {
-        const data = await res.json();
-        setCategories(data.categories || []);
-      }
-    } catch {
-      setCategories([]);
-    }
+  useEffect(() => () => {
+    imageDecodeRef.current = null;
   }, []);
 
   const fetchProducts = useCallback(async () => {
@@ -146,20 +151,77 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
   }, [token, page, activeSearch, categoryFilter, statusFilter]);
 
   useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories, refreshKey]);
+    let active = true;
+    async function syncCategories() {
+      try {
+        const res = await fetch(CATEGORIES_API);
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          if (active) setCategories(data.categories || []);
+        }
+      } catch {
+        if (active) setCategories([]);
+      }
+    }
+    syncCategories();
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
   useEffect(() => {
-    fetchProducts();
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncProducts() {
+      try {
+        const queryParams = new URLSearchParams({
+          page: String(page),
+          limit: String(ADMIN_PRODUCTS_PAGE_SIZE),
+          q: activeSearch.trim(),
+          category: categoryFilter,
+          status: statusFilter,
+        });
+
+        const response = await fetch(`${ADMIN_PRODUCTS_API}?${queryParams.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (requestId !== requestIdRef.current) return;
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load products");
+        }
+
+        setError("");
+        setProducts(data.products || []);
+        setTotal(data.total || 0);
+        setAllProductsCount(data.allProductsCount ?? data.total ?? 0);
+        setTotalPages(data.totalPages || 1);
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setError(err.message || "Network error. Please try again.");
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
       }
+    }
+
+    syncProducts();
+    return () => {
+      requestIdRef.current += 1;
+      controller.abort();
     };
-  }, [fetchProducts, refreshKey]);
+  }, [token, page, activeSearch, categoryFilter, statusFilter, refreshKey]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     const trimmed = search.trim();
     setPage(1);
     if (page === 1 && trimmed === activeSearch) {
@@ -191,6 +253,9 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     setFormError("");
     setUrlImageInput("");
     setUploadProgress("");
+    setStagedCrops([]);
+    setActiveCropId(null);
+    setCropError("");
     setProductModal({ mode: "create" });
   }
 
@@ -210,12 +275,22 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     setFormError("");
     setUrlImageInput("");
     setUploadProgress("");
+    setStagedCrops([]);
+    setActiveCropId(null);
+    setCropError("");
     setProductModal({
       mode: "edit",
       id: prod._id,
       initialStock: prod.stock !== undefined ? Number(prod.stock) : 0,
       version: prod.__v,
     });
+  }
+
+  function closeProductModal() {
+    if (formBusy || uploadingImage || activeCropItem) return;
+    imageDecodeRef.current = null;
+    setPreparingImages(false);
+    setProductModal(null);
   }
 
   function handleAddHighlight() {
@@ -236,56 +311,150 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     });
   }
 
-  function handleFileSelect(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function readAndDecodeImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const dimCheck = validateDecodedImageDimensions(img.width, img.height, file.name);
+          if (!dimCheck.valid) {
+            reject(new Error(dimCheck.message));
+            return;
+          }
+          resolve({
+            id: `crop-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+            name: file.name || "product-image.jpg",
+            mime: String(file.type || "image/jpeg").toLowerCase(),
+            size: file.size,
+            src: reader.result,
+            img,
+            naturalWidth: img.width,
+            naturalHeight: img.height,
+            zoom: 1,
+            offset: { x: 0, y: 0 },
+            croppedDataUrl: "",
+            status: "pending",
+            error: "",
+          });
+        };
+        img.onerror = () => reject(new Error(`Could not decode "${file.name || "image"}"`));
+        img.src = reader.result;
+      };
+      reader.onerror = () => reject(new Error(`Could not read "${file.name || "image"}"`));
+      reader.readAsDataURL(file);
+    });
+  }
 
-    if (formData.images.length >= 12) {
-      setFormError("Maximum 12 product images allowed");
-      e.target.value = "";
+  async function handleSelectFilesForCropping(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length || !productModal || imageControlsBusy || imageDecodeRef.current || activeCropItem) return;
+
+    if (formData.images.length + stagedCrops.length + files.length > 12) {
+      setFormError("Maximum 12 product images allowed in total");
       return;
     }
 
-    if (!file.type.startsWith("image/")) {
-      setFormError("Please select a valid image file (JPEG, PNG, WebP)");
-      e.target.value = "";
-      return;
-    }
-
-    if (file.size > 8 * 1024 * 1024) {
-      setFormError("Image file size must be under 8 MB");
-      e.target.value = "";
-      return;
+    for (const file of files) {
+      const fileCheck = validateSelectedProductFile(file);
+      if (!fileCheck.valid) {
+        setFormError(fileCheck.message);
+        return;
+      }
     }
 
     setFormError("");
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        setCropFile({ src: reader.result, img });
-        setCropZoom(1);
-        setCropOffset({ x: 0, y: 0 });
-      };
-      img.onerror = () => {
-        setFormError("Could not decode selected image file");
-      };
-      img.src = reader.result;
+    setCropError("");
+    setPreparingImages(true);
+    const request = Symbol("image selection");
+    imageDecodeRef.current = request;
+
+    try {
+      const decoded = await Promise.all(files.map(readAndDecodeImageFile));
+      if (imageDecodeRef.current !== request) return;
+      setStagedCrops((prev) => [...prev, ...decoded]);
+      setActiveCropId(decoded[0].id);
+      setCropZoom(decoded[0].zoom);
+      setCropOffset(decoded[0].offset);
+    } catch (err) {
+      if (imageDecodeRef.current === request) {
+        setFormError(err.message || "Selected image failed validation");
+      }
+    } finally {
+      if (imageDecodeRef.current === request) {
+        imageDecodeRef.current = null;
+        setPreparingImages(false);
+      }
+    }
+  }
+
+  function handleOpenRecrop(item) {
+    setCropError("");
+    setActiveCropId(item.id);
+    setCropZoom(item.zoom ?? 1);
+    setCropOffset(item.offset ?? { x: 0, y: 0 });
+  }
+
+  function handleCancelCropModal() {
+    if (uploadingImage || !activeCropItem) {
+      setActiveCropId(null);
+      return;
+    }
+    const closingItem = activeCropItem;
+    const remainingPending = stagedCrops.filter(
+      (entry) => entry.id !== closingItem.id && entry.status === "pending"
+    );
+    if (closingItem.status === "pending") {
+      setStagedCrops((prev) => prev.filter((entry) => entry.id !== closingItem.id));
+    }
+    if (remainingPending.length > 0 && closingItem.status === "pending") {
+      const next = remainingPending[0];
+      setActiveCropId(next.id);
+      setCropZoom(next.zoom ?? 1);
+      setCropOffset(next.offset ?? { x: 0, y: 0 });
+    } else {
+      setActiveCropId(null);
+    }
+    setCropError("");
+  }
+
+  function handleCanvasPointerDown(e) {
+    dragPanRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: cropOffset.x,
+      origY: cropOffset.y,
     };
-    reader.onerror = () => {
-      setFormError("Could not read local image file");
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+  }
+
+  function handleCanvasPointerMove(e) {
+    if (!dragPanRef.current || !activeCropItem) return;
+    const { maxX, maxY } = getMaxCropOffset({
+      imgWidth: activeCropItem.naturalWidth || activeCropItem.img?.width,
+      imgHeight: activeCropItem.naturalHeight || activeCropItem.img?.height,
+      zoom: cropZoom,
+      previewSize: PRODUCT_CROP_PREVIEW_SIZE,
+    });
+    const dx = Math.round(e.clientX - dragPanRef.current.startX);
+    const dy = Math.round(e.clientY - dragPanRef.current.startY);
+    setCropOffset({
+      x: Math.max(-maxX, Math.min(maxX, dragPanRef.current.origX + dx)),
+      y: Math.max(-maxY, Math.min(maxY, dragPanRef.current.origY + dy)),
+    });
+  }
+
+  function handleCanvasPointerUp() {
+    dragPanRef.current = null;
   }
 
   useEffect(() => {
-    if (!cropFile || !canvasRef.current) return;
+    if (!activeCropItem || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const size = 360;
+    const size = PRODUCT_CROP_PREVIEW_SIZE;
     canvas.width = size;
     canvas.height = size;
 
@@ -293,52 +462,166 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, size, size);
 
-    const img = cropFile.img;
-    const scale = Math.max(size / img.width, size / img.height) * cropZoom;
-    const w = img.width * scale;
-    const h = img.height * scale;
-    const x = (size - w) / 2 + cropOffset.x;
-    const y = (size - h) / 2 + cropOffset.y;
+    const img = activeCropItem.img;
+    const { drawX, drawY, drawW, drawH } = computeCropPlacement({
+      imgWidth: img.width,
+      imgHeight: img.height,
+      targetSize: size,
+      zoom: cropZoom,
+      offsetX: cropOffset.x,
+      offsetY: cropOffset.y,
+      previewSize: size,
+    });
 
-    ctx.drawImage(img, x, y, w, h);
-  }, [cropFile, cropZoom, cropOffset]);
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  }, [activeCropItem, cropZoom, cropOffset]);
 
-  async function handleApplyCrop() {
-    if (!canvasRef.current) return;
-    if (formData.images.length >= 12) {
-      setFormError("Maximum 12 product images allowed");
-      setCropFile(null);
+  function handleConfirmCropStep() {
+    if (!activeCropItem) return;
+    setCropError("");
+
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = PRODUCT_CROP_OUTPUT_SIZE;
+    exportCanvas.height = PRODUCT_CROP_OUTPUT_SIZE;
+    const ctx = exportCanvas.getContext("2d");
+    if (!ctx) {
+      setCropError("Browser canvas context is unavailable");
       return;
     }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, PRODUCT_CROP_OUTPUT_SIZE, PRODUCT_CROP_OUTPUT_SIZE);
+
+    const img = activeCropItem.img;
+    const { drawX, drawY, drawW, drawH } = computeCropPlacement({
+      imgWidth: img.width,
+      imgHeight: img.height,
+      targetSize: PRODUCT_CROP_OUTPUT_SIZE,
+      zoom: cropZoom,
+      offsetX: cropOffset.x,
+      offsetY: cropOffset.y,
+      previewSize: PRODUCT_CROP_PREVIEW_SIZE,
+    });
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+    const outputMime = activeCropItem.mime === "image/png" ? "image/png" : "image/jpeg";
+    const croppedDataUrl =
+      outputMime === "image/png"
+        ? exportCanvas.toDataURL("image/png")
+        : exportCanvas.toDataURL("image/jpeg", 0.9);
+
+    if (!croppedDataUrl || croppedDataUrl.length > PRODUCT_MAX_IMAGE_BYTES * 1.4) {
+      setCropError("Cropped image exceeds maximum upload size (10 MB)");
+      return;
+    }
+
+    let nextPending = null;
+    const nextList = stagedCrops.map((entry) => {
+      if (entry.id === activeCropItem.id) {
+        return {
+          ...entry,
+          zoom: cropZoom,
+          offset: { ...cropOffset },
+          croppedDataUrl,
+          status: "confirmed",
+          error: "",
+        };
+      }
+      if (!nextPending && entry.status === "pending") {
+        nextPending = entry;
+      }
+      return entry;
+    });
+
+    setStagedCrops(nextList);
+    if (nextPending) {
+      setActiveCropId(nextPending.id);
+      setCropZoom(nextPending.zoom ?? 1);
+      setCropOffset(nextPending.offset ?? { x: 0, y: 0 });
+    } else {
+      setActiveCropId(null);
+    }
+  }
+
+  function handleRemoveStagedCrop(cropId) {
+    setStagedCrops((prev) => prev.filter((item) => item.id !== cropId));
+  }
+
+  async function uploadConfirmedStagedCrops() {
+    const readyItems = stagedCrops.filter((item) => item.croppedDataUrl && (item.status === "confirmed" || item.status === "error"));
+    if (!readyItems.length) return { uploadedUrls: [], failed: false };
+
     setUploadingImage(true);
     setFormError("");
+    const uploadedUrls = [];
 
     try {
-      const croppedBase64 = canvasRef.current.toDataURL("image/jpeg", 0.85);
+      for (let i = 0; i < readyItems.length; i += 1) {
+        const target = readyItems[i];
+        setUploadProgress(`Uploading cropped image ${i + 1} of ${readyItems.length}...`);
 
-      const response = await fetch(`${ADMIN_PRODUCTS_API}/upload-image`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ image: croppedBase64 }),
-      });
+        const response = await fetch(`${ADMIN_PRODUCTS_API}/upload-image`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            image: target.croppedDataUrl,
+            cropped: true,
+            minWidth: PRODUCT_CROP_OUTPUT_SIZE >= 200 ? 200 : 1,
+            minHeight: PRODUCT_CROP_OUTPUT_SIZE >= 200 ? 200 : 1,
+            requireSquare: true,
+          }),
+        });
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.url) {
-        throw new Error(data.message || "Could not upload image to Cloudinary");
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.url) {
+          const message = data.message || `Failed to upload cropped "${target.name}"`;
+          setStagedCrops((prev) =>
+            prev.map((entry) =>
+              entry.id === target.id
+                ? { ...entry, status: "error", error: message }
+                : uploadedUrls.some((u) => u.id === entry.id)
+                  ? null
+                  : entry
+            ).filter(Boolean)
+          );
+          if (uploadedUrls.length) {
+            setFormData((prev) => ({
+              ...prev,
+              images: [...prev.images, ...uploadedUrls.map((u) => u.url)],
+            }));
+          }
+          setFormError(message);
+          return { uploadedUrls: uploadedUrls.map((u) => u.url), failed: true };
+        }
+
+        uploadedUrls.push({ id: target.id, url: data.url });
       }
 
+      const uploadedIds = new Set(uploadedUrls.map((u) => u.id));
+      const newUrls = uploadedUrls.map((u) => u.url);
+      setStagedCrops((prev) => prev.filter((entry) => !uploadedIds.has(entry.id)));
       setFormData((prev) => ({
         ...prev,
-        images: [...prev.images, data.url],
+        images: [...prev.images, ...newUrls],
       }));
-      setCropFile(null);
+      return { uploadedUrls: newUrls, failed: false };
     } catch (err) {
-      setFormError("Failed to upload cropped image: " + err.message);
+      if (uploadedUrls.length) {
+        const uploadedIds = new Set(uploadedUrls.map((u) => u.id));
+        setStagedCrops((prev) => prev.filter((entry) => !uploadedIds.has(entry.id)));
+        setFormData((prev) => ({
+          ...prev,
+          images: [...prev.images, ...uploadedUrls.map((u) => u.url)],
+        }));
+      }
+      setFormError(err.message || "Could not upload cropped images");
+      return { uploadedUrls: uploadedUrls.map((u) => u.url), failed: true };
     } finally {
       setUploadingImage(false);
+      setUploadProgress("");
     }
   }
 
@@ -349,89 +632,15 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     }));
   }
 
-  async function handleDirectLocalUpload(e) {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-
-    if (formData.images.length + files.length > 12) {
-      setFormError("Maximum 12 product images allowed");
-      e.target.value = "";
-      return;
-    }
-
-    for (const f of files) {
-      if (!f.type.startsWith("image/")) {
-        setFormError("All selected files must be images (JPEG, PNG, WebP)");
-        e.target.value = "";
-        return;
-      }
-      if (f.size > 8 * 1024 * 1024) {
-        setFormError("Each image must be under 8 MB");
-        e.target.value = "";
-        return;
-      }
-    }
-
-    setUploadingImage(true);
-    setUploadProgress(`Processing ${files.length} file(s)...`);
-    setFormError("");
-
-    try {
-      const readPromises = files.map((file) => {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(new Error("Failed to read image file"));
-          reader.readAsDataURL(file);
-        });
-      });
-
-      const base64List = await Promise.all(readPromises);
-      const uploadedUrls = [];
-
-      for (let i = 0; i < base64List.length; i++) {
-        setUploadProgress(`Uploading ${i + 1} of ${base64List.length} to Cloudinary...`);
-        const response = await fetch(`${ADMIN_PRODUCTS_API}/upload-image`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ image: base64List[i] }),
-        });
-
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.message || `Failed to upload image ${i + 1}`);
-        }
-
-        const url = data.url || (Array.isArray(data.urls) ? data.urls[0] : null);
-        if (url) {
-          uploadedUrls.push(url);
-        }
-      }
-
-      setFormData((prev) => ({
-        ...prev,
-        images: [...prev.images, ...uploadedUrls],
-      }));
-    } catch (err) {
-      setFormError(err.message || "Failed to upload images from device");
-    } finally {
-      setUploadingImage(false);
-      setUploadProgress("");
-      e.target.value = "";
-    }
-  }
-
   async function handleAddUrlImage() {
+    if (imageControlsBusy || imageDecodeRef.current) return;
     const trimmed = urlImageInput.trim();
     if (!trimmed) return;
     if (!/^https?:\/\/[^\s]+$/i.test(trimmed)) {
       setFormError("Please enter a valid image URL");
       return;
     }
-    if (formData.images.length >= 12) {
+    if (formData.images.length + stagedCrops.length >= 12) {
       setFormError("Maximum 12 product images allowed");
       return;
     }
@@ -489,10 +698,16 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
 
   async function handleSaveProduct(e) {
     e.preventDefault();
+    if (imageControlsBusy || imageDecodeRef.current) return;
     setFormError("");
 
     if (!formData.name.trim() || formData.name.trim().length < 2) {
       setFormError("Product title must be at least 2 characters long");
+      return;
+    }
+
+    if (formData.description.trim().length < 5) {
+      setFormError("Product description must be at least 5 characters long");
       return;
     }
 
@@ -533,7 +748,13 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       return;
     }
 
-    if (!formData.images || formData.images.length === 0) {
+    if (stagedCrops.some((item) => item.status === "pending")) {
+      setFormError("Please confirm or cancel all pending image crops before saving.");
+      return;
+    }
+
+    const confirmedStagedCount = stagedCrops.filter((item) => item.croppedDataUrl).length;
+    if ((!formData.images || formData.images.length === 0) && confirmedStagedCount === 0) {
       setFormError("At least one product image is required");
       return;
     }
@@ -541,6 +762,16 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
     setFormBusy(true);
 
     try {
+      let finalImages = [...formData.images];
+      if (confirmedStagedCount > 0) {
+        const uploadOutcome = await uploadConfirmedStagedCrops();
+        if (uploadOutcome.failed) {
+          setFormBusy(false);
+          return;
+        }
+        finalImages = [...finalImages, ...uploadOutcome.uploadedUrls];
+      }
+
       const isEdit = productModal.mode === "edit";
       const url = isEdit ? `${ADMIN_PRODUCTS_API}/${productModal.id}` : ADMIN_PRODUCTS_API;
       const method = isEdit ? "PUT" : "POST";
@@ -548,6 +779,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       const { stock: _ignoredStock, ...restFormData } = formData;
       const payload = {
         ...restFormData,
+        images: finalImages,
         price: priceNum,
         discountPrice: discountNum,
         costPrice: costNum,
@@ -1151,13 +1383,14 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
       {productModal && (
         <Modal
           isOpen={true}
-          onClose={() => !formBusy && setProductModal(null)}
+          onClose={closeProductModal}
           title={productModal.mode === "create" ? "Add Botanical Product" : "Edit Botanical Product"}
           subtitle="Configure specimen details, crop high-resolution photos, and set pricing."
           type="info"
           confirmText={formBusy ? "Saving..." : productModal.mode === "create" ? "Publish Specimen" : "Save Changes"}
           cancelText="Cancel"
-          isLoading={formBusy}
+          isLoading={formBusy || uploadingImage}
+          confirmDisabled={preparingImages || Boolean(activeCropItem)}
           maxWidth="640px"
           onConfirm={handleSaveProduct}
         >
@@ -1262,21 +1495,21 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
             </div>
 
             <div className="gl-form-field">
-              <label className="gl-form-label">Product Images (Cloudinary Stored) *</label>
+              <label className="gl-form-label">Product Images (1:1 Cropper &amp; Cloudinary Stored) *</label>
               <input
                 type="file"
                 ref={multiFileInputRef}
                 accept="image/png, image/jpeg, image/webp, image/jpg"
                 multiple
                 style={{ display: "none" }}
-                onChange={handleDirectLocalUpload}
+                onChange={handleSelectFilesForCropping}
               />
               <input
                 type="file"
                 ref={fileInputRef}
                 accept="image/png, image/jpeg, image/webp, image/jpg"
                 style={{ display: "none" }}
-                onChange={handleFileSelect}
+                onChange={handleSelectFilesForCropping}
               />
               <div className="gl-admin-image-upload-zone">
                 <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center" }}>
@@ -1284,7 +1517,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                     type="button"
                     className="gl-admin-upload-pick-btn"
                     onClick={() => multiFileInputRef.current?.click()}
-                    disabled={formBusy || uploadingImage}
+                    disabled={imageControlsBusy}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ width: "16px", height: "16px" }}>
                       <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
@@ -1292,23 +1525,69 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                       <polyline points="21 15 16 10 5 21" />
                     </svg>
                     <span>
-                      {uploadingImage ? (uploadProgress || "Uploading to Cloudinary...") : "Upload Images from Device"}
+                      {uploadingImage ? (uploadProgress || "Uploading to Cloudinary...") : "Select & Crop Multiple Images"}
                     </span>
                   </button>
                   <button
                     type="button"
                     className="gl-admin-secondary-btn"
                     onClick={() => fileInputRef.current?.click()}
-                    disabled={formBusy || uploadingImage}
-                    title="Open image cropper for exact 1:1 framing"
+                    disabled={imageControlsBusy}
+                    title="Select and crop a single photo at 1:1"
                   >
-                    <span>Crop & Upload Single Photo</span>
+                    <span>Crop Single Photo</span>
                   </button>
                 </div>
                 <span className="gl-admin-upload-hint">
-                  Select single or multiple photos from your device to upload directly to Cloudinary.
+                  Each selected photo opens in the 1:1 square cropper (1000×1000px). You can re-crop staged images before uploading.
                 </span>
+                {preparingImages && <span role="status" className="gl-admin-upload-hint">Preparing images…</span>}
               </div>
+
+              {stagedCrops.length > 0 && (
+                <div className="gl-admin-staged-crops-box">
+                  <div className="gl-admin-staged-crops-head">
+                    <span>
+                      Staged Cropped Images ({stagedCrops.length}) — Ready to Upload
+                    </span>
+                    <button
+                      type="button"
+                      className="gl-admin-primary-btn"
+                      style={{ fontSize: "12px", padding: "5px 12px" }}
+                      disabled={imageControlsBusy || !stagedCrops.some((s) => s.croppedDataUrl)}
+                      onClick={uploadConfirmedStagedCrops}
+                    >
+                      {uploadingImage ? (uploadProgress || "Uploading...") : "Upload Cropped Images Now"}
+                    </button>
+                  </div>
+                  <div className="gl-admin-thumbs-grid">
+                    {stagedCrops.map((crop) => (
+                      <div key={crop.id} className="gl-admin-thumb-item gl-admin-staged-thumb">
+                        <img src={crop.croppedDataUrl || crop.src} alt={crop.name} />
+                        <button
+                          type="button"
+                          className="gl-admin-thumb-del-btn"
+                          onClick={() => handleRemoveStagedCrop(crop.id)}
+                          disabled={imageControlsBusy}
+                          title="Discard staged crop"
+                        >
+                          ✕
+                        </button>
+                        <button
+                          type="button"
+                          className="gl-admin-cover-tag"
+                          style={{ cursor: "pointer", border: "none", background: crop.status === "error" ? "#dc2626" : "#214c34" }}
+                          onClick={() => handleOpenRecrop(crop)}
+                          disabled={imageControlsBusy}
+                          title="Adjust crop framing"
+                        >
+                          {crop.status === "error" ? "Retry / Re-crop" : "Re-crop"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
                 <input
@@ -1317,7 +1596,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                   placeholder="Or enter direct image URL (https://...)"
                   value={urlImageInput}
                   onChange={(e) => setUrlImageInput(e.target.value)}
-                  disabled={formBusy || uploadingImage}
+                  disabled={imageControlsBusy}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -1329,7 +1608,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                   type="button"
                   onClick={handleAddUrlImage}
                   className="gl-admin-secondary-btn"
-                  disabled={formBusy || uploadingImage || !urlImageInput.trim()}
+                  disabled={imageControlsBusy || !urlImageInput.trim()}
                   style={{ whiteSpace: "nowrap" }}
                 >
                   Add URL
@@ -1345,6 +1624,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                         type="button"
                         className="gl-admin-thumb-del-btn"
                         onClick={() => handleRemoveImage(index)}
+                        disabled={imageControlsBusy}
                         title="Remove image"
                       >
                         ✕
@@ -1357,6 +1637,7 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
                           className="gl-admin-cover-tag"
                           style={{ cursor: "pointer", border: "none", background: "#2563eb" }}
                           onClick={() => handleMakeCover(index)}
+                          disabled={imageControlsBusy}
                           title="Set as main cover image"
                         >
                           Set Cover
@@ -1439,61 +1720,112 @@ export default function AdminProducts({ token, refreshKey = 0 }) {
         </Modal>
       )}
 
-      {cropFile && (
-        <Modal
-          isOpen={true}
-          onClose={() => !uploadingImage && setCropFile(null)}
-          title="Crop & Resize Image Before Upload"
-          subtitle="Adjust the zoom and positioning to ensure square architectural framing."
-          type="info"
-          confirmText={uploadingImage ? "Uploading to Cloud..." : "Crop & Save Image"}
-          cancelText="Cancel"
-          isLoading={uploadingImage}
-          onConfirm={handleApplyCrop}
-        >
-          <div className="gl-admin-crop-container">
-            <div className="gl-admin-crop-canvas-wrap">
-              <canvas ref={canvasRef} className="gl-admin-crop-canvas" />
+      {activeCropItem && (() => {
+        const cropIdx = stagedCrops.findIndex((c) => c.id === activeCropItem.id);
+        const pendingRemaining = stagedCrops.filter((c) => c.status === "pending" && c.id !== activeCropItem.id).length;
+        const { maxX, maxY } = getMaxCropOffset({
+          imgWidth: activeCropItem.naturalWidth || activeCropItem.img?.width,
+          imgHeight: activeCropItem.naturalHeight || activeCropItem.img?.height,
+          zoom: cropZoom,
+          previewSize: PRODUCT_CROP_PREVIEW_SIZE,
+        });
+        return (
+          <Modal
+            isOpen={true}
+            onClose={handleCancelCropModal}
+            title={`Crop Product Image ${stagedCrops.length > 1 ? `(${cropIdx + 1} of ${stagedCrops.length})` : ""}`}
+            subtitle={`${activeCropItem.name} (${activeCropItem.naturalWidth}×${activeCropItem.naturalHeight}px) → 1:1 square (${PRODUCT_CROP_OUTPUT_SIZE}×${PRODUCT_CROP_OUTPUT_SIZE}px)`}
+            type="info"
+            confirmText={pendingRemaining > 0 ? "Confirm Crop & Next" : "Confirm Crop"}
+            cancelText="Cancel"
+            isLoading={uploadingImage}
+            onConfirm={handleConfirmCropStep}
+          >
+            <div className="gl-admin-crop-container">
+              {cropError && (
+                <div className="gl-field-inline-error" role="alert" style={{ width: "100%" }}>
+                  <span>{cropError}</span>
+                </div>
+              )}
+              <div
+                className="gl-admin-crop-canvas-wrap"
+                onPointerDown={handleCanvasPointerDown}
+                onPointerMove={handleCanvasPointerMove}
+                onPointerUp={handleCanvasPointerUp}
+                onPointerLeave={handleCanvasPointerUp}
+                style={{ cursor: "grab", touchAction: "none" }}
+              >
+                <canvas ref={canvasRef} className="gl-admin-crop-canvas" />
+              </div>
+
+              <div className="gl-admin-crop-controls">
+                <div className="gl-admin-crop-control-row">
+                  <label>Zoom Level ({cropZoom.toFixed(1)}x)</label>
+                  <input
+                    type="range"
+                    min="1"
+                    max="3"
+                    step="0.05"
+                    value={cropZoom}
+                    onChange={(e) => {
+                      const nextZoom = parseFloat(e.target.value);
+                      const nextBounds = getMaxCropOffset({
+                        imgWidth: activeCropItem.naturalWidth || activeCropItem.img?.width,
+                        imgHeight: activeCropItem.naturalHeight || activeCropItem.img?.height,
+                        zoom: nextZoom,
+                        previewSize: PRODUCT_CROP_PREVIEW_SIZE,
+                      });
+                      setCropZoom(nextZoom);
+                      setCropOffset((prev) => ({
+                        x: Math.max(-nextBounds.maxX, Math.min(nextBounds.maxX, prev.x)),
+                        y: Math.max(-nextBounds.maxY, Math.min(nextBounds.maxY, prev.y)),
+                      }));
+                    }}
+                  />
+                </div>
+
+                <div className="gl-admin-crop-control-row">
+                  <label>Pan Horizontal ({maxX === 0 ? 0 : cropOffset.x}px)</label>
+                  <input
+                    type="range"
+                    min={-Math.max(1, maxX)}
+                    max={Math.max(1, maxX)}
+                    disabled={maxX === 0}
+                    value={maxX === 0 ? 0 : Math.max(-maxX, Math.min(maxX, cropOffset.x))}
+                    onChange={(e) => setCropOffset({ ...cropOffset, x: parseInt(e.target.value, 10) })}
+                  />
+                </div>
+
+                <div className="gl-admin-crop-control-row">
+                  <label>Pan Vertical ({maxY === 0 ? 0 : cropOffset.y}px)</label>
+                  <input
+                    type="range"
+                    min={-Math.max(1, maxY)}
+                    max={Math.max(1, maxY)}
+                    disabled={maxY === 0}
+                    value={maxY === 0 ? 0 : Math.max(-maxY, Math.min(maxY, cropOffset.y))}
+                    onChange={(e) => setCropOffset({ ...cropOffset, y: parseInt(e.target.value, 10) })}
+                  />
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    className="gl-admin-secondary-btn"
+                    style={{ fontSize: "12px", padding: "5px 10px" }}
+                    onClick={() => {
+                      setCropZoom(1);
+                      setCropOffset({ x: 0, y: 0 });
+                    }}
+                  >
+                    Reset Framing
+                  </button>
+                </div>
+              </div>
             </div>
-
-            <div className="gl-admin-crop-controls">
-              <div className="gl-admin-crop-control-row">
-                <label>Zoom Level ({cropZoom.toFixed(1)}x)</label>
-                <input
-                  type="range"
-                  min="1"
-                  max="3"
-                  step="0.1"
-                  value={cropZoom}
-                  onChange={(e) => setCropZoom(parseFloat(e.target.value))}
-                />
-              </div>
-
-              <div className="gl-admin-crop-control-row">
-                <label>Pan Horizontal ({cropOffset.x}px)</label>
-                <input
-                  type="range"
-                  min="-150"
-                  max="150"
-                  value={cropOffset.x}
-                  onChange={(e) => setCropOffset({ ...cropOffset, x: parseInt(e.target.value, 10) })}
-                />
-              </div>
-
-              <div className="gl-admin-crop-control-row">
-                <label>Pan Vertical ({cropOffset.y}px)</label>
-                <input
-                  type="range"
-                  min="-150"
-                  max="150"
-                  value={cropOffset.y}
-                  onChange={(e) => setCropOffset({ ...cropOffset, y: parseInt(e.target.value, 10) })}
-                />
-              </div>
-            </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {deleteTarget && (
         <Modal

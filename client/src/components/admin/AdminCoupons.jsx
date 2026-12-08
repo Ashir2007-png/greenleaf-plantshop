@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "../common/Modal.jsx";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { ADMIN_COUPONS_API } from "../../config/api.js";
 import { getAuthToken } from "../../utils/auth.js";
 import "./AdminCoupons.css";
@@ -17,13 +17,16 @@ export default function AdminCoupons({ refreshKey = 0 }) {
   const [stats, setStats] = useState({ totalCoupons: 0, activeCoupons: 0, totalRedeemed: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 350);
+  const [page, setPage] = useState(1);
   const [activeSearch, setActiveSearch] = useState("");
+  const { value: search, update: setSearch } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  });
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
   const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState(null);
@@ -46,13 +49,6 @@ export default function AdminCoupons({ refreshKey = 0 }) {
   });
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
-
-  useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch]);
 
   const fetchCoupons = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -94,14 +90,51 @@ export default function AdminCoupons({ refreshKey = 0 }) {
   }, [token, page, activeSearch, status]);
 
   useEffect(() => {
-    fetchCoupons();
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncCoupons() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+          ...(activeSearch ? { search: activeSearch } : {}),
+          ...(status !== "all" ? { status } : {}),
+        });
+        const response = await fetch(`${ADMIN_COUPONS_API}?${params}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (requestId !== requestIdRef.current) return;
+        if (response.ok && data.success) {
+          setError("");
+          setCoupons(data.coupons || []);
+          setTotalPages(data.pagination?.totalPages || 1);
+          if (data.stats) {
+            setStats(data.stats);
+          }
+        } else {
+          setError(data.message || "Failed to load coupons");
+        }
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setError("Network error fetching coupons");
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    }
+
+    syncCoupons();
     return () => {
       requestIdRef.current += 1;
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      controller.abort();
     };
-  }, [fetchCoupons, refreshKey]);
+  }, [token, page, activeSearch, status, refreshKey]);
 
   function handleOpenCreate() {
     setEditingCoupon(null);

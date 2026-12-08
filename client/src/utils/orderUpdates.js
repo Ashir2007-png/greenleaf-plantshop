@@ -50,7 +50,7 @@ export function subscribeToOrderStream({
               const line = buffer.slice(0, newline).replace(/\r$/, "");
               buffer = buffer.slice(newline + 1);
               if (!line) {
-                if (currentEvent === targetEvent) {
+                if (currentEvent && (!targetEvent || currentEvent === targetEvent)) {
                   let parsed = {};
                   if (dataLines.length > 0) {
                     try {
@@ -59,7 +59,7 @@ export function subscribeToOrderStream({
                       parsed = {};
                     }
                   }
-                  onEvent?.(parsed);
+                  onEvent?.(parsed, currentEvent);
                 }
                 currentEvent = "";
                 dataLines = [];
@@ -93,8 +93,52 @@ export function subscribeToOrderStream({
   };
 }
 
+const userStreams = new WeakMap();
+
+function subscribeToUserOrderStream({ url, getToken, eventName, onEvent, onConnect, fetcher, retryDelay }) {
+  const token = getToken();
+  if (!token) return () => {};
+
+  if (!userStreams.has(fetcher)) userStreams.set(fetcher, new Map());
+  const streams = userStreams.get(fetcher);
+  const key = JSON.stringify([url, token]);
+  const subscription = { eventName, onEvent, onConnect };
+  let stream = streams.get(key);
+
+  if (stream) {
+    stream.subscribers.add(subscription);
+    if (stream.connections) onConnect?.(stream.connections);
+  } else {
+    const subscribers = new Set([subscription]);
+    stream = { subscribers, connections: 0, stop: null };
+    streams.set(key, stream);
+    stream.stop = subscribeToOrderStream({
+      url,
+      getToken: () => getToken() === token ? token : null,
+      eventName: null,
+      onConnect: (connections) => {
+        stream.connections = connections;
+        for (const listener of subscribers) listener.onConnect?.(connections);
+      },
+      onEvent: (event, type) => {
+        for (const listener of subscribers) {
+          if (listener.eventName === type) listener.onEvent?.(event);
+        }
+      },
+      fetcher,
+      retryDelay,
+    });
+  }
+
+  return () => {
+    if (!stream.subscribers.delete(subscription) || stream.subscribers.size) return;
+    streams.delete(key);
+    stream.stop();
+  };
+}
+
 export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fetch, retryDelay = 1000 }) {
-  return subscribeToOrderStream({
+  return subscribeToUserOrderStream({
     url,
     getToken,
     eventName: "order-changed",
@@ -136,7 +180,7 @@ export function subscribeToUserNotifications({
   fetcher = fetch,
   retryDelay = 1000,
 }) {
-  return subscribeToOrderStream({
+  return subscribeToUserOrderStream({
     url,
     getToken,
     eventName: "order-notification",

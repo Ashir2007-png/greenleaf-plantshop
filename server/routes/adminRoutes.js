@@ -1,7 +1,6 @@
 import express from "express";
-import User from "../models/User.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
-import { changeBlockStatus, deleteUser, getUserFullDetails } from "../controllers/adminController.js";
+import { getDashboardSummary, listUsers, changeBlockStatus, deleteUser, getUserFullDetails } from "../controllers/adminController.js";
 import {
   getAdminCategories,
   createCategory,
@@ -24,6 +23,7 @@ import {
   getAdminOrders,
   getAdminOrderDetails,
   updateAdminOrderStatus,
+  cancelAdminOrderItem,
   reviewAdminReturnRequest,
   syncAdminOrderRefund,
 } from "../controllers/adminOrderController.js";
@@ -57,88 +57,19 @@ import {
   getSalesAnalytics,
   updateSalesTarget,
 } from "../controllers/analyticsController.js";
+import * as financeController from "../controllers/financeController.js";
 
 const router = express.Router();
 
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 router.use(protect);
 router.use(adminOnly);
 
-router.get("/users", async (req, res) => {
-  try {
-    const page = Number(req.query.page || 1);
-    const limit = 5;
-
-    if (!Number.isSafeInteger(page) || page < 1) {
-      return res.status(400).json({
-        message: "Page must be a positive whole number",
-      });
-    }
-
-    let search = "";
-
-    if (typeof req.query.search === "string") {
-      search = req.query.search.trim().slice(0, 100);
-    }
-
-    let filter = {
-      role: { $ne: "admin" },
-    };
-
-    if (search) {
-      const safeSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-      filter.$or = [
-        { name: { $regex: safeSearch, $options: "i" } },
-        { email: { $regex: safeSearch, $options: "i" } },
-      ];
-    }
-    const status = req.query.status ?? "all";
-
-    if (!["all", "active", "blocked"].includes(status)) {
-      return res.status(400).json({
-        message: "Status must be all, active, or blocked",
-      });
-    }
-
-    if (status === "active") {
-      filter.isBlocked = { $ne: true };
-    }
-
-    if (status === "blocked") {
-      filter.isBlocked = true;
-    }
-
-    const [totalUsers, allCustomersCount, activeCustomersCount, blockedCustomersCount] = await Promise.all([
-      User.countDocuments(filter),
-      User.countDocuments({ role: { $ne: "admin" } }),
-      User.countDocuments({ role: { $ne: "admin" }, isBlocked: { $ne: true } }),
-      User.countDocuments({ role: { $ne: "admin" }, isBlocked: true }),
-    ]);
-    const skip = (page - 1) * limit;
-
-    const users = await User.find(filter)
-      .select("name email role isBlocked profileImage createdAt")
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(skip)
-      .limit(limit);
-
-    return res.json({
-      users,
-      currentPage: page,
-      totalPages: Math.ceil(totalUsers / limit),
-      totalUsers,
-      stats: {
-        totalCustomers: allCustomersCount,
-        activeCustomers: activeCustomersCount,
-        blockedCustomers: blockedCustomersCount,
-      },
-    });
-  } catch {
-    return res.status(500).json({
-      message: "Could not load users",
-    });
-  }
-});
+router.get("/dashboard", getDashboardSummary);
+router.get("/users", listUsers);
 
 router.get("/users/:userId", getUserFullDetails);
 router.patch("/users/:userId/block", changeBlockStatus);
@@ -162,16 +93,13 @@ router.patch("/products/:id/publish", togglePublishProduct);
 router.patch("/products/:id/stock", updateProductStock);
 router.post("/products/upload-image", uploadProductImage);
 
-router.use("/orders", (_req, res, next) => {
-  res.set("Cache-Control", "private, no-store");
-  next();
-});
 router.get("/orders", getAdminOrders);
 router.get("/orders/events", streamAdminOrderEvents);
 router.get("/orders/notifications", getAdminOrderNotifications);
 router.patch("/orders/notifications/read", markAdminOrderNotificationsRead);
 router.get("/orders/:orderId", getAdminOrderDetails);
 router.patch("/orders/:orderId/status", updateAdminOrderStatus);
+router.post("/orders/:orderId/items/:itemId/cancel", cancelAdminOrderItem);
 router.patch("/orders/:orderId/return", reviewAdminReturnRequest);
 router.post("/orders/:orderId/refund-sync", syncAdminOrderRefund);
 
@@ -195,5 +123,12 @@ router.delete("/reviews/:reviewId/images", removeAdminReviewImage);
 router.get("/analytics", getSalesAnalytics);
 router.patch("/analytics/target", updateSalesTarget);
 router.get("/analytics/export", exportSalesReport);
+
+router.get("/finance", financeController.listFinanceRecords);
+router.post("/finance/expenses", financeController.addExpense);
+router.patch("/finance/expenses/:id/void", financeController.voidExpense);
+router.put("/finance/coverage", financeController.reconcileFinanceCoverage);
+router.get("/finance/orders", financeController.findHistoricalOrder);
+router.patch("/finance/orders/:id/items/:itemIndex/cost", financeController.saveHistoricalCost);
 
 export default router;

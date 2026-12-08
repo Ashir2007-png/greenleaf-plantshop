@@ -141,19 +141,25 @@ test("Cloudinary seeding, database migration, and upload controllers reject fall
 
   let uploadCalls = 0;
   let destroyCalls = 0;
+  const destroyedPublicIds = [];
   const capturedUploadOptions = [];
   t.mock.method(cloudinary.uploader, "upload", async (_src, opts = {}) => {
     uploadCalls += 1;
     capturedUploadOptions.push(opts);
     assert.equal("migrateExternalUrl" in opts, false);
+    if (_src === "https://example.com/unavailable-image.jpg") {
+      throw new Error("Cloudinary fixture upload failed");
+    }
     const folder = opts.folder || "greenleaf_general";
     const id = opts.public_id || `mock_${uploadCalls}`;
     return {
       secure_url: `https://res.cloudinary.com/fncqn1wg/image/upload/v1799999999/${folder}/${id}.jpg`,
+      public_id: `${folder}/${id}`,
     };
   });
-  t.mock.method(cloudinary.uploader, "destroy", async () => {
+  t.mock.method(cloudinary.uploader, "destroy", async (publicId) => {
     destroyCalls += 1;
+    destroyedPublicIds.push(publicId);
     return { result: "ok" };
   });
 
@@ -327,6 +333,21 @@ test("Cloudinary seeding, database migration, and upload controllers reject fall
   assert.equal(Array.isArray(prodUploadBody.urls), true);
   assert.equal(prodUploadBody.urls.length, 2);
   assert.equal(prodUploadBody.urls.every((u) => isCloudinaryUrl(u)), true);
+
+  const destroyCountBeforeFailure = destroyedPublicIds.length;
+  const newUploadId = `greenleaf_products/mock_${uploadCalls + 1}`;
+  const failedUpload = await fetch(`${origin}/admin/products/upload-image`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${adminToken}`,
+    },
+    body: JSON.stringify({
+      images: [tinyPngBase64, prodUploadBody.urls[0], "https://example.com/unavailable-image.jpg"],
+    }),
+  });
+  assert.equal(failedUpload.status, 500);
+  assert.deepEqual(destroyedPublicIds.slice(destroyCountBeforeFailure), [newUploadId]);
 
   const prevGoogleClientId = process.env.GOOGLE_CLIENT_ID;
   process.env.GOOGLE_CLIENT_ID = "google-test-client-id";

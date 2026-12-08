@@ -26,12 +26,7 @@ export default function VerifyEmail() {
   const started = useRef(false);
 
   useEffect(() => {
-    if (!userId || !token) {
-      setLoading(false);
-      return;
-    }
-
-    if (started.current) return;
+    if (!userId || !token || started.current) return;
     started.current = true;
 
     async function verify() {

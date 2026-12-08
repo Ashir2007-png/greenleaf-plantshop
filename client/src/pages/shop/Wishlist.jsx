@@ -100,8 +100,37 @@ export default function Wishlist() {
   }, [token, showToast]);
 
   useEffect(() => {
-    loadWishlist();
-  }, [loadWishlist, catalogRevision]);
+    if (!token) return;
+    let active = true;
+    const request = ++wishlistRequestRef.current;
+    async function initWishlist() {
+      try {
+        const res = await cachedFetch(
+          WISHLIST_API,
+          { headers: { Authorization: `Bearer ${token}` } },
+          8000
+        );
+        if (!active) return;
+        if (res.status === 401) {
+          redirectExpiredSession();
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (!active || request !== wishlistRequestRef.current) return;
+          setItems(data.items || []);
+        }
+      } catch {
+        if (active && request === wishlistRequestRef.current) showToast("Unable to fetch wishlist");
+      } finally {
+        if (active && request === wishlistRequestRef.current) setLoading(false);
+      }
+    }
+    initWishlist();
+    return () => {
+      active = false;
+    };
+  }, [token, catalogRevision, showToast]);
 
   async function handleRemove(productId) {
     if (actionLoadingId) return;

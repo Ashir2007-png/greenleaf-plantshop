@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   subscribeToAdminOrderEvents,
   subscribeToOrderUpdates,
+  subscribeToUserNotifications,
 } from "../src/utils/orderUpdates.js";
 
 test("authenticated order stream handles split events and revalidates after reconnect", async (t) => {
@@ -68,6 +69,41 @@ test("order stream stops on expired credentials and never sends token in the URL
   await new Promise((resolve) => setTimeout(resolve, 15));
   stop();
   assert.equal(requests, 1);
+});
+
+test("customer order updates and notifications share one stream and release it after the last listener", { timeout: 1500 }, async (t) => {
+  let requests = 0;
+  let updates = 0;
+  let signal;
+  let readerController;
+  let resolveNotification;
+  const notified = new Promise((resolve) => { resolveNotification = resolve; });
+  const encoder = new TextEncoder();
+  const options = {
+    url: "/api/orders/events",
+    getToken: () => "shared-customer-token",
+    fetcher: async (_url, request) => {
+      requests += 1;
+      signal = request.signal;
+      return new Response(new ReadableStream({
+        start(controller) {
+          readerController = controller;
+          controller.enqueue(encoder.encode('event: order-changed\ndata: {}\n\nevent: order-notification\ndata: {"_id":"fixture"}\n\n'));
+        },
+      }), { headers: { "Content-Type": "text/event-stream" } });
+    },
+  };
+  const stopUpdates = subscribeToOrderUpdates({ ...options, onUpdate: () => { updates += 1; } });
+  const stopNotifications = subscribeToUserNotifications({ ...options, onNotification: resolveNotification });
+  t.after(() => { stopUpdates(); stopNotifications(); });
+  assert.deepEqual(await notified, { _id: "fixture" });
+  assert.equal(updates, 2);
+  assert.equal(requests, 1);
+  stopUpdates();
+  assert.equal(signal.aborted, false);
+  stopNotifications();
+  assert.equal(signal.aborted, true);
+  readerController.close();
 });
 
 test("admin order notification stream parses JSON payloads across chunks and triggers onReconnect", async (t) => {

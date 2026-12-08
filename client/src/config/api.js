@@ -19,6 +19,7 @@ export const API_ORIGIN = resolveApiOrigin();
 export const API_BASE = `${API_ORIGIN}/api`;
 export const AUTH_API = `${API_BASE}/auth`;
 export const ADMIN_API = `${API_BASE}/admin`;
+export const ADMIN_DASHBOARD_API = `${ADMIN_API}/dashboard`;
 export const ADMIN_USERS_API = `${ADMIN_API}/users`;
 export const ADMIN_CATEGORIES_API = `${ADMIN_API}/categories`;
 export const ADMIN_PRODUCTS_API = `${ADMIN_API}/products`;

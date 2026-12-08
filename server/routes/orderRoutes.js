@@ -3,6 +3,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { streamOrderEvents } from "../utils/orderEvents.js";
 import {
   cancelMyOrder,
+  cancelMyOrderItem,
   downloadOrderInvoice,
   getCheckoutPreview,
   getMyOrders,
@@ -37,6 +38,7 @@ router.post("/:orderId/verify-payment", verifyOrderPayment);
 router.post("/:orderId/payment-failed", recordPaymentFailure);
 router.post("/:orderId/retry-payment", retryOrderPayment);
 router.post("/:orderId/cancel", cancelMyOrder);
+router.post("/:orderId/items/:itemId/cancel", cancelMyOrderItem);
 router.post("/:orderId/return", requestOrderReturn);
 router.get("/:orderId/invoice", downloadOrderInvoice);
 

@@ -43,15 +43,16 @@ export function formatINR(amount) {
   }).format(value);
 }
 
-export function formatOrderDate(value, withTime = false) {
+export function formatOrderDate(value, withTime = false, timeZone) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     ...(withTime ? { timeStyle: "short" } : {}),
+    timeZone,
   }).format(new Date(value));
 }
 
-export async function apiFetch(url, { method = "GET", body, signal } = {}) {
+export async function apiFetch(url, { method = "GET", body, signal, headers = {} } = {}) {
   const token = getAuthToken();
   const res = await fetch(url, {
     method,
@@ -59,6 +60,7 @@ export async function apiFetch(url, { method = "GET", body, signal } = {}) {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -152,26 +154,78 @@ export async function launchRazorpayForOrder({
   });
 }
 
-export function getOrderRefundedAmount(order) {
-  if (!order) return 0;
-  if (
-    order.status === "Cancelled" &&
-    (order.payment?.status === "refunded" || order.payment?.refundStatus === "processed")
-  ) {
-    return Math.round((Number(order.total) || 0) * 100) / 100;
+export function getItemActiveQuantity(item) {
+  if (!item) return 0;
+  if (Number.isFinite(Number(item.activeQuantity))) {
+    return Math.max(0, Number(item.activeQuantity));
   }
+  const qty = Math.max(0, Number(item.quantity) || 0);
+  const cancelled = Math.min(qty, Math.max(0, Number(item.cancelledQuantity) || 0));
+  return Math.max(0, qty - cancelled);
+}
+
+function getProcessedReturnTotal(order) {
   const history =
-    Array.isArray(order.returnHistory) && order.returnHistory.length > 0
+    Array.isArray(order?.returnHistory) && order.returnHistory.length > 0
       ? order.returnHistory
-      : order.returnRequest?.status === "approved"
-      ? [order.returnRequest]
-      : [];
+      : order?.returnRequest?.status === "approved"
+        ? [order.returnRequest]
+        : [];
   const totalPaise = history.reduce((sum, entry) => {
     if (entry?.status !== "approved") return sum;
     if (entry.refundStatus && entry.refundStatus !== "processed") return sum;
     return sum + Math.round((Number(entry.refundAmount) || 0) * 100);
   }, 0);
-  return totalPaise / 100;
+  return Math.round(totalPaise) / 100;
+}
+
+export function getOrderRefundBreakdown(order) {
+  if (!order) {
+    return { walletRefunded: 0, gatewayRefunded: 0, totalRefunded: 0 };
+  }
+  const walletRefunded = Math.round((Number(order.walletRefundedTotal || 0) + Number.EPSILON) * 100) / 100;
+  const explicitGatewayRefunded =
+    order.payment?.refundStatus === "processed"
+      ? Math.round((Number(order.payment?.refundedAmount || 0) + Number.EPSILON) * 100) / 100
+      : 0;
+  const processedReturnTotal = getProcessedReturnTotal(order);
+  const isRazorpay = order.payment?.method === "razorpay";
+  const gatewayRefunded = isRazorpay
+    ? Math.max(explicitGatewayRefunded, processedReturnTotal)
+    : explicitGatewayRefunded;
+
+  const explicitRefunded = Number(order.refundedAmount || 0);
+  let totalRefunded = Math.max(
+    explicitRefunded,
+    Math.round((walletRefunded + gatewayRefunded) * 100) / 100,
+    isRazorpay ? 0 : processedReturnTotal
+  );
+
+  if (
+    order.status === "Cancelled" &&
+    (order.payment?.status === "refunded" || order.payment?.refundStatus === "processed")
+  ) {
+    const capturedAmount = Number(order.payment?.capturedAmount || 0);
+    const baseTotal =
+      capturedAmount > 0
+        ? capturedAmount
+        : totalRefunded > 0
+          ? totalRefunded
+          : Number(order.originalTotal ?? order.total ?? 0);
+    totalRefunded = Math.round(Math.max(totalRefunded, baseTotal) * 100) / 100;
+  } else {
+    totalRefunded = Math.round(totalRefunded * 100) / 100;
+  }
+
+  return {
+    walletRefunded,
+    gatewayRefunded,
+    totalRefunded,
+  };
+}
+
+export function getOrderRefundedAmount(order) {
+  return getOrderRefundBreakdown(order).totalRefunded;
 }
 
 export function getStatusTone(status) {

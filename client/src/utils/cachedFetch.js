@@ -85,3 +85,16 @@ export function notifyCountsUpdated(detail = {}) {
   }
   window.dispatchEvent(new CustomEvent("greenleaf-counts-updated", { detail }));
 }
+
+export function notifyWalletUpdated(wallet = null) {
+  if (typeof window === "undefined") return;
+  invalidateClientCache("/wallet");
+  invalidateClientCache("/orders");
+  try {
+    localStorage.setItem(
+      "greenleaf_wallet_sync",
+      JSON.stringify({ ts: Date.now(), balance: wallet?.balance ?? null })
+    );
+  } catch {}
+  window.dispatchEvent(new CustomEvent("greenleaf-wallet-updated", { detail: wallet }));
+}

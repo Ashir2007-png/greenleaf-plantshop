@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ADMIN_ANALYTICS_API } from "../../config/api.js";
 import { formatINR, formatOrderDate } from "../../utils/orders.js";
 import "./AdminAnalytics.css";
@@ -127,43 +127,42 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
   const [productTab, setProductTab] = useState("best");
   const [showTargetEditor, setShowTargetEditor] = useState(false);
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState(null);
+  const [reportRevision, setReportRevision] = useState(0);
   const [error, setError] = useState("");
   const [targetInput, setTargetInput] = useState("");
   const [savingTarget, setSavingTarget] = useState(false);
   const [exporting, setExporting] = useState("");
   const [notice, setNotice] = useState("");
 
-  const fetchAnalytics = useCallback(async () => {
-    if (!token) return;
-    if (range === "custom" && (!startDate || !endDate)) return;
-    setLoading(true);
-    setError("");
-    try {
-      const params = new URLSearchParams({ range });
-      if (range === "custom") {
-        params.set("startDate", startDate);
-        params.set("endDate", endDate);
-      }
-      const res = await fetch(`${ADMIN_ANALYTICS_API}?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.message || "Could not load sales analytics");
-      setData(payload);
-      setTargetInput(String(payload.monthlyComparison?.monthlySalesTarget ?? 100000));
-    } catch (err) {
-      setError(err.message || "Failed to load sales analytics");
-    } finally {
-      setLoading(false);
-    }
-  }, [token, range, startDate, endDate, refreshKey]);
-
+  const params = new URLSearchParams(range === "custom" ? { range, startDate, endDate } : { range }).toString();
+  const requestKey = `${params}:${refreshKey}:${reportRevision}`;
+  const dateRangeReady = range !== "custom" || Boolean(startDate && endDate && startDate <= endDate);
+  const data = report?.key === requestKey && report.token === token ? report.data : null;
+  const reportError = report?.key === requestKey && report.token === token ? report.error : "";
+  const loading = dateRangeReady && !data && !reportError;
   useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+    if (!token || !dateRangeReady) return;
+    const controller = new AbortController();
+    async function loadReport() {
+      try {
+        const res = await fetch(`${ADMIN_ANALYTICS_API}?${params}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.message || "Could not load sales analytics");
+        if (!controller.signal.aborted) setReport({ key: requestKey, token, data: payload });
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setReport({ key: requestKey, token, error: err.message || "Failed to load sales analytics" });
+        }
+      }
+    }
+    loadReport();
+    return () => controller.abort();
+  }, [dateRangeReady, params, requestKey, token]);
 
   const handleSaveTarget = async (e) => {
     e.preventDefault();
@@ -185,7 +184,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
       if (!res.ok) throw new Error(payload.message || "Could not save target");
       setShowTargetEditor(false);
       setNotice("Monthly target updated.");
-      await fetchAnalytics();
+      setReportRevision((value) => value + 1);
     } catch (err) {
       setError(err.message || "Failed to save target");
     } finally {
@@ -280,9 +279,9 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
         <div className="gl-an2-filter-right">
           {range === "custom" ? (
             <div className="gl-an2-custom">
-              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <input type="date" aria-label="First report date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
               <span>-</span>
-              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <input type="date" aria-label="Last report date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </div>
           ) : (
             data?.meta && (
@@ -295,7 +294,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
           <button
             type="button"
             className="gl-an2-exp-btn"
-            disabled={loading || Boolean(exporting)}
+            disabled={!data || Boolean(exporting)}
             onClick={() => handleExport("pdf")}
           >
             PDF
@@ -303,7 +302,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
           <button
             type="button"
             className="gl-an2-exp-btn green"
-            disabled={loading || Boolean(exporting)}
+            disabled={!data || Boolean(exporting)}
             onClick={() => handleExport("csv")}
           >
             Excel
@@ -317,6 +316,8 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
           <button type="button" onClick={() => setError("")}>&times;</button>
         </div>
       )}
+      {reportError && <p className="gl-an2-alert error" role="alert">{reportError}</p>}
+      {!dateRangeReady && <p className="gl-an2-footnote">Choose a start date and an end date for the report.</p>}
       {notice && (
         <div className="gl-an2-alert success" role="status">
           <span>{notice}</span>
@@ -455,7 +456,10 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
                   <button
                     type="button"
                     className="gl-an2-edit-link"
-                    onClick={() => setShowTargetEditor((s) => !s)}
+                    onClick={() => {
+                      if (!showTargetEditor) setTargetInput(String(mc.monthlySalesTarget ?? 100000));
+                      setShowTargetEditor(!showTargetEditor);
+                    }}
                   >
                     {showTargetEditor ? "Close" : "Edit target"}
                   </button>

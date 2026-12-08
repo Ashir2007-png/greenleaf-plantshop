@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import "dotenv/config";
+import "../config/loadEnv.js";
 
 const emailTransporter = nodemailer.createTransport({
   service: "gmail",

@@ -1,6 +1,12 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
+export function loadAuthUser(userId) {
+  return User.findById(userId)
+    .select("name email role isBlocked profileImage googleId tokenVersion passwordChangedAt")
+    .lean();
+}
+
 export async function protect(req, res, next) {
   const authorization = req.headers.authorization;
 
@@ -22,9 +28,7 @@ export async function protect(req, res, next) {
   }
 
   try {
-    const user = await User.findById(decoded.userId)
-      .select("name email role isBlocked profileImage googleId tokenVersion passwordChangedAt")
-      .lean();
+    const user = await loadAuthUser(decoded.userId);
 
     if (!user) {
       return res.status(401).json({

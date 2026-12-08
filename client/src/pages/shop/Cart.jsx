@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import "./Cart.css";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
@@ -20,7 +20,7 @@ export default function Cart() {
   const catalogRevision = useCatalogUpdates();
   const [cartData, setCartData] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [selectedProductIds, setSelectedProductIds] = useState(null);
+  const [rawSelectedProductIds, setSelectedProductIds] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -110,19 +110,15 @@ export default function Cart() {
     loadCart({ background: hasLoadedCartRef.current });
   }, [loadCart, catalogRevision]);
 
-  useEffect(() => {
-    if (!cartData?.items || selectedProductIds === null) return;
+  const selectedProductIds = useMemo(() => {
+    if (rawSelectedProductIds === null || !cartData?.items) return rawSelectedProductIds;
     const validIds = new Set(
       cartData.items
         .map((item) => String(item.product?._id || item.product || ""))
         .filter(Boolean)
     );
-    setSelectedProductIds((prev) => {
-      if (prev === null) return null;
-      const filtered = prev.filter((id) => validIds.has(id));
-      return filtered.length === prev.length ? prev : filtered;
-    });
-  }, [cartData, selectedProductIds]);
+    return rawSelectedProductIds.filter((id) => validIds.has(id));
+  }, [cartData, rawSelectedProductIds]);
 
   const commitQuantityUpdate = useCallback(
     async (productId, newQty) => {
@@ -424,7 +420,8 @@ export default function Cart() {
 
   function toggleProductSelection(productId) {
     setSelectedProductIds((current) => {
-      const ids = current === null ? items.map(productIdOf) : current;
+      const validIds = new Set(items.map(productIdOf).filter(Boolean));
+      const ids = current === null ? items.map(productIdOf) : current.filter((id) => validIds.has(id));
       return ids.includes(productId) ? ids.filter((id) => id !== productId) : [...ids, productId];
     });
   }

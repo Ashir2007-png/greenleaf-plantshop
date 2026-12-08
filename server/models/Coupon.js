@@ -98,5 +98,7 @@ couponSchema.index(
   { unique: true, partialFilterExpression: { isDeleted: false } }
 );
 couponSchema.index({ code: 1, isDeleted: 1, isActive: 1 });
+couponSchema.index({ isDeleted: 1, createdAt: -1 });
+couponSchema.index({ isDeleted: 1, isActive: 1, expiryDate: 1 });
 
 export default mongoose.model("Coupon", couponSchema);

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "../common/Modal.jsx";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { ADMIN_OFFERS_API, ADMIN_PRODUCTS_API, PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
 import { getAuthToken } from "../../utils/auth.js";
 import "./AdminCoupons.css";
@@ -18,13 +18,16 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   const [stats, setStats] = useState({ totalOffers: 0, activeOffers: 0, productOffers: 0, categoryOffers: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 350);
+  const [page, setPage] = useState(1);
   const [activeSearch, setActiveSearch] = useState("");
+  const { value: search, update: setSearch } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  });
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
   const [typeFilter, setTypeFilter] = useState("all");
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
   const [availableProducts, setAvailableProducts] = useState([]);
@@ -48,13 +51,6 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   });
 
   const token = propToken || (typeof window !== "undefined" ? getAuthToken() : null);
-
-  useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch]);
 
   const fetchOffers = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -96,14 +92,51 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   }, [token, page, activeSearch, typeFilter]);
 
   useEffect(() => {
-    fetchOffers();
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncOffers() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+          ...(activeSearch ? { search: activeSearch } : {}),
+          ...(typeFilter !== "all" ? { type: typeFilter } : {}),
+        });
+        const response = await fetch(`${ADMIN_OFFERS_API}?${params}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (requestId !== requestIdRef.current) return;
+        if (response.ok && data.success) {
+          setError("");
+          setOffers(data.offers || []);
+          setTotalPages(data.pagination?.totalPages || 1);
+          if (data.stats) {
+            setStats(data.stats);
+          }
+        } else {
+          setError(data.message || "Failed to load offers");
+        }
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setError("Network error fetching offers");
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    }
+
+    syncOffers();
     return () => {
       requestIdRef.current += 1;
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      controller.abort();
     };
-  }, [fetchOffers, refreshKey]);
+  }, [token, page, activeSearch, typeFilter, refreshKey]);
 
   useEffect(() => {
     async function loadSelectOptions() {

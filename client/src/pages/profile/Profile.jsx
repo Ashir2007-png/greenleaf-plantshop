@@ -3,8 +3,10 @@ import { CLOUDINARY_ASSETS } from "../../config/cloudinaryAssets.js";
 import "../auth/ForgotPassword.css";
 import "./Profile.css";
 import Header from "../../components/common/Header.jsx";
+import SignOutModal from "../../components/common/SignOutModal.jsx";
+import { performSignOutCleanup } from "../../utils/signOut.js";
 import { AUTH_API } from "../../config/api.js";
-import { cachedFetch, invalidateClientCache } from "../../utils/cachedFetch.js";
+import { cachedFetch } from "../../utils/cachedFetch.js";
 import {
   clearAuthStorage,
   getAuthToken,
@@ -32,6 +34,9 @@ export default function Profile() {
   const [isGoogleAuth, setIsGoogleAuth] = useState(
     Boolean(cachedUser?.googleId || cachedUser?.isGoogleAuth)
   );
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   function syncCachedUser(updates) {
     try {
@@ -224,9 +229,20 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
   }
 
   function handleSignOut() {
-    invalidateClientCache();
-    clearAuthStorage();
-    window.location.replace("/login");
+    setSignOutError("");
+    setSignOutOpen(true);
+  }
+
+  function handleConfirmSignOut() {
+    if (signOutBusy) return;
+    setSignOutBusy(true);
+    setSignOutError("");
+    try {
+      performSignOutCleanup({ redirectTo: "/login" });
+    } catch {
+      setSignOutError("Could not complete sign out. Please try again.");
+      setSignOutBusy(false);
+    }
   }
 
   function getInitials(text) {
@@ -974,6 +990,15 @@ if (!cleanName || cleanName.length < 2 || /\d/.test(cleanName) || !/^[\p{L}\p{M}
         </div>
       </main>
 
+      <SignOutModal
+        isOpen={signOutOpen}
+        onClose={() => !signOutBusy && setSignOutOpen(false)}
+        onConfirm={handleConfirmSignOut}
+        isLoading={signOutBusy}
+        error={signOutError}
+        userRole={cachedUser?.role || "customer"}
+        userName={name}
+      />
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import { WALLET_API } from "../../config/api.js";
+import useOrderUpdates from "../../hooks/useOrderUpdates.js";
 import { openRazorpayCheckout } from "../../utils/razorpayCheckout.js";
 import {
   clearAuthStorage,
@@ -21,33 +22,46 @@ export default function Wallet() {
   const [topupLoading, setTopupLoading] = useState(false);
   const [feedbackDialog, setFeedbackDialog] = useState(null);
   const [currentUser] = useState(() => getStoredUser());
+  const walletRequestRef = useRef(null);
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
 
-  const loadWallet = useCallback(async () => {
+  const loadWallet = useCallback(async ({ background = false } = {}) => {
     if (!token) return;
-    setLoading(true);
-    setError("");
+    walletRequestRef.current?.abort();
+    const request = new AbortController();
+    walletRequestRef.current = request;
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const res = await fetch(WALLET_API, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: request.signal,
       });
+      if (request.signal.aborted) return;
       if (res.status === 401) {
         clearAuthStorage();
         window.location.replace("/login");
         return;
       }
       const data = await res.json();
+      if (request.signal.aborted) return;
       if (res.ok && data.success) {
         setBalance(Math.round((Number(data.balance) || 0) * 100) / 100);
         setTransactions(data.transactions || []);
+        setError("");
       } else {
         setError(data.message || "Failed to load wallet");
       }
     } catch {
-      setError("Network error while connecting to GreenLeaf Wallet");
+      if (!request.signal.aborted) setError("Network error while connecting to GreenLeaf Wallet");
     } finally {
-      setLoading(false);
+      if (walletRequestRef.current === request) {
+        walletRequestRef.current = null;
+        setLoading(false);
+      }
     }
   }, [token]);
 
@@ -56,8 +70,78 @@ export default function Wallet() {
       window.location.href = "/login";
       return;
     }
-    loadWallet();
-  }, [token, loadWallet]);
+    walletRequestRef.current?.abort();
+    const request = new AbortController();
+    walletRequestRef.current = request;
+    async function initWallet() {
+      try {
+        const res = await fetch(WALLET_API, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: request.signal,
+        });
+        if (request.signal.aborted) return;
+        if (res.status === 401) {
+          clearAuthStorage();
+          window.location.replace("/login");
+          return;
+        }
+        const data = await res.json();
+        if (request.signal.aborted) return;
+        if (res.ok && data.success) {
+          setBalance(Math.round((Number(data.balance) || 0) * 100) / 100);
+          setTransactions(data.transactions || []);
+          setError("");
+        } else {
+          setError(data.message || "Failed to load wallet");
+        }
+      } catch {
+        if (!request.signal.aborted) setError("Network error while connecting to GreenLeaf Wallet");
+      } finally {
+        if (walletRequestRef.current === request) {
+          walletRequestRef.current = null;
+          setLoading(false);
+        }
+      }
+    }
+    initWallet();
+    return () => {
+      walletRequestRef.current?.abort();
+      walletRequestRef.current = null;
+    };
+  }, [token]);
+
+  useOrderUpdates(() => loadWallet({ background: true }));
+
+  useEffect(() => {
+    function handleWalletEvent(e) {
+      const detail = e?.detail;
+      if (detail && detail.balance !== undefined) {
+        setBalance(Math.round((Number(detail.balance) || 0) * 100) / 100);
+        if (Array.isArray(detail.transactions)) {
+          walletRequestRef.current?.abort();
+          walletRequestRef.current = null;
+          setTransactions(detail.transactions);
+          setLoading(false);
+          setError("");
+        } else {
+          loadWallet();
+        }
+      } else {
+        loadWallet();
+      }
+    }
+    function handleStorageSync(e) {
+      if (e.key === "greenleaf_wallet_sync") {
+        loadWallet();
+      }
+    }
+    window.addEventListener("greenleaf-wallet-updated", handleWalletEvent);
+    window.addEventListener("storage", handleStorageSync);
+    return () => {
+      window.removeEventListener("greenleaf-wallet-updated", handleWalletEvent);
+      window.removeEventListener("storage", handleStorageSync);
+    };
+  }, [loadWallet]);
 
   async function handleTopupSubmit(e) {
     e.preventDefault();

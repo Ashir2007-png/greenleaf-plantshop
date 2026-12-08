@@ -128,8 +128,53 @@ export default function Checkout() {
   }, [isBuyNow, isSelectedCheckout, selectedProductIds, buyNowProductId, buyNowQuantity]);
 
   useEffect(() => {
-    loadCheckout();
-  }, [loadCheckout]);
+    let active = true;
+    const request = ++checkoutRequestRef.current;
+    async function initCheckout() {
+      try {
+        if (isSelectedCheckout && !selectedProductIds) {
+          throw new Error("Your item selection has expired. Please select items in your cart again.");
+        }
+        const body = isBuyNow && buyNowProductId
+          ? { buyNow: true, productId: buyNowProductId, quantity: buyNowQuantity }
+          : isSelectedCheckout ? { selectedProductIds } : {};
+        const data = await apiFetch(`${ORDERS_API}/checkout-preview`, { method: "POST", body });
+        if (!active || request !== checkoutRequestRef.current) return;
+        setError("");
+        setPreview(data);
+        setAppliedCoupon((current) => {
+          if (!current) return null;
+          const stillMatches =
+            Math.round((current.subtotal || 0) * 100) === Math.round((data.subtotal || 0) * 100);
+          if (!stillMatches) {
+            setCouponError("Your cart subtotal changed. Please re-apply your coupon.");
+            return null;
+          }
+          return current;
+        });
+        const list = Array.isArray(data.addresses) ? data.addresses : [];
+        setAddresses(list);
+        const defaultAddr = list.find((a) => a.isDefault) || list[0];
+        setSelectedAddressId((prev) =>
+          prev && list.some((a) => a._id === prev) ? prev : defaultAddr?._id || ""
+        );
+        if (!data.razorpayEnabled) {
+          setPaymentMethod((prev) => (prev === "razorpay" ? "cod" : prev));
+        }
+      } catch (err) {
+        if (active && request === checkoutRequestRef.current) {
+          setPreview(null);
+          setError(err.message || "Could not load checkout");
+        }
+      } finally {
+        if (active && request === checkoutRequestRef.current) setLoading(false);
+      }
+    }
+    initCheckout();
+    return () => {
+      active = false;
+    };
+  }, [isBuyNow, isSelectedCheckout, selectedProductIds, buyNowProductId, buyNowQuantity]);
 
   useEffect(() => {
     if (!catalogRevision) return;
@@ -373,11 +418,9 @@ export default function Checkout() {
   const calculatedTax = breakdown?.tax || 0;
   const taxRatePercent = Math.round((breakdown?.taxRate || 0) * 10000) / 100;
 
-  useEffect(() => {
-    if (paymentMethod === "wallet" && !hasEnoughWalletBalance) {
-      setPaymentMethod("cod");
-    }
-  }, [paymentMethod, hasEnoughWalletBalance]);
+  if (paymentMethod === "wallet" && !hasEnoughWalletBalance) {
+    setPaymentMethod("cod");
+  }
 
   async function handlePlaceOrder(e) {
     e.preventDefault();

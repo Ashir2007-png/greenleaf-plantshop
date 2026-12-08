@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ADMIN_REVIEWS_API } from "../../config/api.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { invalidateClientCache } from "../../utils/cachedFetch.js";
 import "./AdminReviews.css";
 
@@ -30,16 +31,22 @@ export default function AdminReviews({ token, refreshKey = 0 }) {
     deletedCount: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [searchInput, setSearchInput] = useState("");
+  const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
+  const { value: searchInput, update: setSearchInput } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === searchQuery) return;
+    setSearchQuery(nextSearch);
+    setPage(1);
+  });
   const [statusFilter, setStatusFilter] = useState("all");
   const [ratingFilter, setRatingFilter] = useState("");
   const [sortBy, setSortBy] = useState("recent");
   const [productFilter, setProductFilter] = useState(null);
   const [userFilter, setUserFilter] = useState(null);
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [toast, setToast] = useState({ type: "", text: "" });
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
 
   const [hideModal, setHideModal] = useState(null);
   const [hideReason, setHideReason] = useState("");
@@ -47,16 +54,14 @@ export default function AdminReviews({ token, refreshKey = 0 }) {
   const [deleteReason, setDeleteReason] = useState("Violates community guidelines");
   const [busyId, setBusyId] = useState("");
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearchQuery(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
   const fetchReviews = useCallback(async () => {
     if (!token) return;
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setLoading(true);
     try {
       const params = new URLSearchParams({
@@ -73,8 +78,10 @@ export default function AdminReviews({ token, refreshKey = 0 }) {
       const res = await fetch(`${ADMIN_REVIEWS_API}?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
+        signal: controller.signal,
       });
       const data = await res.json();
+      if (requestId !== requestIdRef.current) return;
       if (!res.ok) {
         throw new Error(data.message || "Could not load reviews");
       }
@@ -84,15 +91,64 @@ export default function AdminReviews({ token, refreshKey = 0 }) {
       );
       setTotalPages(data.totalPages || 1);
     } catch (err) {
+      if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
       setToast({ type: "error", text: err.message || "Failed to load reviews" });
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [token, page, statusFilter, sortBy, searchQuery, ratingFilter, productFilter, userFilter, refreshKey]);
+  }, [token, page, statusFilter, sortBy, searchQuery, ratingFilter, productFilter, userFilter]);
 
   useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
+    if (!token) return;
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncReviews() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+          status: statusFilter,
+          sort: sortBy,
+        });
+        if (searchQuery) params.set("q", searchQuery);
+        if (ratingFilter) params.set("rating", ratingFilter);
+        if (productFilter?._id) params.set("productId", productFilter._id);
+        if (userFilter?._id) params.set("userId", userFilter._id);
+
+        const res = await fetch(`${ADMIN_REVIEWS_API}?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (requestId !== requestIdRef.current) return;
+        if (!res.ok) {
+          throw new Error(data.message || "Could not load reviews");
+        }
+        setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+        setStats(
+          data.stats || { allCount: 0, visibleCount: 0, hiddenCount: 0, deletedCount: 0 }
+        );
+        setTotalPages(data.totalPages || 1);
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setToast({ type: "error", text: err.message || "Failed to load reviews" });
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    }
+
+    syncReviews();
+    return () => {
+      requestIdRef.current += 1;
+      controller.abort();
+    };
+  }, [token, page, statusFilter, sortBy, searchQuery, ratingFilter, productFilter, userFilter, refreshKey]);
 
   const showNotice = (type, text) => {
     setToast({ type, text });

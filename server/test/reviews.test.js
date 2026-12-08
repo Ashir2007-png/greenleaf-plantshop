@@ -360,6 +360,14 @@ test("product ratings and reviews complete workflow, validation and moderation",
   const adminList = await callJson(`/admin/reviews?rating=3&q=damaged`, { user: admin });
   assert.equal(adminList.status, 200);
   assert.equal(adminList.data.reviews.length, 1);
+  assert.equal(adminList.data.reviews[0].user._id, buyerB.id);
+  assert.equal(adminList.data.reviews[0].product._id, product.id);
+
+  const lastReviewPage = await callJson(`/admin/reviews?status=visible&sort=highest&limit=1&page=99`, { user: admin });
+  assert.equal(lastReviewPage.status, 200);
+  assert.equal(lastReviewPage.data.total, 2);
+  assert.equal(lastReviewPage.data.page, 2);
+  assert.equal(lastReviewPage.data.reviews[0]._id, createBRes.data.review._id);
 
   const deleteOtherAttempt = await callJson(`/reviews/${createBRes.data.review._id}`, {
     method: "DELETE",

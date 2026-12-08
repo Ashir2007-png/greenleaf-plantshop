@@ -9,15 +9,17 @@ import Category from "../models/Category.js";
 import Offer from "../models/Offer.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
+import adminRoutes from "../routes/adminRoutes.js";
 import authRoutes from "../routes/authRoutes.js";
 import categoryRoutes from "../routes/categoryRoutes.js";
 import productRoutes from "../routes/productRoutes.js";
 import { warmCategoryCache } from "../controllers/categoryController.js";
 import { invalidateCatalogCache, warmCatalogCache } from "../controllers/productController.js";
 
-const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI || "mongodb://127.0.0.1:27017";
+const mongoUri = process.env.GREENLEAF_ORDERS_TEST_URI;
 
-test("Catalog performance optimizations preserve filtering, sorting, offers, cache warming, and lean auth", async (t) => {
+test("Catalog performance optimizations preserve filtering, sorting, offers, cache warming, and fresh auth", { skip: !mongoUri }, async (t) => {
+  assert.match(mongoUri, /^mongodb:\/\/(127\.0\.0\.1|localhost):\d+(?:\/|$)/);
   const dbName = `greenleaf_perf_test_${randomUUID().replaceAll("-", "")}`;
   await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
@@ -37,6 +39,7 @@ test("Catalog performance optimizations preserve filtering, sorting, offers, cac
   const app = express();
   app.use(express.json());
   app.use("/api/auth", authRoutes);
+  app.use("/api/admin", adminRoutes);
   app.use("/api/categories", categoryRoutes);
   app.use("/api/products", productRoutes);
 
@@ -53,7 +56,7 @@ test("Catalog performance optimizations preserve filtering, sorting, offers, cac
     { name: "Outdoor Palms", description: "Outdoor plants" },
   ]);
 
-  const [prodA, prodB, prodC, prodHidden] = await Product.create([
+  const [prodA, _prodB, prodC, prodHidden] = await Product.create([
     {
       name: "Boston Fern",
       description: "Lush fern",
@@ -216,4 +219,39 @@ test("Catalog performance optimizations preserve filtering, sorting, offers, cac
   assert.equal(meRes.status, 200);
   const meData = await meRes.json();
   assert.equal(meData.user.name, "Updated Member");
+
+  await User.updateOne({ _id: user._id }, { $set: { name: "Current Database Name" } });
+  const updatedProfile = await fetch(`${origin}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal((await updatedProfile.json()).user.name, "Current Database Name");
+
+  const admin = await User.create({
+    name: "Catalog admin",
+    email: "catalog-admin@example.test",
+    googleId: "catalog-admin-fixture",
+    role: "admin",
+  });
+  const adminToken = jwt.sign({ userId: admin.id, tokenVersion: 0 }, process.env.JWT_SECRET);
+  const headers = { Authorization: `Bearer ${adminToken}` };
+  const products = await fetch(
+    `${origin}/api/admin/products?category=${catIndoor.id}&q=Aloe&page=9&limit=1`,
+    { headers },
+  );
+  assert.equal(products.status, 200);
+  assert.equal(products.headers.get("cache-control"), "private, no-store");
+  const adminProducts = await products.json();
+  assert.equal(adminProducts.total, 1);
+  assert.equal(adminProducts.page, 1);
+  assert.equal(adminProducts.products[0].category.name, catIndoor.name);
+  assert.equal(adminProducts.products[0]._id, prodC.id);
+
+  const categories = await fetch(`${origin}/api/admin/categories?q=Ferns&page=9&limit=1`, { headers });
+  assert.equal(categories.status, 200);
+  assert.equal(categories.headers.get("cache-control"), "private, no-store");
+  const adminCategories = await categories.json();
+  assert.equal(adminCategories.total, 1);
+  assert.equal(adminCategories.page, 1);
+  assert.equal(adminCategories.categories[0]._id, catIndoor.id);
+  assert.equal(adminCategories.categories[0].productCount, 3);
 });

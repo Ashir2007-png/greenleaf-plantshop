@@ -24,8 +24,9 @@ export default function ProductDetails({ productId: propProductId }) {
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(Boolean(productId));
+  const [rawError, setError] = useState(null);
+  const error = !productId ? "Product identifier missing" : rawError;
   const [redirectCountdown, setRedirectCountdown] = useState(3);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -85,8 +86,6 @@ export default function ProductDetails({ productId: propProductId }) {
   useEffect(() => {
     let active = true;
     if (!productId) {
-      setError("Product identifier missing");
-      setLoading(false);
       return;
     }
 

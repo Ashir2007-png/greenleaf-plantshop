@@ -1,27 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import "./AdminUsers.css";
 import "../../components/admin/AdminCatalog.css";
 import "../../components/admin/AdminOrders.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import Modal from "../../components/common/Modal.jsx";
-import AdminCategories from "../../components/admin/AdminCategories.jsx";
-import AdminProducts from "../../components/admin/AdminProducts.jsx";
-import AdminOrders from "../../components/admin/AdminOrders.jsx";
-import AdminCoupons from "../../components/admin/AdminCoupons.jsx";
-import AdminOffers from "../../components/admin/AdminOffers.jsx";
-import AdminReviews from "../../components/admin/AdminReviews.jsx";
-import AdminAnalytics from "../../components/admin/AdminAnalytics.jsx";
-import { formatINR, formatOrderDate } from "../../utils/orders.js";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
-import { ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
+import SignOutModal from "../../components/common/SignOutModal.jsx";
+import { formatINR, formatOrderDate, getStatusTone } from "../../utils/orders.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
+import { ADMIN_DASHBOARD_API, ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from "../../config/api.js";
+import { cachedFetch } from "../../utils/cachedFetch.js";
 import { subscribeToAdminOrderEvents } from "../../utils/orderUpdates.js";
+import { performSignOutCleanup } from "../../utils/signOut.js";
 import {
   clearAuthStorage,
   getAuthToken,
   getStoredUser,
 } from "../../utils/auth.js";
 
+const AdminCategories = lazy(() => import("../../components/admin/AdminCategories.jsx"));
+const AdminProducts = lazy(() => import("../../components/admin/AdminProducts.jsx"));
+const AdminOrders = lazy(() => import("../../components/admin/AdminOrders.jsx"));
+const AdminCoupons = lazy(() => import("../../components/admin/AdminCoupons.jsx"));
+const AdminOffers = lazy(() => import("../../components/admin/AdminOffers.jsx"));
+const AdminReviews = lazy(() => import("../../components/admin/AdminReviews.jsx"));
+const AdminAnalytics = lazy(() => import("../../components/admin/AdminAnalytics.jsx"));
+
 const ORDER_NOTIFICATIONS_URL = `${ADMIN_ORDERS_API}/notifications`;
+const CURRENT_YEAR = new Date().getFullYear();
 
 function mergeOrderNotifications(current, incoming) {
   const byId = new Map(current.map((item) => [item.id, item]));
@@ -34,8 +39,35 @@ function mergeOrderNotifications(current, incoming) {
     .slice(0, 25);
 }
 
+function readAdminWelcomeName() {
+  if (typeof window === "undefined") return null;
+  const justLoggedIn = sessionStorage.getItem("greenleafJustLoggedIn") === "true";
+  const urlParams = new URLSearchParams(window.location.search);
+  const welcomeParam = urlParams.get("welcome") === "true";
+  if (!justLoggedIn && !welcomeParam) return null;
+
+  let name = sessionStorage.getItem("greenleafWelcomeUser") || "";
+  if (!name) {
+    try {
+      const saved =
+        localStorage.getItem("greenleafUser") || sessionStorage.getItem("greenleafUser");
+      if (saved) {
+        name = JSON.parse(saved)?.name || "";
+      }
+    } catch {
+      name = "";
+    }
+  }
+  return name.trim();
+}
+
 export default function AdminDashboard({ initialTab = "dashboard" }) {
+  const [syncedInitialTab, setSyncedInitialTab] = useState(initialTab);
   const [activeTab, setActiveTab] = useState(initialTab);
+  if (syncedInitialTab !== initialTab) {
+    setSyncedInitialTab(initialTab);
+    setActiveTab(initialTab);
+  }
   const [users, setUsers] = useState([]);
   const [totalUsersCount, setTotalUsersCount] = useState(0);
   const [userStats, setUserStats] = useState({
@@ -45,31 +77,51 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [searchQuery, setSearchQuery] = useState("");
-  const debouncedSearch = useDebouncedValue(searchQuery, 350);
   const [query, setQuery] = useState({ page: 1, search: "", status: "all", refreshKey: 0 });
+  const {
+    value: searchQuery,
+    update: setSearchQuery,
+    cancel: cancelSearch,
+  } = useDebouncedSearch((search) => {
+    setQuery((current) => current.search === search ? current : { ...current, page: 1, search });
+  });
   const [tabRefreshKey, setTabRefreshKey] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState(null);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+  const [showProfitDetails, setShowProfitDetails] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [usersError, setUsersError] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [message, setMessage] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [selectedUserDetails, setSelectedUserDetails] = useState(null);
   const [userDetailsLoading, setUserDetailsLoading] = useState(false);
   const [userDetailsError, setUserDetailsError] = useState("");
-  const [showWelcomeNotification, setShowWelcomeNotification] = useState(false);
-  const [adminWelcomeName, setAdminWelcomeName] = useState("");
+  const [adminWelcomePreference, setAdminWelcomePreference] = useState(readAdminWelcomeName);
+  const showWelcomeNotification = adminWelcomePreference !== null;
+  const adminWelcomeName = adminWelcomePreference || "";
+  const setShowWelcomeNotification = useCallback((visible) => {
+    if (!visible) setAdminWelcomePreference(null);
+  }, []);
   const [adminUser, setAdminUser] = useState(() => getStoredUser());
   const [failedAdminAvatar, setFailedAdminAvatar] = useState("");
   const [orderNotifications, setOrderNotifications] = useState([]);
   const [liveOrderPopups, setLiveOrderPopups] = useState([]);
   const [notifMenuOpen, setNotifMenuOpen] = useState(false);
-  const [focusOrderId, setFocusOrderId] = useState("");
+  const [focusOrderId, setFocusOrderId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("orderId") || "";
+  });
   const [ordersLiveRefreshKey, setOrdersLiveRefreshKey] = useState(0);
   const messageTimerRef = useRef(null);
   const popupTimersRef = useRef(new Map());
   const notifWrapRef = useRef(null);
   const usersRequestRef = useRef(0);
+  const dashboardRequestRef = useRef(0);
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
 
@@ -120,10 +172,6 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const handleFocusOrderHandled = useCallback(() => {
     setFocusOrderId("");
   }, []);
-
-  useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
 
   useEffect(() => {
     const timers = popupTimersRef.current;
@@ -204,30 +252,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   }, [token]);
 
   useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    setQuery((q) => (q.search === trimmed ? q : { ...q, page: 1, search: trimmed }));
-  }, [debouncedSearch]);
-
-  useEffect(() => {
-    const justLoggedIn =
-      sessionStorage.getItem("greenleafJustLoggedIn") === "true";
-    const urlParams = new URLSearchParams(window.location.search);
-    const welcomeParam = urlParams.get("welcome") === "true";
-
-    if (justLoggedIn || welcomeParam) {
-      sessionStorage.removeItem("greenleafJustLoggedIn");
-      let name = sessionStorage.getItem("greenleafWelcomeUser") || "";
-      sessionStorage.removeItem("greenleafWelcomeUser");
-
-      if (!name && adminUser?.name) {
-        name = adminUser.name;
-      }
-
-      const trimmed = (name || "Administrator").trim();
-      setAdminWelcomeName(trimmed);
-      setShowWelcomeNotification(true);
-    }
-  }, [adminUser]);
+    if (!showWelcomeNotification) return;
+    sessionStorage.removeItem("greenleafJustLoggedIn");
+    sessionStorage.removeItem("greenleafWelcomeUser");
+  }, [showWelcomeNotification]);
 
   useEffect(() => {
     function handlePopState() {
@@ -253,31 +281,84 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   useEffect(() => {
     if (!showWelcomeNotification) return;
     const timer = setTimeout(() => {
-      setShowWelcomeNotification(false);
+      setAdminWelcomePreference(null);
     }, 5000);
     return () => clearTimeout(timer);
   }, [showWelcomeNotification]);
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     async function loadAdminProfile() {
       try {
-        const response = await fetch(`${AUTH_API}/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) return;
+        const response = await cachedFetch(
+          `${AUTH_API}/me`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          },
+          15000
+        );
+        if (!response.ok || !active) return;
         const data = await response.json();
-        if (data.user) {
+        if (active && data.user) {
           setAdminUser(data.user);
           if (data.user.name) {
-            setAdminWelcomeName(data.user.name.trim());
+            setAdminWelcomePreference((prev) => (prev !== null ? data.user.name.trim() : null));
           }
         }
       } catch {
       }
     }
     loadAdminProfile();
+    return () => {
+      active = false;
+    };
   }, [token]);
+
+  useEffect(() => {
+    if (!token || activeTab !== "dashboard") return;
+
+    let isMounted = true;
+    const controller = new AbortController();
+    const requestId = ++dashboardRequestRef.current;
+
+    async function loadDashboard() {
+      setDashboardLoading(true);
+      setDashboardError("");
+      try {
+        const response = await fetch(ADMIN_DASHBOARD_API, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (response.status === 401 || response.status === 403) {
+          clearAuthStorage();
+          window.location.replace("/login");
+          return;
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!isMounted || requestId !== dashboardRequestRef.current) return;
+        if (!response.ok) {
+          throw new Error(data.message || "Could not load dashboard summary.");
+        }
+        setDashboardData(data);
+      } catch (err) {
+        if (err?.name === "AbortError" || !isMounted || requestId !== dashboardRequestRef.current) {
+          return;
+        }
+        setDashboardError(err.message || "Connection error loading dashboard summary.");
+      } finally {
+        if (isMounted && requestId === dashboardRequestRef.current) {
+          setDashboardLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [token, activeTab, tabRefreshKey, ordersLiveRefreshKey, query.refreshKey]);
 
   useEffect(() => {
     if (!token) {
@@ -300,7 +381,10 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
       return;
     }
 
+    if (activeTab !== "users") return;
+
     let isMounted = true;
+    const controller = new AbortController();
     const requestId = ++usersRequestRef.current;
 
     async function loadData() {
@@ -315,6 +399,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
         const response = await fetch(`${ADMIN_USERS_API}?${params}`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
 
         if (response.status === 401 || response.status === 403) {
@@ -343,7 +428,8 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             setUsersError(data.message || "Could not load users from database.");
           }
         }
-      } catch {
+      } catch (err) {
+        if (err?.name === "AbortError") return;
         if (isMounted && requestId === usersRequestRef.current) {
           setUsers([]);
           setTotalUsersCount(0);
@@ -360,8 +446,9 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [token, query]);
+  }, [token, activeTab, query]);
 
   useEffect(() => {
     function handleKeyDown(e) {
@@ -510,6 +597,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     setQuery((q) => ({ ...q, page: 1, search: searchQuery.trim() }));
   }
 
@@ -554,8 +642,27 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   }
 
   function handleSignOut() {
-    clearAuthStorage();
-    window.location.replace("/login");
+    setSignOutError("");
+    setSignOutOpen(true);
+  }
+
+  function handleConfirmSignOut() {
+    if (signOutBusy) return;
+    setSignOutBusy(true);
+    setSignOutError("");
+    try {
+      performSignOutCleanup({ redirectTo: "/login" });
+    } catch {
+      setSignOutError("Could not complete sign out. Please try again.");
+      setSignOutBusy(false);
+    }
+  }
+
+  function openRecentOrderDetails(orderId) {
+    if (!orderId) return;
+    setFocusOrderId(String(orderId));
+    window.history.pushState(null, "", `/admin/orders?orderId=${encodeURIComponent(orderId)}`);
+    setActiveTab("orders");
   }
 
   const customerUsers = users.filter((u) => u.role !== "admin");
@@ -1058,7 +1165,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                 type="button"
                 onClick={handleRefresh}
                 className="gl-admin-btn-refresh"
-                disabled={loading}
+                disabled={activeTab === "dashboard" ? dashboardLoading : activeTab === "users" ? loading : false}
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1067,7 +1174,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   strokeWidth="2.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className={loading ? "gl-admin-spin-icon" : ""}
+                  className={(activeTab === "dashboard" ? dashboardLoading : activeTab === "users" ? loading : false) ? "gl-admin-spin-icon" : ""}
                   aria-hidden="true"
                 >
                   <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -1075,12 +1182,135 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                   <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
                   <path d="M16 21h5v-5" />
                 </svg>
-                <span>{loading ? "Refreshing..." : "Refresh"}</span>
+                <span>{(activeTab === "dashboard" ? dashboardLoading : activeTab === "users" ? loading : false) ? "Refreshing..." : "Refresh"}</span>
               </button>
             </div>
           </div>
 
-          {(activeTab === "dashboard" || activeTab === "users") && (
+          {activeTab === "dashboard" && (() => {
+            const cards = dashboardData?.cards;
+            const totalOrdersCard = cards?.totalOrders;
+            const totalProductsCard = cards?.totalProducts;
+            const usersCard = cards?.users;
+            const netProfitCard = cards?.netProfit;
+            return (
+              <>
+                <div className="gl-admin-metric-grid" aria-label="Dashboard summary cards">
+                  <div className="gl-admin-metric-card">
+                    <div className="gl-admin-metric-top">
+                      <span className="gl-admin-metric-label">Total Orders</span>
+                      <div className="gl-admin-metric-icon gl-icon-active">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                          <line x1="3" y1="6" x2="21" y2="6" />
+                          <path d="M16 10a4 4 0 0 1-8 0" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div className="gl-admin-metric-val">
+                      {dashboardLoading && !dashboardData ? "..." : totalOrdersCard?.value ?? 0}
+                    </div>
+                    <span className="gl-admin-metric-sub">
+                      {totalOrdersCard
+                        ? `${totalOrdersCard.recognizedOrders} recognized · ${totalOrdersCard.cancelledOrders} cancelled`
+                        : "All customer orders (IST)"}
+                    </span>
+                  </div>
+
+                  <div className="gl-admin-metric-card">
+                    <div className="gl-admin-metric-top">
+                      <span className="gl-admin-metric-label">Total Products</span>
+                      <div className="gl-admin-metric-icon gl-icon-users">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div className="gl-admin-metric-val">
+                      {dashboardLoading && !dashboardData ? "..." : totalProductsCard?.value ?? 0}
+                    </div>
+                    <span className="gl-admin-metric-sub">
+                      {totalProductsCard
+                        ? `${totalProductsCard.publishedProducts} published · ${totalProductsCard.outOfStockProducts} out of stock`
+                        : "Active catalog items"}
+                    </span>
+                  </div>
+
+                  <div className="gl-admin-metric-card gl-admin-netprofit-card">
+                    <div className="gl-admin-metric-top">
+                      <span className="gl-admin-metric-label">Net Profit</span>
+                      {!netProfitCard?.available && <span className="gl-admin-unavailable-pill">Records incomplete</span>}
+                    </div>
+                    <div className={`gl-admin-metric-val ${netProfitCard?.available ? "" : "gl-admin-netprofit-na"}`}>
+                      {netProfitCard?.available && netProfitCard?.value != null
+                        ? formatINR(netProfitCard.value)
+                        : "Unavailable"}
+                    </div>
+                    <span className="gl-admin-metric-sub">
+                      {netProfitCard?.available
+                        ? `Reconciled through ${netProfitCard.endDate} (IST)`
+                        : "Review missing financial records"}
+                    </span>
+                    <button
+                      type="button"
+                      className="gl-admin-netprofit-why-btn"
+                      onClick={() => setShowProfitDetails((prev) => !prev)}
+                    >
+                      {showProfitDetails ? "Hide calculation details" : "View calculation details"}
+                    </button>
+                  </div>
+
+                  <div className="gl-admin-metric-card">
+                    <div className="gl-admin-metric-top">
+                      <span className="gl-admin-metric-label">Users</span>
+                      <div className="gl-admin-metric-icon gl-icon-users">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div className="gl-admin-metric-val">
+                      {dashboardLoading && !dashboardData ? "..." : usersCard?.value ?? 0}
+                    </div>
+                    <span className="gl-admin-metric-sub">
+                      {usersCard
+                        ? `${usersCard.activeUsers} active · ${usersCard.blockedUsers} blocked customers`
+                        : "Registered customers"}
+                    </span>
+                  </div>
+                </div>
+
+                {showProfitDetails && netProfitCard && (
+                  <div className="gl-admin-profit-disclosure" role="region" aria-label="Net profit calculation disclosure">
+                    <strong>Net profit calculation</strong>
+                    <p style={{ margin: "6px 0 8px", fontSize: "13px", color: "#475569" }}>
+                      {netProfitCard.reason}
+                    </p>
+                    {netProfitCard.missingData?.length > 0 && (
+                      <ul style={{ margin: "0 0 8px 18px", fontSize: "12.5px", color: "#334155", lineHeight: 1.55 }}>
+                        {netProfitCard.missingData.map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    )}
+                    <p>{netProfitCard.basis}</p>
+                    <p>
+                      Recognized revenue <strong>{formatINR(netProfitCard.recognizedRevenue)}</strong>
+                      {" · "}Documented product cost <strong>{formatINR(netProfitCard.documentedCostOfGoods)}</strong>
+                      {" · "}Recorded expenses <strong>{formatINR(netProfitCard.totalExpenses)}</strong>
+                    </p>
+                  </div>
+                )}
+
+                {dashboardData?.meta && (
+                  <p className="gl-admin-rules-caption">
+                    Counting basis: {dashboardData.meta.dateRangeLabel} · Timezone: {dashboardData.meta.timezone}
+                  </p>
+                )}
+              </>
+            );
+          })()}
+
+          {activeTab === "users" && (
             <div className="gl-admin-metric-grid">
               <div className="gl-admin-metric-card">
                 <div className="gl-admin-metric-top">
@@ -1127,120 +1357,117 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           )}
         </div>
 
-        {activeTab === "dashboard" && (
-          <div>
-            <div className="gl-admin-table-card">
-              <div className="gl-admin-table-header-bar">
-                <div className="gl-admin-table-title-wrap">
-                  <h2 className="gl-admin-table-heading">Recent Registered Users</h2>
-                  <span className="gl-admin-user-count-pill">Live Database</span>
+        {activeTab === "dashboard" && (() => {
+          const recentOrders = dashboardData?.recentOrders || [];
+          return (
+            <div>
+              <div className="gl-admin-table-card">
+                <div className="gl-admin-table-header-bar">
+                  <div className="gl-admin-table-title-wrap">
+                    <h2 className="gl-admin-table-heading">Recent Orders</h2>
+                    <span className="gl-admin-user-count-pill">Newest First</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateToTab("orders")}
+                    className="gl-admin-link-btn"
+                  >
+                    View All Orders →
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigateToTab("users")}
-                  className="gl-admin-link-btn"
-                >
-                  View All Users →
-                </button>
-              </div>
 
-              <div className="gl-admin-table-wrap">
-                {loading ? (
-                  <div className="gl-admin-loading-state">
-                    <div className="gl-admin-spinner" />
-                    <p className="gl-admin-loading-text">Loading live user records...</p>
-                  </div>
-                ) : usersError ? (
-                  <div className="gl-admin-empty-state">
-                    <h3 className="gl-admin-empty-title">Could not load users</h3>
-                    <p className="gl-admin-empty-desc">{usersError}</p>
-                    <button type="button" onClick={handleRefresh} className="gl-admin-btn-reset">
-                      Retry
-                    </button>
-                  </div>
-                ) : customerUsers.length === 0 ? (
-                  <div className="gl-admin-empty-state">
-                    <h3 className="gl-admin-empty-title">No registered customers yet</h3>
-                    <p className="gl-admin-empty-desc">
-                      Customer accounts from the live database will appear here.
-                    </p>
-                  </div>
-                ) : (
-                <table className="gl-admin-table">
-                  <thead>
-                    <tr>
-                      <th>User Name</th>
-                      <th>Email Address</th>
-                      <th>Role</th>
-                      <th>Account Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customerUsers.slice(0, 5).map((u) => (
-                      <tr key={u._id}>
-                        <td>
-                          <div className="gl-admin-user-cell">
-                            <div className="gl-admin-avatar">
-                              {u.profileImage ? (
-                                <img
-                                  src={u.profileImage}
-                                  alt={u.name}
-                                  className="gl-admin-avatar-img"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = "none";
-                                    if (e.currentTarget.nextSibling) {
-                                      e.currentTarget.nextSibling.style.display = "inline";
-                                    }
-                                  }}
-                                />
-                              ) : null}
-                              <span style={{ display: u.profileImage ? "none" : "inline" }}>
-                                {u.name ? u.name[0].toUpperCase() : "U"}
+                <div className="gl-admin-table-wrap">
+                  {dashboardLoading && !dashboardData ? (
+                    <div className="gl-admin-loading-state">
+                      <div className="gl-admin-spinner" />
+                      <p className="gl-admin-loading-text">Loading recent orders...</p>
+                    </div>
+                  ) : dashboardError && !dashboardData ? (
+                    <div className="gl-admin-empty-state">
+                      <h3 className="gl-admin-empty-title">Could not load recent orders</h3>
+                      <p className="gl-admin-empty-desc">{dashboardError}</p>
+                      <button type="button" onClick={handleRefresh} className="gl-admin-btn-reset">
+                        Retry
+                      </button>
+                    </div>
+                  ) : recentOrders.length === 0 ? (
+                    <div className="gl-admin-empty-state">
+                      <h3 className="gl-admin-empty-title">No orders placed yet</h3>
+                      <p className="gl-admin-empty-desc">
+                        Recent customer orders from the live database will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    <table className="gl-admin-table">
+                      <thead>
+                        <tr>
+                          <th>Order ID</th>
+                          <th>Customer</th>
+                          <th>Order Date</th>
+                          <th>Amount</th>
+                          <th>Payment</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentOrders.map((ord) => (
+                          <tr key={ord._id}>
+                            <td>
+                              <a
+                                href={`/admin/orders?orderId=${encodeURIComponent(ord._id)}`}
+                                className="gl-admin-order-id-link"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  openRecentOrderDetails(ord._id);
+                                }}
+                              >
+                                {ord.number}
+                              </a>
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 700, color: "#183f2b" }}>
+                                {ord.customer?.name || "Customer"}
+                              </div>
+                              {ord.customer?.email && (
+                                <div className="gl-admin-email-cell" style={{ fontSize: "12px" }}>
+                                  {ord.customer.email}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ fontSize: "13px", color: "#475569" }}>
+                              {formatOrderDate(ord.createdAt, true, dashboardData.meta?.timezone || "Asia/Kolkata")}
+                            </td>
+                            <td>
+                              <strong>{formatINR(ord.amount)}</strong>
+                              {Number(ord.refundedAmount || 0) > 0 && (
+                                <div style={{ fontSize: "11.5px", color: "#16533c", fontWeight: 600 }}>
+                                  Refunded: {formatINR(ord.refundedAmount)}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <span className="gl-admin-role-badge role-customer">
+                                {(ord.paymentMethod || "cod").toUpperCase()} ·{" "}
+                                {(ord.paymentStatus || "unpaid").toUpperCase()}
                               </span>
-                            </div>
-                            <span className="gl-admin-user-name">{u.name}</span>
-                          </div>
-                        </td>
-                        <td className="gl-admin-email-cell">{u.email}</td>
-                        <td>
-                          <span className={`gl-admin-role-badge role-${u.role || "customer"}`}>
-                            {u.role === "admin" ? "Admin" : "Customer"}
-                          </span>
-                        </td>
-                        <td>
-                          <span
-                            className={`gl-admin-status-badge ${
-                              u.isBlocked ? "status-blocked" : "status-active"
-                            }`}
-                          >
-                            <span className="gl-status-dot" />
-                            {u.isBlocked ? "Blocked" : "Active"}
-                          </span>
-                        </td>
-                        <td>
-                          {u.role === "admin" ? (
-                            <span className="gl-admin-protected-text">Protected</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => promptToggleBlock(u)}
-                              className={u.isBlocked ? "gl-admin-btn-unblock" : "gl-admin-btn-block"}
-                              disabled={actionLoadingId === u._id}
-                            >
-                              {u.isBlocked ? "Unblock" : "Block"}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                )}
+                            </td>
+                            <td>
+                              <span
+                                className={`gl-status-chip gl-status-${getStatusTone(ord.orderStatus)}`}
+                              >
+                                {ord.orderStatus}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {activeTab === "users" && (
           <div>
@@ -1358,6 +1585,14 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                 <div className="gl-admin-loading-state">
                   <div className="gl-admin-spinner" />
                   <p className="gl-admin-loading-text">Loading user records...</p>
+                </div>
+              ) : usersError && customerUsers.length === 0 ? (
+                <div className="gl-admin-empty-state">
+                  <h3 className="gl-admin-empty-title">Could not load user records</h3>
+                  <p className="gl-admin-empty-desc">{usersError}</p>
+                  <button type="button" onClick={handleRefresh} className="gl-admin-btn-reset">
+                    Retry
+                  </button>
                 </div>
               ) : customerUsers.length === 0 ? (
                 <div className="gl-admin-empty-state">
@@ -1674,38 +1909,47 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           </div>
         )}
 
-        {activeTab === "categories" && (
-          <AdminCategories token={token} refreshKey={tabRefreshKey} />
-        )}
+        <Suspense
+          fallback={
+            <div className="gl-admin-loading-state">
+              <div className="gl-admin-spinner" />
+              <p className="gl-admin-loading-text">Loading section...</p>
+            </div>
+          }
+        >
+          {activeTab === "categories" && (
+            <AdminCategories token={token} refreshKey={tabRefreshKey} />
+          )}
 
-        {activeTab === "products" && (
-          <AdminProducts token={token} refreshKey={tabRefreshKey} />
-        )}
+          {activeTab === "products" && (
+            <AdminProducts token={token} refreshKey={tabRefreshKey} />
+          )}
 
-        {activeTab === "orders" && (
-          <AdminOrders
-            token={token}
-            refreshKey={tabRefreshKey + ordersLiveRefreshKey}
-            focusOrderId={focusOrderId}
-            onFocusOrderHandled={handleFocusOrderHandled}
-          />
-        )}
+          {activeTab === "orders" && (
+            <AdminOrders
+              token={token}
+              refreshKey={tabRefreshKey + ordersLiveRefreshKey}
+              focusOrderId={focusOrderId}
+              onFocusOrderHandled={handleFocusOrderHandled}
+            />
+          )}
 
-        {activeTab === "coupons" && (
-          <AdminCoupons token={token} refreshKey={tabRefreshKey} />
-        )}
+          {activeTab === "coupons" && (
+            <AdminCoupons token={token} refreshKey={tabRefreshKey} />
+          )}
 
-        {activeTab === "offers" && (
-          <AdminOffers token={token} refreshKey={tabRefreshKey} />
-        )}
+          {activeTab === "offers" && (
+            <AdminOffers token={token} refreshKey={tabRefreshKey} />
+          )}
 
-        {activeTab === "reviews" && (
-          <AdminReviews token={token} refreshKey={tabRefreshKey} />
-        )}
+          {activeTab === "reviews" && (
+            <AdminReviews token={token} refreshKey={tabRefreshKey} />
+          )}
 
-        {activeTab === "analytics" && (
-          <AdminAnalytics token={token} refreshKey={tabRefreshKey} />
-        )}
+          {activeTab === "analytics" && (
+            <AdminAnalytics token={token} refreshKey={tabRefreshKey} />
+          )}
+        </Suspense>
 
       </main>
       <footer className="gl-admin-page-footer">
@@ -1717,7 +1961,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             </svg>
             GreenLeaf <span>Admin</span>
           </span>
-          <span>© {new Date().getFullYear()} GreenLeaf</span>
+          <span>© {CURRENT_YEAR} GreenLeaf</span>
         </div>
       </footer>
       </div>
@@ -2179,6 +2423,15 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
           ))}
         </div>
       )}
+      <SignOutModal
+        isOpen={signOutOpen}
+        onClose={() => !signOutBusy && setSignOutOpen(false)}
+        onConfirm={handleConfirmSignOut}
+        isLoading={signOutBusy}
+        error={signOutError}
+        userRole="admin"
+        userName={adminUser?.name || "Admin"}
+      />
     </div>
   );
 }

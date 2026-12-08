@@ -1,60 +1,9 @@
-import crypto from "crypto";
-import mongoose from "mongoose";
-import User from "../models/User.js";
-import EmailChange from "../models/EmailChange.js";
+import * as profileService from "../services/profileService.js";
 
 export async function verifyEmailChange(req, res) {
-  try {
-    const { userId, token } = req.body || {};
-
-    if (!mongoose.isValidObjectId(userId) || typeof token !== "string" || !token.trim()) {
-      return res.status(400).json({ message: "Invalid verification link parameters." });
-    }
-
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(token.trim())
-      .digest("hex");
-
-    const emailChange = await EmailChange.findOne({
-      userId,
-      tokenHash,
-      expiresAt: { $gt: new Date() },
-      verified: { $ne: true },
-    });
-
-    const user = await User.findById(userId);
-
-    if (!user) {
-      return res.status(404).json({ message: "User account not found." });
-    }
-
-    if (emailChange) {
-      user.email = emailChange.newEmail;
-      await user.save();
-
-      await EmailChange.updateOne(
-        { _id: emailChange._id, tokenHash },
-        { $set: { verified: true } }
-      );
-
-      return res.json({
-        message: "Your email address has been successfully updated.",
-        email: user.email,
-      });
-    }
-
-    return res.status(400).json({
-      message: "This verification link is invalid, expired, or has already been used.",
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      return res.status(409).json({
-        message: "This email address is already in use by another account.",
-      });
-    }
-
-    console.error("Verify email error:", error);
-    res.status(500).json({ message: "Something went wrong while verifying your email." });
-  }
+  const result = await profileService.verifyEmailChange({
+    userId: req.body?.userId,
+    token: req.body?.token,
+  });
+  return res.status(result.status).json(result.body);
 }

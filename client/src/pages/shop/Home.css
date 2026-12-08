@@ -501,11 +501,18 @@
   min-height: 560px;
   display: flex;
   align-items: center;
-  background-position: center right;
-  background-size: cover;
-  background-repeat: no-repeat;
+  background: #f5f6f0;
   box-shadow: 0 18px 55px rgba(30, 60, 39, 0.09);
   border: 1px solid #e2e9df;
+}
+
+.gl-hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center right;
 }
 
 .gl-hero-overlay {
@@ -674,7 +681,9 @@
   .gl-hero-card {
     min-height: auto;
     border-radius: 16px;
-    background-position: center;
+  }
+  .gl-hero-photo {
+    object-position: center;
   }
   .gl-hero-overlay {
     background:

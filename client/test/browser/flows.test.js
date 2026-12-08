@@ -1,0 +1,568 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createServer as createViteServer } from "vite";
+import { HOME_HERO_IMAGE } from "../../src/config/cloudinaryAssets.js";
+
+const clientRoot = fileURLToPath(new URL("../../", import.meta.url));
+const requireServer = createRequire(new URL("../../../server/package.json", import.meta.url));
+const fixtureImage = "https://res.cloudinary.com/greenleaf-browser-test/image/upload/v1/fixture.png";
+
+function fixtureDataUrl() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 600;
+  canvas.height = 400;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ff0000";
+  context.fillRect(0, 0, 300, 400);
+  context.fillStyle = "#0000ff";
+  context.fillRect(300, 0, 300, 400);
+  return canvas.toDataURL("image/png");
+}
+
+async function seedDatabase() {
+  const { default: User } = await import("../../../server/models/User.js");
+  const { default: Address } = await import("../../../server/models/Address.js");
+  const { default: Category } = await import("../../../server/models/Category.js");
+  const { default: Product } = await import("../../../server/models/Product.js");
+  const { default: Order } = await import("../../../server/models/Order.js");
+  const { default: Wallet } = await import("../../../server/models/Wallet.js");
+  await Promise.all([User.init(), Address.init(), Category.init(), Product.init(), Order.init(), Wallet.init()]);
+
+  const [admin, customer] = await User.create([
+    { name: "Browser Admin", email: "admin@greenleaf.test", password: "FixturePassword1!", role: "admin" },
+    { name: "Browser Customer", email: "buyer@greenleaf.test", password: "FixturePassword1!", role: "customer" },
+  ]);
+  await Address.create({
+    userId: customer._id,
+    fullName: customer.name,
+    phone: "9999999999",
+    addressLine1: "1 Test St",
+    city: "Bengaluru",
+    state: "Karnataka",
+    postalCode: "560001",
+    country: "India",
+    isDefault: true,
+  });
+  const category = await Category.create({ name: "Browser Ferns", image: fixtureImage });
+  const products = await Product.insertMany(Array.from({ length: 14 }, (_, index) => ({
+    name: `Browser Fern ${index + 1}`,
+    description: "Isolated browser fixture",
+    category: category._id,
+    price: 200 + index * 10,
+    stock: 10,
+    images: [fixtureImage],
+    isPublished: true,
+  })));
+
+  const orders = await Order.insertMany(Array.from({ length: 10 }, (_, index) => ({
+    number: `GL-BROWSER-${index + 1}`,
+    user: customer._id,
+    checkoutKey: `browser-order-${index + 1}`,
+    address: { fullName: customer.name, phone: "9999999999", addressLine1: "1 Test St", city: "Bengaluru", state: "KA", postalCode: "560001", country: "IN" },
+    items: [
+      { product: products[0]._id, name: products[0].name, image: fixtureImage, unitAmount: 200, quantity: 2 },
+      { product: products[1]._id, name: products[1].name, image: fixtureImage, unitAmount: 300, quantity: 1 },
+    ],
+    subtotal: 700,
+    shipping: 0,
+    tax: 0,
+    discount: 0,
+    total: 700,
+    stockHeld: true,
+    status: "Confirmed",
+    payment: { method: "wallet", status: "paid" },
+    createdAt: new Date(Date.UTC(2026, 0, index + 1, 21, 30)),
+  })));
+  await Wallet.create({ user: customer._id, balance: 10 });
+  return { admin, customer, products, orders, Product, Order, Wallet };
+}
+
+test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120_000 }, async (t) => {
+  const uri = process.env.GREENLEAF_ORDERS_TEST_URI || "";
+  assert.match(uri, /^mongodb:\/\/(?:127\.0\.0\.1|localhost):\d+(?:\/[\w-]*)?(?:\?.*)?$/);
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright-core");
+  const mongoose = requireServer("mongoose");
+  const jwt = requireServer("jsonwebtoken");
+  const { v2: cloudinary } = requireServer("cloudinary");
+  const scratch = await mkdtemp(path.join(tmpdir(), "greenleaf-browser-"));
+  const cwd = process.cwd();
+  const api = createServer();
+  let browser;
+  let vite;
+  let closeEventStreams;
+  let connected = false;
+  t.after(async () => {
+    try {
+      await browser?.close();
+      closeEventStreams?.();
+      await vite?.close();
+      api.closeAllConnections();
+      if (api.listening) await new Promise((resolve) => api.close(resolve));
+      if (connected) {
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+      }
+    } finally {
+      process.chdir(cwd);
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  await writeFile(path.join(scratch, ".env"), "");
+  process.chdir(scratch);
+  await new Promise((resolve, reject) => api.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const apiOrigin = `http://127.0.0.1:${api.address().port}`;
+  Object.assign(process.env, {
+    VITE_API_URL: apiOrigin,
+    JWT_SECRET: "greenleaf-isolated-browser-tests",
+    CLOUDINARY_CLOUD_NAME: "greenleaf-browser-test",
+    CLOUDINARY_API_KEY: "local-browser-fixture",
+    CLOUDINARY_API_SECRET: "local-browser-fixture",
+    RAZORPAY_KEY_ID: "rzp_test_browser_fixture",
+    RAZORPAY_KEY_SECRET: "local-browser-fixture",
+    RAZORPAY_WEBHOOK_SECRET: "local-browser-webhook-fixture",
+  });
+  vite = await createViteServer({
+    root: clientRoot,
+    envDir: scratch,
+    cacheDir: path.join(scratch, "vite"),
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0, strictPort: true, hmr: false },
+  });
+  await vite.listen();
+  const clientOrigin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+  process.env.SHOP_ORIGIN = clientOrigin;
+  const uploadBytes = new Map();
+  let uploadAttempts = 0;
+  let failUploadAttempt = null;
+  let placeholder;
+  t.mock.method(cloudinary.uploader, "upload", async (source) => {
+    uploadAttempts += 1;
+    if (uploadAttempts === failUploadAttempt) throw new Error("Cloudinary fixture upload failed");
+    const [, contentType, base64] = source.match(/^data:(image\/[^;]+);base64,(.+)$/) || [];
+    assert.ok(base64, "Cloudinary adapter should receive the cropped image bytes");
+    const key = `/greenleaf-browser-test/image/upload/v1/crop-${uploadBytes.size + 1}.jpg`;
+    uploadBytes.set(key, { contentType, body: Buffer.from(base64, "base64") });
+    return { secure_url: `https://res.cloudinary.com${key}` };
+  });
+  t.mock.method(cloudinary.uploader, "destroy", async () => ({ result: "ok" }));
+  const localFetch = globalThis.fetch.bind(globalThis);
+  let rzpOrderAmount = 0;
+  let rzpRefundAmount = 0;
+  t.mock.method(globalThis, "fetch", (input, options) => {
+    const url = new URL(input?.url || String(input));
+    if (url.origin === "https://api.razorpay.com") {
+      if (url.pathname === "/v1/orders" && options?.method === "POST") {
+        const parsed = JSON.parse(options.body || "{}");
+        rzpOrderAmount = parsed.amount;
+        return Promise.resolve(new Response(JSON.stringify({
+          id: "order_rzpBrowser1",
+          amount: rzpOrderAmount,
+          currency: "INR",
+          receipt: parsed.receipt,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.pathname === "/v1/payments/pay_rzpBrowser1" && (!options?.method || options.method === "GET")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: "pay_rzpBrowser1",
+          order_id: "order_rzpBrowser1",
+          status: "captured",
+          amount: rzpOrderAmount,
+          currency: "INR",
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.pathname === "/v1/payments/pay_rzpBrowser1/refund" && options?.method === "POST") {
+        const parsed = JSON.parse(options.body || "{}");
+        rzpRefundAmount = parsed.amount;
+        return Promise.resolve(new Response(JSON.stringify({
+          id: "rfnd_rzpBrowser1",
+          payment_id: "pay_rzpBrowser1",
+          status: "pending",
+          amount: rzpRefundAmount,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      if (url.pathname === "/v1/refunds/rfnd_rzpBrowser1") {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: "rfnd_rzpBrowser1",
+          payment_id: "pay_rzpBrowser1",
+          status: "processed",
+          amount: rzpRefundAmount,
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+    }
+    assert.equal(url.origin, apiOrigin, `Unexpected outbound request to ${url.origin}`);
+    return localFetch(input, options);
+  });
+
+  const { default: app } = await import("../../../server/app.js");
+  const { closeAllCatalogEventStreams } = await import("../../../server/utils/catalogEvents.js");
+  const { closeAllOrderEventStreams } = await import("../../../server/utils/orderEvents.js");
+  closeEventStreams = () => {
+    closeAllCatalogEventStreams();
+    closeAllOrderEventStreams();
+  };
+  api.on("request", app);
+  const dbName = `greenleaf_browser_${randomUUID().replaceAll("-", "")}`;
+  await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 5000 });
+  connected = true;
+  const fixture = await seedDatabase();
+  browser = await chromium.launch({
+    executablePath: process.env.GREENLEAF_CHROME_PATH || undefined,
+    headless: true,
+  });
+
+  async function openContext(options) {
+    const context = await browser.newContext(options);
+    context.setDefaultTimeout(8000);
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === clientOrigin || url.origin === apiOrigin) return route.continue();
+      if (url.href === "https://checkout.razorpay.com/v1/checkout.js") {
+        const sig = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+          .update("order_rzpBrowser1|pay_rzpBrowser1")
+          .digest("hex");
+        return route.fulfill({
+          contentType: "application/javascript",
+          body: `window.Razorpay = class { constructor(opts) { this.opts = opts; } on() {} open() { setTimeout(() => this.opts.handler({ razorpay_order_id: this.opts.order_id, razorpay_payment_id: "pay_rzpBrowser1", razorpay_signature: "${sig}" }), 20); } };`,
+        });
+      }
+      if (url.hostname === "res.cloudinary.com" && placeholder) {
+        const upload = uploadBytes.get(url.pathname) || uploadBytes.get(url.pathname.replace(/\/image\/upload\/[^/]+\/v1\//, "/image/upload/v1/"));
+        return route.fulfill(upload || { contentType: "image/png", body: placeholder });
+      }
+      return route.abort();
+    });
+    return context;
+  }
+
+  async function startSession(context, user, route) {
+    const page = await context.newPage();
+    await page.goto(`${clientOrigin}/login`, { waitUntil: "domcontentloaded" });
+    const token = jwt.sign({ userId: String(user._id), role: user.role, tokenVersion: 0 }, process.env.JWT_SECRET, { expiresIn: "10m" });
+    await page.evaluate(({ token: sessionToken, userData }) => {
+      localStorage.setItem("greenleafToken", sessionToken);
+      localStorage.setItem("greenleafUser", JSON.stringify(userData));
+    }, { token, userData: { _id: String(user._id), name: user.name, email: user.email, role: user.role } });
+    await page.goto(clientOrigin + route, { waitUntil: "domcontentloaded" });
+    return page;
+  }
+
+  const adminContext = await openContext({ timezoneId: "UTC" });
+  const admin = await startSession(adminContext, fixture.admin, "/admin");
+  placeholder = Buffer.from((await admin.evaluate(fixtureDataUrl)).split(",")[1], "base64");
+
+  await t.test("the homepage preloads only the hero variant it renders", async () => {
+    for (const [width, expected] of [[1365, HOME_HERO_IMAGE.desktop], [390, HOME_HERO_IMAGE.mobile]]) {
+      const context = await openContext({ viewport: { width, height: 900 } });
+      try {
+        const page = await context.newPage();
+        const heroRequests = [];
+        page.on("request", (request) => {
+          if (request.url().includes("hero-interior.jpg")) heroRequests.push(request.url());
+        });
+        await page.goto(`${clientOrigin}/shop`);
+        assert.equal(await page.locator("link[rel=preload][as=image]").count(), 0);
+
+        await page.goto(clientOrigin);
+        assert.equal(await page.locator("link[rel=preload][as=image]").getAttribute("href"), expected);
+        assert.equal(await page.locator(".gl-hero-photo").evaluate(async (image) => {
+          await image.decode();
+          return image.currentSrc;
+        }), expected);
+        assert.deepEqual(heroRequests, [expected]);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  await t.test("admin dashboard counts and recent dates agree with the database and India timezone", async () => {
+    await admin.getByRole("heading", { name: "Recent Orders" }).waitFor();
+    await admin.getByRole("link", { name: "GL-BROWSER-10", exact: true }).waitFor();
+    const refreshButton = admin.getByRole("button", { name: "Refresh", exact: true });
+    await refreshButton.waitFor();
+    assert.equal(await refreshButton.isEnabled(), true);
+    assert.match(await admin.locator(".gl-admin-metric-card").allTextContents().then((items) => items.join(" ")), /Total Orders\s*10/);
+    assert.match(await admin.locator(".gl-admin-metric-card").allTextContents().then((items) => items.join(" ")), /Total Products\s*14/);
+    assert.match(await admin.locator(".gl-admin-netprofit-card").innerText(), /Unavailable/);
+    await admin.getByRole("button", { name: "View calculation details" }).click();
+    await admin.getByRole("region", { name: "Net profit calculation disclosure" }).waitFor();
+    assert.equal(await admin.locator("nav[aria-label='Admin navigation']").getByRole("button", { name: /^Finance$/i }).count(), 0);
+    const table = admin.getByRole("table");
+    assert.match(await table.locator("tbody tr").first().innerText(), /GL-BROWSER-10[\s\S]*11 Jan 2026/);
+    assert.equal(await table.locator("tbody tr").count(), 8);
+
+    await admin.locator("nav[aria-label='Admin navigation']").getByRole("button", { name: /Sales Analytics/i }).click();
+    await admin.getByRole("heading", { name: "Sales Analytics & Reports" }).waitFor();
+    await admin.getByText("Gross sales", { exact: true }).waitFor();
+    await admin.getByRole("button", { name: "PDF", exact: true }).waitFor();
+    await admin.getByRole("button", { name: "Excel", exact: true }).waitFor();
+    await admin.locator("nav[aria-label='Admin navigation']").getByRole("button", { name: "Dashboard", exact: true }).click();
+    await admin.getByRole("heading", { name: "Recent Orders" }).waitFor();
+  });
+
+  await t.test("cropped product images recover from a failed upload and save actual 1000px bytes", async () => {
+    await admin.goto(`${clientOrigin}/admin/products`);
+    await admin.getByRole("button", { name: "Add Product" }).click();
+    const form = admin.getByRole("dialog", { name: "Add Botanical Product" });
+    await form.getByPlaceholder("e.g. Philodendron Pink Princess").fill("Browser Cropped Fern");
+    await form.getByPlaceholder(/Care requirements/).fill("Sample browser-tested fern with a cropped photograph.");
+    await form.locator('input[type=number]').nth(1).fill("495");
+    await form.locator('input[type=file][multiple]').setInputFiles([
+      { name: "crop-a.png", mimeType: "image/png", buffer: placeholder },
+      { name: "crop-b.png", mimeType: "image/png", buffer: placeholder },
+    ]);
+    await admin.getByRole("button", { name: "Confirm Crop & Next" }).click();
+    await admin.getByRole("button", { name: "Confirm Crop", exact: true }).click();
+    const before = await form.getByAltText("crop-a.png").getAttribute("src");
+    await form.getByTitle("Adjust crop framing").first().click();
+    const crop = admin.getByRole("dialog", { name: /crop/i }).last();
+    const zoom = crop.locator('input[type=range]').first();
+    await zoom.focus();
+    await zoom.press("End");
+    await crop.getByRole("button", { name: "Confirm Crop", exact: true }).click();
+    assert.notEqual(await form.getByAltText("crop-a.png").getAttribute("src"), before);
+    const attemptsBefore = uploadAttempts;
+    failUploadAttempt = attemptsBefore + 2;
+    await form.getByRole("button", { name: "Publish Specimen" }).click();
+    await form.getByText("Cloudinary fixture upload failed", { exact: true }).first().waitFor();
+    assert.equal(await fixture.Product.exists({ name: "Browser Cropped Fern" }), null);
+    await form.getByRole("button", { name: "Publish Specimen" }).click();
+    await admin.getByText("Browser Cropped Fern", { exact: true }).waitFor();
+    const product = await fixture.Product.findOne({ name: "Browser Cropped Fern" }).lean();
+    assert.equal(product.images.length, 2);
+    assert.equal(uploadAttempts - attemptsBefore, 3);
+    for (const image of product.images) {
+      const bytes = uploadBytes.get(new URL(image).pathname);
+      assert.ok(bytes);
+      const dimensions = await admin.evaluate(async (source) => {
+        const image = await createImageBitmap(await (await fetch(source)).blob());
+        return [image.width, image.height];
+      }, `data:${bytes.contentType};base64,${bytes.body.toString("base64")}`);
+      assert.deepEqual(dimensions, [1000, 1000]);
+    }
+    const productRow = admin.getByText("Browser Cropped Fern", { exact: true }).locator("xpath=ancestor::tr");
+    await productRow.locator("img").first().evaluate((image) => image.decode());
+
+    await productRow.getByRole("button", { name: "Edit" }).click();
+    const editForm = admin.getByRole("dialog", { name: "Edit Botanical Product" });
+    await editForm.locator('input[type=file]').last().setInputFiles({
+      name: "edit-crop.png", mimeType: "image/png", buffer: placeholder,
+    });
+    await admin.getByRole("button", { name: "Confirm Crop", exact: true }).click();
+    failUploadAttempt = uploadAttempts + 1;
+    await editForm.getByRole("button", { name: "Save Changes" }).click();
+    await editForm.getByText("Cloudinary fixture upload failed", { exact: true }).first().waitFor();
+    const unchangedProduct = await fixture.Product.findOne({ name: "Browser Cropped Fern" }).lean();
+    assert.deepEqual(unchangedProduct.images, product.images);
+    await editForm.getByRole("button", { name: "Discard" }).or(editForm.getByRole("button", { name: "Cancel", exact: true })).click();
+  });
+
+  await t.test("closing while image decoding prevents the old crop from opening in a new product form", async () => {
+    await admin.evaluate(() => {
+      const readFile = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (file) {
+        if (file.name !== "delayed.png") return readFile.call(this, file);
+        setTimeout(() => {
+          this.addEventListener("loadend", () => { document.body.dataset.imageDecodeFinished = "true"; });
+          readFile.call(this, file);
+        }, 550);
+      };
+    });
+    await admin.getByRole("button", { name: "Add Product" }).click();
+    const form = admin.getByRole("dialog", { name: "Add Botanical Product" });
+    await form.locator('input[type=file][multiple]').setInputFiles({
+      name: "delayed.png", mimeType: "image/png", buffer: placeholder,
+    });
+    await form.getByRole("status").waitFor();
+    assert.equal(await form.getByRole("button", { name: "Publish Specimen" }).isEnabled(), false);
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await admin.getByRole("button", { name: "Add Product" }).click();
+    await admin.waitForFunction(() => document.body.dataset.imageDecodeFinished === "true");
+    await admin.waitForTimeout(100);
+    assert.equal(await admin.getByRole("dialog", { name: /Crop Product Image/i }).count(), 0);
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+
+  const customerContext = await openContext();
+  const customer = await startSession(customerContext, fixture.customer, "/orders?search=Browser&page=2");
+
+  await t.test("customer order search submits once and restores pagination on history navigation", async () => {
+    await customer.getByText("GL-BROWSER-1", { exact: true }).waitFor();
+    const queries = [];
+    const observe = (request) => {
+      if (request.url().startsWith(`${apiOrigin}/api/orders?`)) queries.push(new URL(request.url()).searchParams);
+    };
+    customer.on("request", observe);
+    const search = customer.getByPlaceholder(/Search by Order ID/);
+    await search.fill("Browser Fern");
+    await search.press("Enter");
+    await customer.waitForURL(/search=Browser\+Fern$/);
+    await customer.waitForTimeout(360);
+    assert.deepEqual(queries.map((params) => params.get("search")), ["Browser Fern"]);
+    await customer.evaluate(() => {
+      window.history.pushState({}, "", "/orders?search=Browser&page=2");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await customer.waitForURL(/search=Browser&page=2$/);
+    await customer.waitForFunction(() => document.querySelector('input[placeholder^="Search by Order ID"]').value === "Browser");
+    assert.equal(new URL(customer.url()).searchParams.get("page"), "2");
+    customer.off("request", observe);
+  });
+
+  await t.test("quantity cancellation refreshes refund and wallet, then two tabs cannot refund the same unit twice", async () => {
+    const selected = fixture.orders.at(-1);
+    await customer.goto(`${clientOrigin}/orders/${selected.id}`, { waitUntil: "domcontentloaded" });
+    const walletTab = await customerContext.newPage();
+    await walletTab.goto(`${clientOrigin}/wallet`);
+    await customer.getByRole("button", { name: "Cancel Browser Fern 1", exact: true }).click();
+    await customer.getByLabel(/Quantity to Cancel/).selectOption("1");
+    await customer.getByRole("button", { name: "Confirm Item Cancellation" }).click();
+    await customer.getByText("Cancelled x1", { exact: true }).waitFor();
+    assert.match(await customer.getByTestId("order-wallet-summary").innerText(), /₹\s*210/);
+    await walletTab.getByText(/₹\s*210/).first().waitFor();
+    assert.equal((await fixture.Product.findById(fixture.products[0]._id)).stock, 11);
+
+    const second = await customerContext.newPage();
+    await second.goto(`${clientOrigin}/orders/${selected.id}`);
+    const tabs = [customer, second];
+    const cancellation = (page) => page.getByRole("button", { name: "Confirm Item Cancellation" });
+    await Promise.all(tabs.map((page) => page.getByRole("button", { name: "Cancel Browser Fern 1", exact: true }).click()));
+    const results = await Promise.all(tabs.map(async (page) => {
+      const response = page.waitForResponse((entry) => entry.url().endsWith("/cancel") && entry.request().method() === "POST");
+      await cancellation(page).click();
+      return (await response).status();
+    }));
+    assert.ok(results.includes(200));
+    const order = await fixture.Order.findById(selected._id).lean();
+    const wallet = await fixture.Wallet.findOne({ user: fixture.customer._id }).lean();
+    assert.equal(order.status, "Confirmed");
+    assert.equal(order.items[0].cancelledQuantity, 2);
+    assert.equal(order.items[1].cancelledQuantity, 0);
+    assert.equal(wallet.balance, 410);
+    assert.equal(wallet.transactions.filter((entry) => entry.source === "refund").length, 2);
+    assert.equal((await fixture.Product.findById(fixture.products[0]._id)).stock, 12);
+    await second.close();
+    await walletTab.close();
+  });
+
+  await t.test("storefront search keeps category and sorting when changing pages and clears promptly", async () => {
+    const page = await customerContext.newPage();
+    await page.goto(`${clientOrigin}/shop`);
+    const names = page.locator(".gl-product-name");
+    await names.first().waitFor();
+    const search = page.getByPlaceholder("Search plants, succulents, pots...");
+    await search.fill("No matching plants");
+    await search.fill("Browser");
+    await page.waitForURL(/q=Browser/);
+    await page.getByRole("radio", { name: /Browser Ferns/ }).check();
+    await page.getByLabel("Sort by").selectOption("price-low");
+    await page.waitForURL(/sort=price-low/);
+    await names.first().filter({ hasText: /^Browser Fern 1$/ }).waitFor();
+    await page.getByRole("button", { name: /Next/ }).click();
+    await page.waitForURL(/page=2/);
+    assert.match(page.url(), /q=Browser&category=[^&]+&sort=price-low&page=2/);
+    await search.fill("");
+    await page.waitForURL(/\/shop\?category=[^&]+&sort=price-low$/);
+    await page.close();
+  });
+
+  await t.test("a wallet balance recovery does not reselect wallet payment at checkout", async () => {
+    const { invalidateCatalogCache } = await import("../../../server/services/catalogCache.js");
+    const wallet = await fixture.Wallet.findOne({ user: fixture.customer._id });
+    const checkoutProduct = fixture.products[2];
+    const page = await startSession(customerContext, fixture.customer, `/checkout?buyNow=1&productId=${checkoutProduct._id}&quantity=1`);
+    const walletOption = page.getByRole("radio", { name: /GreenLeaf Wallet/ });
+    const cashOption = page.getByRole("radio", { name: /Cash on Delivery/ });
+    const setBalance = async (balance) => {
+      await fixture.Wallet.updateOne({ _id: wallet._id }, { $set: { balance } });
+      invalidateCatalogCache();
+    };
+    try {
+      await walletOption.waitFor();
+      await setBalance(5000);
+      await walletOption.check();
+      await setBalance(0);
+      await page.locator('input[value="wallet"]:disabled').waitFor();
+      assert.equal(await cashOption.isChecked(), true);
+      await setBalance(5000);
+      await page.locator('input[value="wallet"]:enabled').waitFor();
+      assert.equal(await cashOption.isChecked(), true);
+      assert.equal(await walletOption.isChecked(), false);
+    } finally {
+      await setBalance(wallet.balance);
+      await page.close();
+    }
+  });
+
+  await t.test("Razorpay test-mode checkout, verification, order cancellation, and admin refund reconciliation", async () => {
+    const rzpProduct = fixture.products[2];
+    const checkoutPage = await startSession(customerContext, fixture.customer, `/checkout?buyNow=1&productId=${rzpProduct._id}&quantity=1`);
+    await checkoutPage.getByRole("radio", { name: /Pay Online with Razorpay/i }).check();
+    await checkoutPage.getByRole("button", { name: /Pay .* with Razorpay/i }).click();
+    await checkoutPage.waitForURL(/\/payment\/success\?orderId=/);
+    const createdOrderId = new URL(checkoutPage.url()).searchParams.get("orderId");
+    const paidOrder = await fixture.Order.findById(createdOrderId).lean();
+    assert.equal(paidOrder.status, "Confirmed");
+    assert.equal(paidOrder.payment.status, "paid");
+    assert.equal(paidOrder.payment.gatewayPaymentId, "pay_rzpBrowser1");
+    assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 9);
+
+    await checkoutPage.goto(`${clientOrigin}/orders/${createdOrderId}`);
+    await checkoutPage.getByRole("button", { name: "Cancel Order", exact: true }).click();
+    const cancellation = checkoutPage.waitForResponse((response) =>
+      response.url() === `${apiOrigin}/api/orders/${createdOrderId}/cancel`
+      && response.request().method() === "POST"
+    );
+    await checkoutPage.getByRole("button", { name: "Confirm Cancellation", exact: true }).click();
+    assert.equal((await cancellation).status(), 200);
+    await checkoutPage.locator(".gl-order-meta-line")
+      .filter({ hasText: "Refund Status" })
+      .getByText(/^PROCESSING \(rfnd_rzpBrowser1\)$/)
+      .waitFor();
+    assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 10);
+
+    await admin.goto(`${clientOrigin}/admin/orders?orderId=${createdOrderId}`);
+    const syncBtn = admin.getByRole("button", { name: /Sync \/ Retry Razorpay Refund/i });
+    await syncBtn.click();
+    await admin.getByText(/PROCESSED/i).first().waitFor();
+    const reconciled = await fixture.Order.findById(createdOrderId).lean();
+    assert.equal(reconciled.status, "Cancelled");
+    assert.equal(reconciled.payment.refundStatus, "processed");
+    assert.equal(reconciled.payment.status, "refunded");
+    assert.equal(reconciled.payment.gatewayRefundId, "rfnd_rzpBrowser1");
+    await admin.goto(`${clientOrigin}/admin`);
+    await checkoutPage.close();
+  });
+
+  await t.test("admin and mobile customer sign-out confirmation, focus, and cancel", async () => {
+    const mobileContext = await openContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const mobile = await startSession(mobileContext, fixture.customer, "/shop");
+    assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+    await mobile.locator("button.gl-store-mobile-menu-btn").click();
+    for (const [page, trigger] of [
+      [admin, admin.locator(".gl-admin-sidebar-signout")],
+      [mobile, mobile.locator(".gl-store-mobile-logout-btn")],
+    ]) {
+      await trigger.click();
+      const dialog = page.getByRole("dialog", { name: "Confirm sign out" });
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.ok(await page.evaluate(() => localStorage.getItem("greenleafToken")));
+      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true);
+      await trigger.click();
+      await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.waitForURL(`${clientOrigin}/login`);
+      assert.equal(await page.evaluate(() => localStorage.getItem("greenleafToken")), null);
+    }
+    await mobileContext.close();
+  });
+});

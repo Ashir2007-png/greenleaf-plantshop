@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Header from "../../components/common/Header.jsx";
 import { ORDERS_API } from "../../config/api.js";
 import {
@@ -21,7 +21,7 @@ export default function PaymentResult({ mode = "success" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const loadOrder = useCallback(async () => {
+  async function loadOrder() {
     if (!token || !orderId) return;
     try {
       const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`);
@@ -35,11 +35,31 @@ export default function PaymentResult({ mode = "success" }) {
     } finally {
       setLoading(false);
     }
-  }, [token, orderId]);
+  }
 
   useEffect(() => {
-    loadOrder();
-  }, [loadOrder]);
+    if (!token || !orderId) return;
+    let active = true;
+    async function load() {
+      try {
+        const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`);
+        if (!active) return;
+        if (!data.order) {
+          setError("Could not retrieve order details");
+        } else {
+          setOrder(data.order);
+        }
+      } catch (err) {
+        if (active) setError(err.message || "Could not retrieve order details");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [token, orderId]);
 
   async function handleDownloadInvoice() {
     if (!order?._id || busy) return;

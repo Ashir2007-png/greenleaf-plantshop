@@ -911,6 +911,30 @@
   accent-color: #214c34;
 }
 
+.gl-admin-staged-crops-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed #93b49d;
+  background: #f5f9f6;
+}
+
+.gl-admin-staged-crops-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #183f2b;
+  margin-bottom: 10px;
+}
+
+.gl-admin-staged-thumb {
+  border: 2px solid #214c34;
+}
+
 .gl-admin-highlight-input-row {
   display: flex;
   gap: 8px;

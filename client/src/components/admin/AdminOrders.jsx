@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ADMIN_ORDERS_API } from "../../config/api.js";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import {
   ADMIN_NEXT_TRANSITIONS,
   downloadOrderInvoicePdf,
   formatINR,
   formatOrderDate,
-  getOrderRefundedAmount,
+  getItemActiveQuantity,
+  getOrderRefundBreakdown,
   getStatusTone,
   ORDER_STATUSES,
 } from "../../utils/orders.js";
@@ -51,9 +52,12 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
 
-  const [searchInput, setSearchInput] = useState("");
-  const debouncedSearch = useDebouncedValue(searchInput, 350);
   const [activeSearch, setActiveSearch] = useState("");
+  const { value: searchInput, update: setSearchInput, cancel: cancelSearch } = useDebouncedSearch((nextSearch) => {
+    if (nextSearch === activeSearch) return;
+    setActiveSearch(nextSearch);
+    setPage(1);
+  });
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
 
@@ -66,6 +70,7 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
   const [modalError, setModalError] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [returnNote, setReturnNote] = useState("");
+  const [itemCancelQtyMap, setItemCancelQtyMap] = useState({});
   const toastTimerRef = useRef(null);
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
@@ -92,13 +97,6 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedOrder, modalBusy]);
-
-  useEffect(() => {
-    const trimmed = debouncedSearch.trim();
-    if (trimmed === activeSearch) return;
-    setActiveSearch(trimmed);
-    setPage(1);
-  }, [debouncedSearch, activeSearch]);
 
   const fetchOrders = useCallback(
     async (overrideSearch, overridePage) => {
@@ -143,13 +141,50 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
   );
 
   useEffect(() => {
-    fetchOrders();
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+    const requestId = ++requestIdRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function syncOrders() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "8",
+          search: activeSearch.trim(),
+          status: statusFilter,
+          sort: sortBy,
+        });
+        const res = await fetch(`${ADMIN_ORDERS_API}?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (requestId !== requestIdRef.current) return;
+        if (!res.ok) {
+          throw new Error(data.message || "Could not load orders");
+        }
+        setError("");
+        setOrders(data.orders || []);
+        setTotal(data.total || 0);
+        setTotalPages(data.totalPages || 1);
+        if (data.stats) setStats(data.stats);
+      } catch (err) {
+        if (err?.name === "AbortError" || requestId !== requestIdRef.current) return;
+        setError(err.message || "Could not load orders");
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
       }
+    }
+
+    syncOrders();
+    return () => {
+      requestIdRef.current += 1;
+      controller.abort();
     };
-  }, [fetchOrders, refreshKey]);
+  }, [token, page, activeSearch, statusFilter, sortBy, refreshKey]);
 
   const openOrderModal = useCallback(async (orderId) => {
     setModalError("");
@@ -170,10 +205,38 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
   }, [token]);
 
   useEffect(() => {
-    if (!focusOrderId) return;
-    openOrderModal(focusOrderId);
-    onFocusOrderHandled?.();
-  }, [focusOrderId, onFocusOrderHandled, openOrderModal]);
+    const queryOrderId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("orderId")
+        : "";
+    const targetId = focusOrderId || queryOrderId;
+    if (!targetId) return;
+    const controller = new AbortController();
+    async function syncFocusedOrder() {
+      try {
+        const res = await fetch(`${ADMIN_ORDERS_API}/${targetId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        if (!res.ok || !data.order) {
+          throw new Error(data.message || "Could not load order details");
+        }
+        setModalError("");
+        setStatusNote("");
+        setReturnNote("");
+        setSelectedOrder(data.order);
+        if (focusOrderId) onFocusOrderHandled?.();
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(err.message || "Could not open order details");
+        }
+      }
+    }
+    syncFocusedOrder();
+    return () => controller.abort();
+  }, [focusOrderId, onFocusOrderHandled, token]);
 
   async function handleStatusTransition(targetStatus) {
     if (!selectedOrder || modalBusy) return;
@@ -250,7 +313,7 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
     }
   }
 
-  async function handleSyncRefund() {
+  async function handleSyncRefund(additionalPaymentId = null) {
     if (!selectedOrder?._id || modalBusy) return;
     setModalBusy(true);
     setModalError("");
@@ -259,7 +322,9 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
+          ...(additionalPaymentId && { "Content-Type": "application/json" }),
         },
+        ...(additionalPaymentId && { body: JSON.stringify({ additionalPaymentId }) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -275,8 +340,54 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
     }
   }
 
+  async function handleCancelOrderItem(item, activeQty) {
+    if (!selectedOrder?._id || !item?._id || modalBusy) return;
+    const cancelQty = Number(itemCancelQtyMap[item._id] ?? activeQty);
+    if (!Number.isInteger(cancelQty) || cancelQty < 1 || cancelQty > activeQty) {
+      setModalError("Select a valid quantity to cancel.");
+      return;
+    }
+    const expectedCancelledQuantity = Number(item.cancelledQuantity || 0);
+    const idempKey = `admin-item-cancel:${expectedCancelledQuantity}:${cancelQty}`;
+
+    setModalBusy(true);
+    setModalError("");
+    try {
+      const res = await fetch(`${ADMIN_ORDERS_API}/${selectedOrder._id}/items/${item._id}/cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          quantity: cancelQty,
+          expectedCancelledQuantity,
+          reason: statusNote.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not cancel order item");
+      }
+      setSelectedOrder(data.order);
+      setItemCancelQtyMap((prev) => {
+        const next = { ...prev };
+        delete next[item._id];
+        return next;
+      });
+      showToast(data.message || "Order item cancelled");
+      await fetchOrders();
+    } catch (err) {
+      setModalError(err.message || "Could not cancel order item");
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     const trimmed = searchInput.trim();
     setPage(1);
     if (page === 1 && trimmed === activeSearch) {
@@ -664,12 +775,27 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
                         className="gl-admin-secondary-btn"
                         style={{ fontSize: "12px", padding: "4px 10px" }}
                         disabled={modalBusy}
-                        onClick={handleSyncRefund}
+                        onClick={() => handleSyncRefund()}
                       >
                         {modalBusy ? "Syncing..." : "Sync / Retry Razorpay Refund"}
                       </button>
                     </div>
                   )}
+                {selectedOrder.refundLedger?.filter((refund) => refund.kind === "duplicate_capture").map((refund) => (
+                  <div key={refund.gatewayPaymentId}>
+                    Additional payment refund · {formatINR(refund.amount)} · <strong>{refund.gatewayRefundStatus}</strong>
+                    {refund.gatewayRefundStatus !== "processed" && (
+                      <button
+                        type="button"
+                        className="gl-admin-secondary-btn"
+                        disabled={modalBusy}
+                        onClick={() => handleSyncRefund(refund.gatewayPaymentId)}
+                      >
+                        {modalBusy ? "Syncing..." : "Sync additional refund"}
+                      </button>
+                    )}
+                  </div>
+                ))}
                 {selectedOrder.payment?.status === "failed" && selectedOrder.payment?.lastFailureReason && (
                   <div style={{ color: "#b91c1c", marginTop: "4px" }}>
                     Failure Reason: {selectedOrder.payment.lastFailureReason}
@@ -681,10 +807,15 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
                   </div>
                 )}
                 <div style={{ marginTop: "8px", borderTop: "1px solid #dce9e1", paddingTop: "6px" }}>
+                  {Number(selectedOrder.originalTotal || 0) > Number(selectedOrder.total || 0) && (
+                    <div style={{ color: "#64776a" }}>
+                      Original Total: {formatINR(selectedOrder.originalTotal)}
+                    </div>
+                  )}
                   <div>Subtotal: {formatINR(selectedOrder.subtotal)}</div>
-                  {Number(selectedOrder.discount || selectedOrder.coupon?.discount || 0) > 0 && (
+                  {Number(selectedOrder.discount ?? selectedOrder.coupon?.discount ?? 0) > 0 && (
                     <div style={{ color: "#214c34", fontWeight: 600 }}>
-                      Discount{selectedOrder.coupon?.code ? ` (${selectedOrder.coupon.code})` : ""}: -{formatINR(selectedOrder.discount || selectedOrder.coupon?.discount)}
+                      Discount{selectedOrder.coupon?.code ? ` (${selectedOrder.coupon.code})` : ""}: -{formatINR(selectedOrder.discount ?? selectedOrder.coupon?.discount)}
                     </div>
                   )}
                   <div>
@@ -693,33 +824,123 @@ export default function AdminOrders({ token, refreshKey = 0, focusOrderId = "", 
                   <div style={{ fontSize: "15px", fontWeight: 800, marginTop: "4px" }}>
                     Total: {formatINR(selectedOrder.total)}
                   </div>
-                  {getOrderRefundedAmount(selectedOrder) > 0 && (
-                    <div style={{ color: "#214c34", fontWeight: 700, marginTop: "4px" }}>
-                      Total Refunded: {formatINR(getOrderRefundedAmount(selectedOrder))}
-                    </div>
-                  )}
+                  {(() => {
+                    const { walletRefunded, gatewayRefunded, totalRefunded } =
+                      getOrderRefundBreakdown(selectedOrder);
+                    if (totalRefunded <= 0) return null;
+                    if (walletRefunded > 0 && gatewayRefunded > 0) {
+                      return (
+                        <div style={{ color: "#214c34", fontWeight: 700, marginTop: "4px" }}>
+                          <div>Refunded to Wallet: {formatINR(walletRefunded)}</div>
+                          <div>Refunded via Razorpay: {formatINR(gatewayRefunded)}</div>
+                          <div>Total Refunded: {formatINR(totalRefunded)}</div>
+                        </div>
+                      );
+                    }
+                    if (walletRefunded > 0) {
+                      return (
+                        <div style={{ color: "#214c34", fontWeight: 700, marginTop: "4px" }}>
+                          <div>Refunded to Wallet: {formatINR(walletRefunded)}</div>
+                          {totalRefunded > walletRefunded && (
+                            <div>Total Refunded: {formatINR(totalRefunded)}</div>
+                          )}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div style={{ color: "#214c34", fontWeight: 700, marginTop: "4px" }}>
+                        Total Refunded: {formatINR(totalRefunded)}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
 
             <div className="gl-admin-order-box" style={{ marginBottom: "16px" }}>
               <h4>Ordered Items</h4>
-              {selectedOrder.items.map((item, idx) => (
-                <div
-                  key={`${item.product}-${idx}`}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    padding: "6px 0",
-                    borderBottom: idx === selectedOrder.items.length - 1 ? "none" : "1px solid #e7f0ea",
-                  }}
-                >
-                  <span>
-                    <strong>{item.name}</strong> × {item.quantity} ({formatINR(item.unitAmount)} each)
-                  </span>
-                  <strong>{formatINR((Math.round((item.unitAmount || 0) * 100) * (item.quantity || 0)) / 100)}</strong>
-                </div>
-              ))}
+              {selectedOrder.items.map((item, idx) => {
+                const cancelledQty = Math.min(
+                  Number(item.quantity) || 0,
+                  Math.max(0, Number(item.cancelledQuantity) || 0)
+                );
+                const activeQty = getItemActiveQuantity(item);
+                const activeLineTotal = (Math.round((item.unitAmount || 0) * 100) * activeQty) / 100;
+                const canCancelItem =
+                  ["Pending", "Confirmed"].includes(selectedOrder.status) &&
+                  activeQty > 0 &&
+                  Boolean(item._id);
+                return (
+                  <div
+                    key={`${item._id || item.product}-${idx}`}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "12px",
+                      flexWrap: "wrap",
+                      padding: "8px 0",
+                      borderBottom: idx === selectedOrder.items.length - 1 ? "none" : "1px solid #e7f0ea",
+                    }}
+                  >
+                    <div>
+                      <div>
+                        <strong>{item.name}</strong> × {activeQty}{cancelledQty > 0 ? ` (Orig: ${item.quantity})` : ""} (
+                        {formatINR(item.unitAmount)} each)
+                      </div>
+                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "4px", fontSize: "12px" }}>
+                        {cancelledQty > 0 && (
+                          <span style={{ background: "#fef2f2", color: "#b91c1c", padding: "2px 7px", borderRadius: "999px", fontWeight: 700 }}>
+                            Cancelled x{cancelledQty}
+                          </span>
+                        )}
+                        {Number(item.refundAmount || 0) > 0 && (
+                          <span style={{ background: "#edf3e9", color: "#16533c", padding: "2px 7px", borderRadius: "999px", fontWeight: 700 }}>
+                            Refunded {formatINR(item.refundAmount)} →{" "}
+                            {item.refundDestination === "razorpay" ? "Razorpay" : "Wallet"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      {canCancelItem && (
+                        <>
+                          {activeQty > 1 && (
+                            <select
+                              aria-label={`Cancel quantity for ${item.name}`}
+                              value={itemCancelQtyMap[item._id] ?? activeQty}
+                              disabled={modalBusy}
+                              onChange={(e) =>
+                                setItemCancelQtyMap((prev) => ({
+                                  ...prev,
+                                  [item._id]: Number(e.target.value),
+                                }))
+                              }
+                              style={{ padding: "4px 6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px" }}
+                            >
+                              {Array.from({ length: activeQty }, (_, q) => q + 1).map((q) => (
+                                <option key={q} value={q}>
+                                  Cancel {q}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            className="gl-admin-action-btn btn-delete"
+                            style={{ fontSize: "12px", padding: "4px 10px" }}
+                            disabled={modalBusy}
+                            onClick={() => handleCancelOrderItem(item, activeQty)}
+                          >
+                            Cancel Item
+                          </button>
+                        </>
+                      )}
+                      <strong>{formatINR(activeLineTotal)}</strong>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {permittedTransitions.length > 0 && (

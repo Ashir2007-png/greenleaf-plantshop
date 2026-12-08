@@ -13,7 +13,7 @@ import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
-import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
+import { DEFAULT_PRODUCT_IMAGE, optimizeCloudinaryUrl } from "../../config/cloudinaryAssets.js";
 
 function readShopStateFromUrl() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -205,6 +205,9 @@ export default function Shop() {
     const isCatalogOnlyRefresh = prevCatalogRevisionRef.current !== catalogRevision;
     prevCatalogRevisionRef.current = catalogRevision;
     fetchProducts({ background: isCatalogOnlyRefresh });
+    return () => {
+      productRequestRef.current += 1;
+    };
   }, [fetchProducts, catalogRevision]);
 
   function handleCategoryChange(catId) {
@@ -664,7 +667,7 @@ export default function Shop() {
                     >
                       <div className="gl-product-img-wrap">
                         <img
-                          src={primaryImg}
+                          src={optimizeCloudinaryUrl(primaryImg, { width: 600 })}
                           alt={p.name}
                           className={`gl-product-img gl-product-img-main ${
                             showSecondary ? "has-secondary" : ""

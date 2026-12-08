@@ -109,14 +109,24 @@ export function buildInvoicePdfBuffer(order) {
     doc.font("Helvetica").fontSize(9.5).fillColor("#1e293b");
 
     for (const item of order.items || []) {
-      const rowHeight = Math.max(22, doc.heightOfString(item.name || "Botanical Item", { width: 240 }) + 10);
+      const originalQty = Math.max(0, Number(item.quantity) || 0);
+      const cancelledQty = Math.min(originalQty, Math.max(0, Number(item.cancelledQuantity) || 0));
+      const activeQty = Math.max(0, originalQty - cancelledQty);
+      const statusSuffix =
+        cancelledQty >= originalQty && originalQty > 0
+          ? " [Cancelled]"
+          : cancelledQty > 0
+            ? ` [${activeQty} active, ${cancelledQty} cancelled]`
+            : "";
+      const itemLabel = `${item.name || "Botanical Item"}${statusSuffix}`;
+      const rowHeight = Math.max(22, doc.heightOfString(itemLabel, { width: 240 }) + 10);
       if (y + rowHeight > 720) {
         doc.addPage();
         y = 54;
       }
-      const lineTotal = (Math.round((Number(item.unitAmount) || 0) * 100) * (Number(item.quantity) || 0)) / 100;
-      doc.text(item.name || "Botanical Item", 58, y, { width: 240 });
-      doc.text(String(item.quantity || 1), 308, y, { width: 45, align: "right" });
+      const lineTotal = (Math.round((Number(item.unitAmount) || 0) * 100) * activeQty) / 100;
+      doc.text(itemLabel, 58, y, { width: 240 });
+      doc.text(String(activeQty), 308, y, { width: 45, align: "right" });
       doc.text(formatMoney(item.unitAmount), 365, y, { width: 80, align: "right" });
       doc.text(formatMoney(lineTotal), 455, y, { width: 82, align: "right" });
 
@@ -139,20 +149,71 @@ export function buildInvoicePdfBuffer(order) {
     const labelW = 120;
     const valueW = 92;
 
+    const returnHistory =
+      Array.isArray(order.returnHistory) && order.returnHistory.length > 0
+        ? order.returnHistory
+        : order.returnRequest?.status === "approved"
+          ? [order.returnRequest]
+          : [];
+    const processedReturnTotal =
+      returnHistory.reduce((sum, entry) => {
+        if (entry?.status !== "approved") return sum;
+        if (entry.refundStatus && entry.refundStatus !== "processed") return sum;
+        return sum + Math.round((Number(entry.refundAmount) || 0) * 100);
+      }, 0) / 100;
+
+    const walletRefunded = Math.round((Number(order.walletRefundedTotal || 0) + Number.EPSILON) * 100) / 100;
+    const explicitGatewayRefunded =
+      order.payment?.refundStatus === "processed"
+        ? Math.round((Number(order.payment?.refundedAmount || 0) + Number.EPSILON) * 100) / 100
+        : 0;
+    const isRazorpay = order.payment?.method === "razorpay";
+    const gatewayRefunded = isRazorpay
+      ? Math.max(explicitGatewayRefunded, processedReturnTotal)
+      : explicitGatewayRefunded;
+    const totalRefunded =
+      Math.round(
+        Math.max(
+          Number(order.refundedAmount || 0),
+          Math.round((walletRefunded + gatewayRefunded) * 100) / 100,
+          isRazorpay ? 0 : processedReturnTotal
+        ) * 100
+      ) / 100;
+    const effectiveDiscount = Number(order.discount ?? order.coupon?.discount ?? 0);
+
     const rows = [
+      ...(Number(order.originalTotal || 0) > Number(order.total || 0)
+        ? [["Original Order Total", formatMoney(order.originalTotal)]]
+        : []),
       ["Subtotal", formatMoney(order.subtotal)],
-      ...(Number(order.discount || order.coupon?.discount || 0) > 0
+      ...(effectiveDiscount > 0
         ? [
             [
               order.coupon?.code
                 ? `Coupon Discount (${order.coupon.code})`
                 : "Coupon Discount",
-              `-${formatMoney(order.discount || order.coupon?.discount)}`,
+              `-${formatMoney(effectiveDiscount)}`,
             ],
           ]
         : []),
       ["Express Shipping", Number(order.shipping || 0) === 0 ? "FREE" : formatMoney(order.shipping)],
       ["Tax (5% GST)", formatMoney(order.tax || 0)],
+      ...(walletRefunded > 0 && gatewayRefunded > 0
+        ? [
+            ["Refunded to Wallet", formatMoney(walletRefunded)],
+            ["Refunded via Razorpay", formatMoney(gatewayRefunded)],
+            ["Total Refunded", formatMoney(totalRefunded)],
+          ]
+        : walletRefunded > 0
+          ? [
+              ["Refunded to Wallet", formatMoney(walletRefunded)],
+              ...(totalRefunded > walletRefunded
+                ? [["Total Refunded", formatMoney(totalRefunded)]]
+                : []),
+            ]
+          : totalRefunded > 0
+            ? [["Refunded Amount", formatMoney(totalRefunded)]]
+            : []),
     ];
 
     doc.font("Helvetica").fontSize(9.5).fillColor("#475569");

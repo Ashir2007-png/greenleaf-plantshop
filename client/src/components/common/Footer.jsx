@@ -1,6 +1,8 @@
 import GreenLeafLogo from "./GreenLeafLogo.jsx";
 import "./Footer.css";
 
+const copyrightYear = new Date().getFullYear();
+
 export default function Footer() {
   return (
     <footer className="site-footer">
@@ -31,7 +33,7 @@ export default function Footer() {
         </nav>
       </div>
       <div className="site-footer__bottom">
-        <span>© {new Date().getFullYear()} GreenLeaf</span>
+        <span>© {copyrightYear} GreenLeaf</span>
         <span>Made for a greener home <span aria-hidden="true">✳</span></span>
       </div>
     </footer>

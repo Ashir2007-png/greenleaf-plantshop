@@ -1,5 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import "./Modal.css";
+
+const openModalStack = [];
+
+function getFocusableElements(container) {
+  if (!container || typeof container.querySelectorAll !== "function") return [];
+  return Array.from(
+    container.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true");
+}
 
 export default function Modal({
   isOpen,
@@ -11,23 +22,86 @@ export default function Modal({
   cancelText = "Cancel",
   onConfirm,
   isLoading = false,
+  confirmDisabled = false,
   maxWidth = "480px",
   children,
 }) {
+  const titleId = useId();
+  const cardRef = useRef(null);
+  const cancelBtnRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const isLoadingRef = useRef(isLoading);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    isLoadingRef.current = isLoading;
+  }, [onClose, isLoading]);
+
   useEffect(() => {
     if (!isOpen) return;
 
+    openModalStack.push(titleId);
+    previousFocusRef.current =
+      typeof document !== "undefined" ? document.activeElement : null;
+
+    const focusTimer = setTimeout(() => {
+      if (cancelBtnRef.current) {
+        cancelBtnRef.current.focus();
+      } else if (cardRef.current) {
+        cardRef.current.focus();
+      }
+    }, 0);
+
     function handleKeyDown(event) {
-      if (event.key === "Escape" && !isLoading) {
-        onClose();
+      if (openModalStack[openModalStack.length - 1] !== titleId) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (!isLoadingRef.current) {
+          event.stopPropagation?.();
+          onCloseRef.current?.();
+        }
+        return;
+      }
+      if (event.key === "Tab" && cardRef.current && typeof document !== "undefined") {
+        const focusables = getFocusableElements(cardRef.current);
+        if (focusables.length === 0) {
+          event.preventDefault?.();
+          cardRef.current.focus?.();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || !cardRef.current.contains?.(active)) {
+            event.preventDefault?.();
+            last.focus?.();
+          }
+        } else if (active === last || !cardRef.current.contains?.(active)) {
+          event.preventDefault?.();
+          first.focus?.();
+        }
       }
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      const idx = openModalStack.lastIndexOf(titleId);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      clearTimeout(focusTimer);
       document.removeEventListener("keydown", handleKeyDown);
+      if (
+        previousFocusRef.current &&
+        typeof previousFocusRef.current.focus === "function" &&
+        typeof document !== "undefined" &&
+        document.contains(previousFocusRef.current)
+      ) {
+        previousFocusRef.current.focus();
+      }
     };
-  }, [isOpen, isLoading, onClose]);
+  }, [isOpen, titleId]);
 
   if (!isOpen) return null;
 
@@ -75,8 +149,11 @@ export default function Modal({
       }}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
     >
       <div
+        ref={cardRef}
+        tabIndex={-1}
         className="gl-reusable-modal-card"
         style={{ maxWidth }}
         onClick={(e) => e.stopPropagation()}
@@ -86,7 +163,11 @@ export default function Modal({
             {renderIcon()}
           </div>
           <div className="gl-reusable-modal-header-text">
-            {title && <h3 className="gl-reusable-modal-title">{title}</h3>}
+            {title && (
+              <h3 id={titleId} className="gl-reusable-modal-title">
+                {title}
+              </h3>
+            )}
             {subtitle && (
               <p className="gl-reusable-modal-subtitle">{subtitle}</p>
             )}
@@ -113,6 +194,7 @@ export default function Modal({
           <div className="gl-reusable-modal-footer">
             {cancelText && (
               <button
+                ref={cancelBtnRef}
                 type="button"
                 className="gl-reusable-modal-btn-cancel"
                 onClick={onClose}
@@ -126,7 +208,7 @@ export default function Modal({
                 type="button"
                 className={`gl-reusable-modal-btn-confirm type-${type}`}
                 onClick={onConfirm}
-                disabled={isLoading}
+                disabled={isLoading || confirmDisabled}
               >
                 {isLoading && (
                   <span className="gl-reusable-modal-btn-spinner" />

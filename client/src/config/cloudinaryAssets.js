@@ -29,3 +29,24 @@ export const CLOUDINARY_PRODUCT_FALLBACKS = [
 
 export const DEFAULT_PRODUCT_IMAGE = "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373221/greenleaf_products/monstera-deliciosa.jpg";
 export const DEFAULT_CATEGORY_IMAGE = "https://res.cloudinary.com/fncqn1wg/image/upload/v1796373208/greenleaf_categories/indoor-plants.jpg";
+
+export function optimizeCloudinaryUrl(url, { width = 0, crop = "limit" } = {}) {
+  if (typeof url !== "string" || !url) return url;
+  if (!url.startsWith("https://res.cloudinary.com/") || url.endsWith(".svg")) return url;
+  const uploadMarker = "/image/upload/";
+  const idx = url.indexOf(uploadMarker);
+  if (idx === -1) return url;
+  const after = url.slice(idx + uploadMarker.length);
+  if (after.startsWith("f_auto") || after.startsWith("q_auto")) return url;
+  const parts = ["f_auto", "q_auto"];
+  if (Number.isInteger(width) && width > 0) {
+    parts.push(`w_${width}`, `c_${crop}`);
+  }
+  return `${url.slice(0, idx + uploadMarker.length)}${parts.join(",")}/${after}`;
+}
+
+export const HOME_HERO_IMAGE = {
+  mobileMedia: "(max-width: 640px)",
+  mobile: optimizeCloudinaryUrl(CLOUDINARY_ASSETS.heroInterior, { width: 720 }),
+  desktop: optimizeCloudinaryUrl(CLOUDINARY_ASSETS.heroInterior, { width: 1280 }),
+};

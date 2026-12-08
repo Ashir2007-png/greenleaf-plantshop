@@ -12,6 +12,7 @@ import Category from "../models/Category.js";
 import Coupon from "../models/Coupon.js";
 import Offer from "../models/Offer.js";
 import Order from "../models/Order.js";
+import PendingRegistration from "../models/PendingRegistration.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
@@ -42,6 +43,7 @@ test("Fixes verification suite: ₹0 orders, refund retries, unicode addresses, 
 
   await Promise.all([
     Order.init(),
+    PendingRegistration.init(),
     User.init(),
     Product.init(),
     Category.init(),
@@ -132,7 +134,7 @@ test("Fixes verification suite: ₹0 orders, refund retries, unicode addresses, 
   });
 
   // 3. ₹0 Total Checkout (100% discount coupon)
-  const zeroCoupon = await Coupon.create({
+  await Coupon.create({
     code: "FREEPLANT100",
     description: "100% off order",
     discountType: "percentage",
@@ -531,4 +533,110 @@ test("Fixes verification suite: ₹0 orders, refund retries, unicode addresses, 
   const pothosIndex = prodList.findIndex((p) => String(p._id) === String(expensiveProduct._id));
   const succulentIndex = prodList.findIndex((p) => String(p._id) === String(cheapProduct._id));
   assert.ok(pothosIndex < succulentIndex, "Discounted offer product must sort before non-discounted product");
+
+  // 13. Google Sign-Up clears PendingRegistration & 409 response includes email for password linking
+  const savedFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = savedFetch;
+  });
+  globalThis.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.startsWith("https://oauth2.googleapis.com/tokeninfo")) {
+      const parsed = new URL(target);
+      const tok = parsed.searchParams.get("access_token") || "";
+      if (tok === "mock-pending-token") {
+        return new Response(
+          JSON.stringify({
+            aud: process.env.GOOGLE_CLIENT_ID,
+            expires_in: "3600",
+            sub: "google-pending-sub-001",
+            email: "pending.google@greenleaf.test",
+            email_verified: "true",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (tok === "mock-legacy-token") {
+        return new Response(
+          JSON.stringify({
+            aud: process.env.GOOGLE_CLIENT_ID,
+            expires_in: "3600",
+            sub: "google-legacy-sub-002",
+            email: "legacy.google@greenleaf.test",
+            email_verified: "true",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+    if (target.startsWith("https://www.googleapis.com/oauth2/v3/userinfo")) {
+      const auth = String(options?.headers?.Authorization || "");
+      if (auth.includes("mock-pending-token")) {
+        return new Response(
+          JSON.stringify({
+            sub: "google-pending-sub-001",
+            email: "pending.google@greenleaf.test",
+            email_verified: true,
+            name: "Pending Google User",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (auth.includes("mock-legacy-token")) {
+        return new Response(
+          JSON.stringify({
+            sub: "google-legacy-sub-002",
+            email: "legacy.google@greenleaf.test",
+            email_verified: true,
+            name: "Legacy Password User",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+    return savedFetch(url, options);
+  };
+
+  await PendingRegistration.create({
+    name: "Pending Google User",
+    email: "pending.google@greenleaf.test",
+    passwordHash: "hash",
+    otpHash: "otp-hash",
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    lastSentAt: new Date(),
+  });
+
+  const googlePendingRes = await request("/auth/google", {
+    method: "POST",
+    body: { accessToken: "mock-pending-token" },
+  });
+  assert.equal(googlePendingRes.status, 200);
+  assert.equal(googlePendingRes.value.user.email, "pending.google@greenleaf.test");
+  assert.equal(
+    await PendingRegistration.countDocuments({ email: "pending.google@greenleaf.test" }),
+    0
+  );
+
+  await User.create({
+    name: "Legacy Password User",
+    email: "legacy.google@greenleaf.test",
+    password: "Password@123",
+  });
+
+  const linkRequiredRes = await request("/auth/google", {
+    method: "POST",
+    body: { accessToken: "mock-legacy-token" },
+  });
+  assert.equal(linkRequiredRes.status, 409);
+  assert.equal(linkRequiredRes.value.requiresPasswordLink, true);
+  assert.equal(linkRequiredRes.value.email, "legacy.google@greenleaf.test");
+
+  const linkedRes = await request("/auth/google", {
+    method: "POST",
+    body: { accessToken: "mock-legacy-token", linkPassword: "Password@123" },
+  });
+  assert.equal(linkedRes.status, 200);
+  assert.equal(linkedRes.value.user.email, "legacy.google@greenleaf.test");
+  const updatedLegacy = await User.findOne({ email: "legacy.google@greenleaf.test" }).lean();
+  assert.equal(updatedLegacy.googleId, "google-legacy-sub-002");
 });

@@ -1,21 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./GoogleSignInModal.css";
-import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
-
-const presetGoogleAccounts = [
-  {
-    name: "Ashir Mp",
-    email: "ashirmp2.0@gmail.com",
-    color: "blue",
-    initial: "A",
-  },
-  {
-    name: "Akku",
-    email: "akkugd8@gmail.com",
-    color: "green",
-    initial: "A",
-  },
-];
+import {
+  exchangeGoogleCredential,
+  renderGoogleSignInButton,
+  triggerGoogleSignIn,
+} from "../../utils/googleAuthHelper.js";
 
 export default function GoogleSignInModal({
   isOpen,
@@ -23,68 +12,178 @@ export default function GoogleSignInModal({
   onSuccess,
   onError,
   mode = "signin",
+  linkContext = null,
 }) {
-  const [loadingAccount, setLoadingAccount] = useState(null);
-  const [showCustomForm, setShowCustomForm] = useState(false);
-  const [customName, setCustomName] = useState("");
-  const [customEmail, setCustomEmail] = useState("");
-  const [customError, setCustomError] = useState("");
-
   if (!isOpen) return null;
+  const dialogKey = `${mode}-${linkContext?.type || "default"}-${linkContext?.email || ""}`;
+  return (
+    <GoogleSignInDialog
+      key={dialogKey}
+      onClose={onClose}
+      onSuccess={onSuccess}
+      onError={onError}
+      mode={mode}
+      linkContext={linkContext}
+    />
+  );
+}
 
-  async function handleSelectAccount(account) {
-    setLoadingAccount(account.email);
-    setCustomError("");
+function GoogleSignInDialog({
+  onClose,
+  onSuccess,
+  onError,
+  mode = "signin",
+  linkContext = null,
+}) {
+  const [linkPassword, setLinkPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [modalError, setModalError] = useState(() =>
+    linkContext?.type === "popupBlocked" ? linkContext.message || "" : ""
+  );
+  const [buttonReady, setButtonReady] = useState(false);
+  const [internalLinkContext, setInternalLinkContext] = useState(null);
+  const googleButtonWrapRef = useRef(null);
 
-    triggerGoogleSignIn({
-      loginHint: account.email,
-      onStart: () => {},
-      onSuccess: (data) => {
-        setLoadingAccount(null);
-        onSuccess?.(data);
-        onClose();
-      },
-      onError: (err) => {
-        setLoadingAccount(null);
-        setCustomError(err || "Google sign-in failed.");
-        onError?.(err || "Google sign-in failed.");
-      },
+  const activeContext = internalLinkContext || linkContext;
+  const isPasswordLinkMode = Boolean(
+    activeContext &&
+      (activeContext.type === "linkPassword" ||
+        activeContext.accessToken ||
+        activeContext.credential)
+  );
+
+  useEffect(() => {
+    if (isPasswordLinkMode) return;
+
+    let cancelled = false;
+    async function mountFallbackButton() {
+      const rendered = await renderGoogleSignInButton({
+        container: googleButtonWrapRef.current,
+        mode,
+        onStart: () => {
+          if (!cancelled) {
+            setBusy(true);
+            setModalError("");
+          }
+        },
+        onSuccess: (data) => {
+          if (!cancelled) {
+            setBusy(false);
+            onSuccess?.(data);
+            onClose?.();
+          }
+        },
+        onRequiresPasswordLink: (ctx) => {
+          if (!cancelled) {
+            setBusy(false);
+            setInternalLinkContext({ type: "linkPassword", ...ctx });
+            setModalError(ctx.message || "Enter your password to link Google Sign-In.");
+          }
+        },
+        onError: (err) => {
+          if (!cancelled) {
+            setBusy(false);
+            setModalError(err || "Google authentication failed.");
+          }
+        },
+      });
+      if (!cancelled) {
+        setButtonReady(Boolean(rendered));
+        if (!rendered) {
+          setModalError(
+            "Google Sign-In script could not load in this browser. Allow accounts.google.com scripts and popups, or continue with email and password."
+          );
+        }
+      }
+    }
+
+    void mountFallbackButton();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPasswordLinkMode, mode, onClose, onError, onSuccess]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === "Escape" && !busy) {
+        onClose?.();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, onClose]);
+
+  async function handleLinkSubmit(e) {
+    e.preventDefault();
+    if (!linkPassword || busy) {
+      if (!linkPassword) setModalError("Please enter your existing GreenLeaf password.");
+      return;
+    }
+
+    setBusy(true);
+    setModalError("");
+    const result = await exchangeGoogleCredential({
+      accessToken: activeContext?.accessToken || "",
+      credential: activeContext?.credential || "",
+      linkPassword,
     });
+    setBusy(false);
+
+    if (result.ok) {
+      setLinkPassword("");
+      onSuccess?.(result.data);
+      onClose?.();
+      return;
+    }
+
+    setModalError(result.message || "Incorrect password. Could not link Google Sign-In.");
   }
 
-  function handleCustomSubmit(e) {
-    e.preventDefault();
-    const cleanEmail = customEmail.trim().toLowerCase();
-    const cleanName = customName.trim();
-
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setCustomError("Please enter a valid Google email address.");
-      return;
-    }
-
-    if (cleanName && (!/^[\p{L}\p{M}\s.-]{2,100}$/u.test(cleanName) || /\d/.test(cleanName) || cleanName.length < 2)) {
-      setCustomError("Please enter a valid full name without numbers (letters only).");
-      return;
-    }
-
-    handleSelectAccount({
-      name: cleanName || "Botanical Member",
-      email: cleanEmail,
+  function handleRetryPopup() {
+    if (busy) return;
+    setModalError("");
+    triggerGoogleSignIn({
+      onStart: () => setBusy(true),
+      onSuccess: (data) => {
+        setBusy(false);
+        onSuccess?.(data);
+        onClose?.();
+      },
+      onRequiresPasswordLink: (ctx) => {
+        setBusy(false);
+        setInternalLinkContext({ type: "linkPassword", ...ctx });
+        setModalError(ctx.message);
+      },
+      onPopupBlocked: (ctx) => {
+        setBusy(false);
+        setModalError(ctx?.message || "Popup was blocked by the browser.");
+      },
+      onError: (err) => {
+        setBusy(false);
+        setModalError(err || "Google Sign-In popup could not complete.");
+      },
     });
   }
 
   return (
-    <div className="gsi-modal-overlay" onClick={onClose}>
+    <div
+      className="gsi-modal-overlay"
+      onClick={() => {
+        if (!busy) onClose?.();
+      }}
+    >
       <div
         className="gsi-modal-card"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-label={isPasswordLinkMode ? "Link Google account" : "Google authentication"}
       >
         <button
           type="button"
           className="gsi-close-btn"
-          onClick={onClose}
+          onClick={() => !busy && onClose?.()}
+          disabled={busy}
           aria-label="Close"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -93,14 +192,14 @@ export default function GoogleSignInModal({
           </svg>
         </button>
 
-        {loadingAccount ? (
+        {busy ? (
           <div className="gsi-loading-wrap">
             <div className="gsi-loading-spinner" />
             <h3 style={{ fontSize: "17px", fontWeight: 600, color: "#202124", margin: "0 0 6px 0" }}>
-              Signing in to GreenLeaf...
+              {isPasswordLinkMode ? "Linking Google account..." : "Signing in to GreenLeaf..."}
             </h3>
             <p style={{ fontSize: "13px", color: "#5f6368", margin: 0 }}>
-              Authenticating Google account ({loadingAccount})
+              Verifying your Google credentials
             </p>
           </div>
         ) : (
@@ -126,7 +225,11 @@ export default function GoogleSignInModal({
               </svg>
 
               <h2 className="gsi-title">
-                {mode === "signup" ? "Sign up with Google" : "Sign in with Google"}
+                {isPasswordLinkMode
+                  ? "Link Google to your account"
+                  : mode === "signup"
+                    ? "Sign up with Google"
+                    : "Sign in with Google"}
               </h2>
 
               <p className="gsi-subtitle">
@@ -135,8 +238,9 @@ export default function GoogleSignInModal({
               </p>
             </div>
 
-            {customError && (
+            {modalError && (
               <div
+                role="alert"
                 style={{
                   backgroundColor: "#fce8e6",
                   color: "#c5221f",
@@ -147,133 +251,69 @@ export default function GoogleSignInModal({
                   textAlign: "center",
                 }}
               >
-                {customError}
+                {modalError}
               </div>
             )}
 
-            {!showCustomForm ? (
-              <div className="gsi-account-list">
-                {presetGoogleAccounts.map((account) => (
-                  <button
-                    key={account.email}
-                    type="button"
-                    className="gsi-account-item"
-                    onClick={() => handleSelectAccount(account)}
-                  >
-                    <div className={`gsi-avatar-circle ${account.color}`}>
-                      {account.initial}
-                    </div>
-                    <div className="gsi-account-details">
-                      <p className="gsi-account-name">{account.name}</p>
-                      <p className="gsi-account-email">{account.email}</p>
-                    </div>
-                    <svg
-                      className="gsi-account-chevron"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  className="gsi-account-item"
-                  onClick={() => setShowCustomForm(true)}
-                >
-                  <div className="gsi-avatar-circle custom">
-                    <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                  </div>
-                  <div className="gsi-account-details">
-                    <p className="gsi-account-name">Use another Google account</p>
-                    <p className="gsi-account-email">Enter your own Google email</p>
-                  </div>
-                  <svg
-                    className="gsi-account-chevron"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleCustomSubmit} className="gsi-custom-form">
-                <div>
-                  <label className="gsi-form-label">Full Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Eleanor Vance"
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    className={`gsi-form-input ${
-                      customName && /\d/.test(customName) ? "input-invalid" : ""
-                    }`}
-                    autoFocus
-                  />
-                  {customName && /\d/.test(customName) && (
-                    <div className="gl-field-inline-error">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                      </svg>
-                      <span>Numbers are not allowed in name</span>
-                    </div>
-                  )}
-                </div>
+            {isPasswordLinkMode ? (
+              <form onSubmit={handleLinkSubmit} className="gsi-custom-form">
+                <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
+                  An existing GreenLeaf account{activeContext?.email ? ` (${activeContext.email})` : ""} was created with a password. Confirm your password once to link Google Sign-In.
+                </p>
 
                 <div>
-                  <label className="gsi-form-label">Google Email Address</label>
+                  <label className="gsi-form-label" htmlFor="gsi-link-password">
+                    GreenLeaf Account Password
+                  </label>
                   <input
-                    type="email"
-                    placeholder="name@gmail.com"
-                    value={customEmail}
-                    onChange={(e) => setCustomEmail(e.target.value)}
+                    id="gsi-link-password"
+                    type="password"
+                    placeholder="Enter your existing password"
+                    value={linkPassword}
+                    onChange={(e) => setLinkPassword(e.target.value)}
                     className="gsi-form-input"
                     required
+                    autoFocus
                   />
                 </div>
 
                 <div className="gsi-custom-actions">
                   <button type="submit" className="gsi-btn-primary">
-                    Continue with Google
+                    Link Google &amp; Continue
                   </button>
                   <button
                     type="button"
                     className="gsi-btn-cancel"
-                    onClick={() => {
-                      setShowCustomForm(false);
-                      setCustomError("");
-                    }}
+                    onClick={() => onClose?.()}
                   >
-                    Back
+                    Cancel
                   </button>
                 </div>
               </form>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+                <p style={{ margin: 0, fontSize: "13px", color: "#5f6368", textAlign: "center", lineHeight: 1.45 }}>
+                  Your browser blocked the Google popup. Use the official Google button below or allow popups for this site:
+                </p>
+                <div
+                  ref={googleButtonWrapRef}
+                  style={{ minHeight: "44px", display: "flex", justifyContent: "center" }}
+                />
+                {buttonReady && (
+                  <button
+                    type="button"
+                    className="gsi-btn-cancel"
+                    onClick={handleRetryPopup}
+                  >
+                    Retry Google Popup
+                  </button>
+                )}
+              </div>
             )}
 
             <p className="gsi-notice">
               To continue, Google will share your name, email address, and profile
-              picture with GreenLeaf Sanctuary. See our{" "}
-              <a href="#privacy">Privacy Policy</a> and{" "}
-              <a href="#terms">Terms of Service</a>.
+              picture with GreenLeaf Sanctuary.
             </p>
           </>
         )}

@@ -1,7 +1,7 @@
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 
-import { loginUser } from "../controllers/authController.js";
+import { getMe, loginUser } from "../controllers/authController.js";
 import { requestRegistrationOtp } from "../controllers/registrationController.js";
 import { resendRegistrationOtp } from "../controllers/resendRegistrationController.js";
 import { verifyRegistrationOtp } from "../controllers/verifyRegistrationController.js";
@@ -45,6 +45,14 @@ const loginLimiter = rateLimit({
   message: { message: "Too many login attempts. Try again later" },
 });
 
+const googleAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many Google sign-in attempts. Try again later" },
+});
+
 const passwordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -58,26 +66,14 @@ router.post("/resend-registration", registrationLimiter, resendRegistrationOtp);
 router.post("/verify-registration", verificationLimiter, verifyRegistrationOtp);
 
 router.post("/login", loginLimiter, loginUser);
-router.post("/google", loginLimiter, googleAuth);
+router.post("/google", googleAuthLimiter, googleAuth);
 router.post("/forgot-password", passwordLimiter, forgotPassword);
 router.post("/reset-password", passwordLimiter, resetPassword);
 router.post("/forgot-password-otp", passwordLimiter, requestPasswordOtp);
 router.post("/verify-password-otp", verificationLimiter, verifyPasswordOtp);
 router.post("/reset-password-otp", verificationLimiter, resetPasswordWithOtp);
 
-router.get("/me", protect, (req, res) => {
-  res.json({
-    user: {
-      id: req.user._id,
-      name: req.user.name,
-      email: req.user.email,
-      role: req.user.role,
-      profileImage: req.user.profileImage,
-      googleId: req.user.googleId || null,
-      isGoogleAuth: Boolean(req.user.googleId),
-    },
-  });
-});
+router.get("/me", protect, getMe);
 router.patch("/me", protect, updateProfile);
 router.patch("/me/photo", protect, updateProfilePhoto);
 router.delete("/me/photo", protect, deleteProfilePhoto);

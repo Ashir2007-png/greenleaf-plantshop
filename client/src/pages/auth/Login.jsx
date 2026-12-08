@@ -22,6 +22,7 @@ export default function Login() {
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
+  const [googleLinkContext, setGoogleLinkContext] = useState(null);
   const [emailTouched, setEmailTouched] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
 
@@ -155,25 +156,30 @@ export default function Login() {
 
   function handleGoogleLogin() {
     setMessage("");
-    const clientId =
-      import.meta.env.VITE_GOOGLE_CLIENT_ID || window.VITE_GOOGLE_CLIENT_ID;
-
-    if (clientId && (window.google?.accounts?.oauth2 || window.google?.accounts?.id)) {
-      triggerGoogleSignIn({
-        onStart: () => setLoading(true),
-        onSuccess: (data) => {
-          setLoading(false);
-          completeAuth(data);
-        },
-        onError: (err) => {
-          setLoading(false);
-          setIsSuccess(false);
-          setMessage(err || "Google sign in failed.");
-        },
-      });
-    } else {
-      setIsGoogleModalOpen(true);
-    }
+    setGoogleLinkContext(null);
+    triggerGoogleSignIn({
+      onStart: () => setLoading(true),
+      onSuccess: (data) => {
+        setLoading(false);
+        setIsGoogleModalOpen(false);
+        completeAuth(data);
+      },
+      onRequiresPasswordLink: (linkInfo) => {
+        setLoading(false);
+        setGoogleLinkContext({ type: "linkPassword", ...linkInfo });
+        setIsGoogleModalOpen(true);
+      },
+      onPopupBlocked: (popupInfo) => {
+        setLoading(false);
+        setGoogleLinkContext({ type: "popupBlocked", ...popupInfo });
+        setIsGoogleModalOpen(true);
+      },
+      onError: (err) => {
+        setLoading(false);
+        setIsSuccess(false);
+        setMessage(err || "Google sign in failed.");
+      },
+    });
   }
 
   async function handleSubmit(event) {
@@ -540,9 +546,14 @@ export default function Login() {
 
       <GoogleSignInModal
         isOpen={isGoogleModalOpen}
-        onClose={() => setIsGoogleModalOpen(false)}
+        onClose={() => {
+          setIsGoogleModalOpen(false);
+          setGoogleLinkContext(null);
+        }}
         mode="signin"
+        linkContext={googleLinkContext}
         onSuccess={(data) => {
+          setGoogleLinkContext(null);
           completeAuth(data);
         }}
         onError={(err) => {

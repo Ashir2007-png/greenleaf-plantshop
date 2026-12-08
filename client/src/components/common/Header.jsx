@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import "./Header.css";
 import GreenLeafLogo from "./GreenLeafLogo.jsx";
+import SignOutModal from "./SignOutModal.jsx";
 import { AUTH_API, CART_API, NOTIFICATIONS_API, ORDERS_API, WISHLIST_API } from "../../config/api.js";
-import { cachedFetch, invalidateClientCache } from "../../utils/cachedFetch.js";
+import { cachedFetch } from "../../utils/cachedFetch.js";
 import { navigateTo } from "../../utils/navigation.js";
-import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { performSignOutCleanup } from "../../utils/signOut.js";
+import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
 import { subscribeToUserNotifications } from "../../utils/orderUpdates.js";
 import {
   clearAuthStorage,
@@ -15,17 +17,29 @@ import {
 } from "../../utils/auth.js";
 
 export default function Header({ initialSearch = "", activeNav = "" }) {
-  const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const debouncedSearch = useDebouncedValue(searchTerm, 350);
-  const hasTypedSearchRef = useRef(false);
   const lastEmittedSearchRef = useRef(null);
+  function applyShopSearch(query) {
+    if (window.location.pathname !== "/shop") return;
+    lastEmittedSearchRef.current = query;
+    window.dispatchEvent(new CustomEvent("greenleaf-shop-search", { detail: { query } }));
+  }
+  const {
+    value: searchTerm,
+    update: setSearchTerm,
+    replace: replaceSearchTerm,
+    cancel: cancelSearch,
+  } = useDebouncedSearch(applyShopSearch, initialSearch);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [cartCount, setCartCount] = useState(0);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [imgError, setImgError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [rawNotifications, setNotifications] = useState([]);
+  const [rawUnreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notificationReferenceTime, setNotificationReferenceTime] = useState(0);
   const [liveToast, setLiveToast] = useState(null);
   const notifWrapRef = useRef(null);
   const toastTimerRef = useRef(null);
@@ -33,6 +47,9 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   const rawToken = typeof window !== "undefined" ? getAuthToken() : null;
   const token = isTokenUsable(rawToken) ? rawToken : null;
   const [currentUser, setCurrentUser] = useState(() => (token ? getStoredUser() : null));
+  const hasCustomerNotifs = Boolean(token && currentUser?.role !== "admin");
+  const notifications = hasCustomerNotifs ? rawNotifications : [];
+  const unreadCount = hasCustomerNotifs ? rawUnreadCount : 0;
 
   useEffect(() => {
     if (rawToken && !token) {
@@ -46,29 +63,13 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
       return;
     }
     lastEmittedSearchRef.current = null;
-    setSearchTerm(initialSearch);
-    hasTypedSearchRef.current = false;
-  }, [initialSearch]);
-
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      window.location.pathname !== "/shop" ||
-      !hasTypedSearchRef.current
-    ) {
-      return;
-    }
-    const query = debouncedSearch.trim();
-    lastEmittedSearchRef.current = query;
-    window.dispatchEvent(
-      new CustomEvent("greenleaf-shop-search", {
-        detail: { query },
-      })
-    );
-  }, [debouncedSearch]);
+    replaceSearchTerm(initialSearch);
+  }, [initialSearch, replaceSearchTerm]);
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
+    const isCurrentSession = () => active && getAuthToken() === token;
 
     async function loadUserData() {
       try {
@@ -89,6 +90,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
             8000
           ).catch(() => null),
         ]);
+        if (!isCurrentSession()) return;
 
         if (userRes && (userRes.status === 401 || userRes.status === 403)) {
           clearAuthStorage();
@@ -100,6 +102,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
         if (userRes && userRes.ok) {
           const userData = await userRes.json();
+          if (!isCurrentSession()) return;
           if (userData.user) {
             setCurrentUser(userData.user);
             syncStoredUser(userData.user);
@@ -108,6 +111,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
         if (cartRes && cartRes.ok) {
           const cartData = await cartRes.json();
+          if (!isCurrentSession()) return;
           const count =
             cartData.itemsCount ||
             (cartData.cart?.items || []).reduce((acc, item) => acc + item.quantity, 0) ||
@@ -116,12 +120,13 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
         }
         if (wishRes && wishRes.ok) {
           const wishData = await wishRes.json();
-          setWishlistCount(wishData.items?.length || 0);
+          if (isCurrentSession()) setWishlistCount(wishData.items?.length || 0);
         }
       } catch {}
     }
 
     loadUserData();
+    return () => { active = false; };
   }, [token]);
 
   useEffect(() => {
@@ -174,8 +179,6 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
   useEffect(() => {
     if (!token || currentUser?.role === "admin") {
-      setNotifications([]);
-      setUnreadCount(0);
       return;
     }
 
@@ -324,9 +327,14 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
     }).catch(() => {});
   }
 
+  function toggleNotifications() {
+    if (!notifOpen) setNotificationReferenceTime(Date.now());
+    setNotifOpen(!notifOpen);
+  }
+
   function formatNotifTime(value) {
     if (!value) return "";
-    const diffMs = Date.now() - new Date(value).getTime();
+    const diffMs = notificationReferenceTime - new Date(value).getTime();
     const mins = Math.floor(diffMs / 60000);
     if (mins < 1) return "Just now";
     if (mins < 60) return `${mins}m ago`;
@@ -343,13 +351,10 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
 
   function handleSearchSubmit(e) {
     e.preventDefault();
+    cancelSearch();
     const query = searchTerm.trim();
     if (window.location.pathname === "/shop") {
-      hasTypedSearchRef.current = false;
-      lastEmittedSearchRef.current = query;
-      window.dispatchEvent(
-        new CustomEvent("greenleaf-shop-search", { detail: { query } })
-      );
+      applyShopSearch(query);
       return;
     }
     if (query) {
@@ -360,9 +365,21 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   }
 
   function handleLogout() {
-    invalidateClientCache();
-    clearAuthStorage();
-    window.location.href = "/login";
+    setSignOutError("");
+    setSignOutOpen(true);
+  }
+
+  function handleConfirmLogout() {
+    if (signOutBusy) return;
+    setSignOutBusy(true);
+    setSignOutError("");
+    try {
+      setMobileMenuOpen(false);
+      performSignOutCleanup({ redirectTo: "/login" });
+    } catch {
+      setSignOutError("Could not complete sign out. Please try again.");
+      setSignOutBusy(false);
+    }
   }
 
   const avatarSrc =
@@ -388,7 +405,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
                 className="gl-store-mobile-icon-btn gl-store-notif-area"
                 aria-label={`Notifications (${unreadCount})`}
                 title="Notifications"
-                onClick={() => setNotifOpen((prev) => !prev)}
+                onClick={toggleNotifications}
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -506,10 +523,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
               aria-label="Search products"
               placeholder="Search plants, succulents, pots..."
               value={searchTerm}
-              onChange={(e) => {
-                hasTypedSearchRef.current = true;
-                setSearchTerm(e.target.value);
-              }}
+              onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") e.currentTarget.blur();
               }}
@@ -628,7 +642,7 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
                   className="gl-store-notif-btn"
                   aria-label={`Notifications (${unreadCount})`}
                   title="Order Notifications"
-                  onClick={() => setNotifOpen((prev) => !prev)}
+                  onClick={toggleNotifications}
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -915,6 +929,15 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
           </button>
         </div>
       )}
+      <SignOutModal
+        isOpen={signOutOpen}
+        onClose={() => !signOutBusy && setSignOutOpen(false)}
+        onConfirm={handleConfirmLogout}
+        isLoading={signOutBusy}
+        error={signOutError}
+        userRole={currentUser?.role || "customer"}
+        userName={currentUser?.name || ""}
+      />
     </>
   );
 }
