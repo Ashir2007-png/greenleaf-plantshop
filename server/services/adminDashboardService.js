@@ -2,6 +2,7 @@ import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
 import { getNetProfitReport } from "./profitService.js";
+import { istMidnightUtc, toIstDateParts } from "../utils/istDates.js";
 
 const RECOGNIZED_STATUSES = ["Confirmed", "Shipped", "Out for Delivery", "Delivered", "Returned"];
 const DASHBOARD_RECENT_LIMIT = 8;
@@ -13,13 +14,17 @@ function roundMoney(value) {
 
 export async function getDashboardSummary() {
   try {
+    const { year, month, day } = toIstDateParts(new Date());
+    const todayStartIst = istMidnightUtc(year, month, day);
+    const tomorrowStartIst = istMidnightUtc(year, month, day + 1);
+
     const [
       recentOrdersRaw,
       totalOrdersCount,
       cancelledOrdersCount,
       pendingOrdersCount,
       returnedOrdersCount,
-      recognizedOrdersCount,
+      recognizedOrdersRaw,
       netProfit,
       totalProductsCount,
       publishedProductsCount,
@@ -53,10 +58,13 @@ export async function getDashboardSummary() {
       Order.countDocuments({ status: "Cancelled" }),
       Order.countDocuments({ status: "Pending" }),
       Order.countDocuments({ status: "Returned" }),
-      Order.countDocuments({
+      Order.find({
         status: { $in: RECOGNIZED_STATUSES },
         "payment.status": { $nin: ["failed", "void"] },
-      }),
+      })
+        .select("total createdAt returnRequest.status returnRequest.refundAmount returnHistory.requestId returnHistory.status returnHistory.refundAmount")
+        .batchSize(10000)
+        .lean(),
       getNetProfitReport(),
       Product.countDocuments({ isDeleted: false }),
       Product.countDocuments({ isDeleted: false, isPublished: true, isBlocked: false }),
@@ -65,6 +73,34 @@ export async function getDashboardSummary() {
       User.countDocuments({ role: "customer" }),
       User.countDocuments({ role: "customer", isBlocked: true }),
     ]);
+
+    const recognizedOrdersCount = recognizedOrdersRaw.length;
+    let totalRevenuePaise = 0;
+    let todayRevenuePaise = 0;
+    for (const order of recognizedOrdersRaw) {
+      let approvedReturnPaise = 0;
+      const seenReturnIds = new Set();
+      for (const rec of order.returnHistory || []) {
+        if (rec.status !== "approved") continue;
+        const rid = rec.requestId ? String(rec.requestId) : null;
+        if (rid && seenReturnIds.has(rid)) continue;
+        if (rid) seenReturnIds.add(rid);
+        approvedReturnPaise += Math.max(0, Math.round(Number(rec.refundAmount || 0) * 100));
+      }
+      if (!order.returnHistory?.length && order.returnRequest?.status === "approved") {
+        approvedReturnPaise += Math.max(0, Math.round(Number(order.returnRequest.refundAmount || 0) * 100));
+      }
+      const orderTotalPaise = Math.max(0, Math.round(Number(order.total || 0) * 100));
+      const netOrderPaise = Math.max(0, orderTotalPaise - approvedReturnPaise);
+      totalRevenuePaise += netOrderPaise;
+      const createdAt = order.createdAt ? new Date(order.createdAt) : null;
+      if (createdAt && createdAt >= todayStartIst && createdAt < tomorrowStartIst) {
+        todayRevenuePaise += netOrderPaise;
+      }
+    }
+    const totalRevenue = Math.round(totalRevenuePaise) / 100;
+    const todayRevenue = Math.round(todayRevenuePaise) / 100;
+    const avgOrderValue = recognizedOrdersCount > 0 ? roundMoney(totalRevenue / recognizedOrdersCount) : 0;
 
     const orderStats = {
       totalOrders: totalOrdersCount,
@@ -140,6 +176,13 @@ export async function getDashboardSummary() {
             activeUsers: userStats.activeUsers || 0,
             blockedUsers: userStats.blockedUsers || 0,
             rule: "Registered customer accounts (role = 'customer', all time), showing active and blocked counts.",
+          },
+          revenue: {
+            value: totalRevenue,
+            todayValue: todayRevenue,
+            avgOrderValue,
+            recognizedOrdersCount,
+            rule: "Recognized order totals (excluding Pending, Cancelled, and failed/void payments), net of item cancellations and approved return refunds (Asia/Kolkata).",
           },
           netProfit,
         },

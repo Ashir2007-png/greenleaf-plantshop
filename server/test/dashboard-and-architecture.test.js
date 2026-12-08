@@ -150,6 +150,8 @@ test(
     assert.equal(dash.cards.users.value, 2);
     assert.equal(dash.cards.users.activeUsers, 1);
     assert.equal(dash.cards.users.blockedUsers, 1);
+    assert.equal(dash.cards.revenue.value, 1418);
+    assert.equal(dash.cards.revenue.avgOrderValue, 709);
     assert.equal(dash.cards.netProfit.available, false);
     assert.equal(dash.cards.netProfit.value, null);
     assert.ok(dash.cards.netProfit.missingData.some((reason) => reason.includes("Historical unit costs")));

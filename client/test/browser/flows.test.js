@@ -291,9 +291,11 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     assert.equal(await refreshButton.isEnabled(), true);
     assert.match(await admin.locator(".gl-admin-metric-card").allTextContents().then((items) => items.join(" ")), /Total Orders\s*10/);
     assert.match(await admin.locator(".gl-admin-metric-card").allTextContents().then((items) => items.join(" ")), /Total Products\s*14/);
-    assert.match(await admin.locator(".gl-admin-netprofit-card").innerText(), /Unavailable/);
-    await admin.getByRole("button", { name: "View calculation details" }).click();
-    await admin.getByRole("region", { name: "Net profit calculation disclosure" }).waitFor();
+    const revenueText = await admin.locator(".gl-admin-revenue-card").innerText();
+    assert.match(revenueText, /Store Revenue/i);
+    assert.match(revenueText, /₹/);
+    assert.equal(revenueText.includes("Unavailable"), false);
+    assert.equal(await admin.getByRole("button", { name: "View calculation details" }).count(), 0);
     assert.equal(await admin.locator("nav[aria-label='Admin navigation']").getByRole("button", { name: /^Finance$/i }).count(), 0);
     const table = admin.getByRole("table");
     assert.match(await table.locator("tbody tr").first().innerText(), /GL-BROWSER-10[\s\S]*11 Jan 2026/);

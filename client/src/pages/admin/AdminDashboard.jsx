@@ -97,7 +97,6 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
   const [dashboardData, setDashboardData] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState("");
-  const [showProfitDetails, setShowProfitDetails] = useState(false);
   const [loading, setLoading] = useState(false);
   const [usersError, setUsersError] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
@@ -1200,7 +1199,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
             const totalOrdersCard = cards?.totalOrders;
             const totalProductsCard = cards?.totalProducts;
             const usersCard = cards?.users;
-            const netProfitCard = cards?.netProfit;
+            const revenueCard = cards?.revenue;
             return (
               <>
                 <div className="gl-admin-metric-grid" aria-label="Dashboard summary cards">
@@ -1262,36 +1261,31 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     </div>
                   </div>
 
-                  <div className="gl-admin-metric-card gl-admin-netprofit-card">
+                  <div className="gl-admin-metric-card gl-admin-revenue-card">
                     <div className="gl-admin-metric-top">
-                      <span className="gl-admin-metric-label">Net Profit</span>
-                      <div className={`gl-admin-metric-icon ${netProfitCard?.available ? "gl-icon-active" : "gl-icon-warn"}`}>
+                      <span className="gl-admin-metric-label">Store Revenue</span>
+                      <div className="gl-admin-metric-icon gl-icon-active">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
                           <polyline points="17 6 23 6 23 12" />
                         </svg>
                       </div>
                     </div>
-                    <div className={`gl-admin-metric-val ${netProfitCard?.available ? "" : "gl-admin-netprofit-na"}`}>
-                      {dashboardLoading && !dashboardData
-                        ? "..."
-                        : netProfitCard?.available && netProfitCard?.value != null
-                          ? formatINR(netProfitCard.value)
-                          : "Unavailable"}
+                    <div className="gl-admin-metric-val">
+                      {dashboardLoading && !dashboardData ? "..." : formatINR(revenueCard?.value ?? 0)}
                     </div>
                     <div className="gl-admin-metric-foot">
-                      {!netProfitCard?.available ? (
-                        <span className="gl-admin-unavailable-pill">Records incomplete</span>
-                      ) : (
-                        <span className="gl-admin-metric-sub">Through {netProfitCard.endDate}</span>
-                      )}
+                      <span className="gl-admin-metric-sub">
+                        {revenueCard
+                          ? `Today ${formatINR(revenueCard.todayValue ?? 0)} · Avg ${formatINR(revenueCard.avgOrderValue ?? 0)}`
+                          : "Recognized store revenue"}
+                      </span>
                       <button
                         type="button"
-                        className="gl-admin-netprofit-why-btn"
-                        onClick={() => setShowProfitDetails((prev) => !prev)}
-                        aria-expanded={showProfitDetails}
+                        className="gl-admin-metric-action"
+                        onClick={() => navigateToTab("analytics")}
                       >
-                        {showProfitDetails ? "Hide calculation details" : "View calculation details"}
+                        Analytics →
                       </button>
                     </div>
                   </div>
@@ -1325,38 +1319,6 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     </div>
                   </div>
                 </div>
-
-                {showProfitDetails && netProfitCard && (
-                  <div className="gl-admin-profit-disclosure" role="region" aria-label="Net profit calculation disclosure">
-                    <div className="gl-admin-profit-disclosure-head">
-                      <strong>Net profit calculation</strong>
-                      {!netProfitCard.available && (
-                        <span className="gl-admin-unavailable-pill">Action required for verified figure</span>
-                      )}
-                    </div>
-                    <p className="gl-admin-profit-reason">{netProfitCard.reason}</p>
-                    <div className="gl-admin-profit-stats">
-                      <div className="gl-admin-profit-stat">
-                        <span>Recognized revenue</span>
-                        <strong>{formatINR(netProfitCard.recognizedRevenue)}</strong>
-                      </div>
-                      <div className="gl-admin-profit-stat">
-                        <span>Documented product cost</span>
-                        <strong>{formatINR(netProfitCard.documentedCostOfGoods)}</strong>
-                      </div>
-                      <div className="gl-admin-profit-stat">
-                        <span>Recorded expenses</span>
-                        <strong>{formatINR(netProfitCard.totalExpenses)}</strong>
-                      </div>
-                    </div>
-                    {netProfitCard.missingData?.length > 0 && (
-                      <ul className="gl-admin-profit-missing-list">
-                        {netProfitCard.missingData.map((item) => <li key={item}>{item}</li>)}
-                      </ul>
-                    )}
-                    <p className="gl-admin-profit-basis">{netProfitCard.basis}</p>
-                  </div>
-                )}
 
                 {dashboardData?.meta && (
                   <div className="gl-admin-overview-bar">
