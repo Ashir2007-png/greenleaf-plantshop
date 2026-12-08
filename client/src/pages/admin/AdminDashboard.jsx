@@ -25,6 +25,14 @@ const AdminOffers = lazy(() => import("../../components/admin/AdminOffers.jsx"))
 const AdminReviews = lazy(() => import("../../components/admin/AdminReviews.jsx"));
 const AdminAnalytics = lazy(() => import("../../components/admin/AdminAnalytics.jsx"));
 
+function getPaymentBadgeClass(paymentStatus) {
+  const normalized = String(paymentStatus || "unpaid").toLowerCase();
+  if (normalized === "paid" || normalized === "captured") return "gl-pay-paid";
+  if (normalized === "refunded") return "gl-pay-refunded";
+  if (normalized === "failed" || normalized === "void") return "gl-pay-failed";
+  return "gl-pay-unpaid";
+}
+
 const ORDER_NOTIFICATIONS_URL = `${ADMIN_ORDERS_API}/notifications`;
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -1200,7 +1208,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     <div className="gl-admin-metric-top">
                       <span className="gl-admin-metric-label">Total Orders</span>
                       <div className="gl-admin-metric-icon gl-icon-active">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
                           <line x1="3" y1="6" x2="21" y2="6" />
                           <path d="M16 10a4 4 0 0 1-8 0" />
@@ -1210,18 +1218,27 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     <div className="gl-admin-metric-val">
                       {dashboardLoading && !dashboardData ? "..." : totalOrdersCard?.value ?? 0}
                     </div>
-                    <span className="gl-admin-metric-sub">
-                      {totalOrdersCard
-                        ? `${totalOrdersCard.recognizedOrders} recognized · ${totalOrdersCard.cancelledOrders} cancelled`
-                        : "All customer orders (IST)"}
-                    </span>
+                    <div className="gl-admin-metric-foot">
+                      <span className="gl-admin-metric-sub">
+                        {totalOrdersCard
+                          ? `${totalOrdersCard.recognizedOrders} active · ${totalOrdersCard.cancelledOrders} cancelled`
+                          : "All customer orders"}
+                      </span>
+                      <button
+                        type="button"
+                        className="gl-admin-metric-action"
+                        onClick={() => navigateToTab("orders")}
+                      >
+                        Orders →
+                      </button>
+                    </div>
                   </div>
 
                   <div className="gl-admin-metric-card">
                     <div className="gl-admin-metric-top">
                       <span className="gl-admin-metric-label">Total Products</span>
-                      <div className="gl-admin-metric-icon gl-icon-users">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <div className="gl-admin-metric-icon gl-icon-catalog">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                         </svg>
                       </div>
@@ -1229,42 +1246,61 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     <div className="gl-admin-metric-val">
                       {dashboardLoading && !dashboardData ? "..." : totalProductsCard?.value ?? 0}
                     </div>
-                    <span className="gl-admin-metric-sub">
-                      {totalProductsCard
-                        ? `${totalProductsCard.publishedProducts} published · ${totalProductsCard.outOfStockProducts} out of stock`
-                        : "Active catalog items"}
-                    </span>
+                    <div className="gl-admin-metric-foot">
+                      <span className="gl-admin-metric-sub">
+                        {totalProductsCard
+                          ? `${totalProductsCard.publishedProducts} published · ${totalProductsCard.outOfStockProducts} out of stock`
+                          : "Active catalog items"}
+                      </span>
+                      <button
+                        type="button"
+                        className="gl-admin-metric-action"
+                        onClick={() => navigateToTab("products")}
+                      >
+                        Catalog →
+                      </button>
+                    </div>
                   </div>
 
                   <div className="gl-admin-metric-card gl-admin-netprofit-card">
                     <div className="gl-admin-metric-top">
                       <span className="gl-admin-metric-label">Net Profit</span>
-                      {!netProfitCard?.available && <span className="gl-admin-unavailable-pill">Records incomplete</span>}
+                      <div className={`gl-admin-metric-icon ${netProfitCard?.available ? "gl-icon-active" : "gl-icon-warn"}`}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                          <polyline points="17 6 23 6 23 12" />
+                        </svg>
+                      </div>
                     </div>
                     <div className={`gl-admin-metric-val ${netProfitCard?.available ? "" : "gl-admin-netprofit-na"}`}>
-                      {netProfitCard?.available && netProfitCard?.value != null
-                        ? formatINR(netProfitCard.value)
-                        : "Unavailable"}
+                      {dashboardLoading && !dashboardData
+                        ? "..."
+                        : netProfitCard?.available && netProfitCard?.value != null
+                          ? formatINR(netProfitCard.value)
+                          : "Unavailable"}
                     </div>
-                    <span className="gl-admin-metric-sub">
-                      {netProfitCard?.available
-                        ? `Reconciled through ${netProfitCard.endDate} (IST)`
-                        : "Review missing financial records"}
-                    </span>
-                    <button
-                      type="button"
-                      className="gl-admin-netprofit-why-btn"
-                      onClick={() => setShowProfitDetails((prev) => !prev)}
-                    >
-                      {showProfitDetails ? "Hide calculation details" : "View calculation details"}
-                    </button>
+                    <div className="gl-admin-metric-foot">
+                      {!netProfitCard?.available ? (
+                        <span className="gl-admin-unavailable-pill">Records incomplete</span>
+                      ) : (
+                        <span className="gl-admin-metric-sub">Through {netProfitCard.endDate}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="gl-admin-netprofit-why-btn"
+                        onClick={() => setShowProfitDetails((prev) => !prev)}
+                        aria-expanded={showProfitDetails}
+                      >
+                        {showProfitDetails ? "Hide calculation details" : "View calculation details"}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="gl-admin-metric-card">
                     <div className="gl-admin-metric-top">
                       <span className="gl-admin-metric-label">Users</span>
                       <div className="gl-admin-metric-icon gl-icon-users">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                           <circle cx="9" cy="7" r="4" />
                         </svg>
@@ -1273,38 +1309,84 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                     <div className="gl-admin-metric-val">
                       {dashboardLoading && !dashboardData ? "..." : usersCard?.value ?? 0}
                     </div>
-                    <span className="gl-admin-metric-sub">
-                      {usersCard
-                        ? `${usersCard.activeUsers} active · ${usersCard.blockedUsers} blocked customers`
-                        : "Registered customers"}
-                    </span>
+                    <div className="gl-admin-metric-foot">
+                      <span className="gl-admin-metric-sub">
+                        {usersCard
+                          ? `${usersCard.activeUsers} active · ${usersCard.blockedUsers} blocked`
+                          : "Registered customers"}
+                      </span>
+                      <button
+                        type="button"
+                        className="gl-admin-metric-action"
+                        onClick={() => navigateToTab("users")}
+                      >
+                        Users →
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {showProfitDetails && netProfitCard && (
                   <div className="gl-admin-profit-disclosure" role="region" aria-label="Net profit calculation disclosure">
-                    <strong>Net profit calculation</strong>
-                    <p style={{ margin: "6px 0 8px", fontSize: "13px", color: "#475569" }}>
-                      {netProfitCard.reason}
-                    </p>
+                    <div className="gl-admin-profit-disclosure-head">
+                      <strong>Net profit calculation</strong>
+                      {!netProfitCard.available && (
+                        <span className="gl-admin-unavailable-pill">Action required for verified figure</span>
+                      )}
+                    </div>
+                    <p className="gl-admin-profit-reason">{netProfitCard.reason}</p>
+                    <div className="gl-admin-profit-stats">
+                      <div className="gl-admin-profit-stat">
+                        <span>Recognized revenue</span>
+                        <strong>{formatINR(netProfitCard.recognizedRevenue)}</strong>
+                      </div>
+                      <div className="gl-admin-profit-stat">
+                        <span>Documented product cost</span>
+                        <strong>{formatINR(netProfitCard.documentedCostOfGoods)}</strong>
+                      </div>
+                      <div className="gl-admin-profit-stat">
+                        <span>Recorded expenses</span>
+                        <strong>{formatINR(netProfitCard.totalExpenses)}</strong>
+                      </div>
+                    </div>
                     {netProfitCard.missingData?.length > 0 && (
-                      <ul style={{ margin: "0 0 8px 18px", fontSize: "12.5px", color: "#334155", lineHeight: 1.55 }}>
+                      <ul className="gl-admin-profit-missing-list">
                         {netProfitCard.missingData.map((item) => <li key={item}>{item}</li>)}
                       </ul>
                     )}
-                    <p>{netProfitCard.basis}</p>
-                    <p>
-                      Recognized revenue <strong>{formatINR(netProfitCard.recognizedRevenue)}</strong>
-                      {" · "}Documented product cost <strong>{formatINR(netProfitCard.documentedCostOfGoods)}</strong>
-                      {" · "}Recorded expenses <strong>{formatINR(netProfitCard.totalExpenses)}</strong>
-                    </p>
+                    <p className="gl-admin-profit-basis">{netProfitCard.basis}</p>
                   </div>
                 )}
 
                 {dashboardData?.meta && (
-                  <p className="gl-admin-rules-caption">
-                    Counting basis: {dashboardData.meta.dateRangeLabel} · Timezone: {dashboardData.meta.timezone}
-                  </p>
+                  <div className="gl-admin-overview-bar">
+                    <span className="gl-admin-rules-caption">
+                      Counting basis: {dashboardData.meta.dateRangeLabel} · Timezone: {dashboardData.meta.timezone}
+                    </span>
+                    <div className="gl-admin-overview-pills">
+                      <button
+                        type="button"
+                        className={`gl-admin-overview-pill ${Number(totalOrdersCard?.pendingOrders || 0) > 0 ? "is-attention" : ""}`}
+                        onClick={() => navigateToTab("orders")}
+                      >
+                        {totalOrdersCard?.pendingOrders || 0} pending orders
+                      </button>
+                      <button
+                        type="button"
+                        className={`gl-admin-overview-pill ${Number(totalProductsCard?.outOfStockProducts || 0) > 0 ? "is-alert" : ""}`}
+                        onClick={() => navigateToTab("products")}
+                      >
+                        {totalProductsCard?.outOfStockProducts || 0} out of stock
+                      </button>
+                      <button
+                        type="button"
+                        className="gl-admin-overview-pill is-accent"
+                        onClick={() => navigateToTab("analytics")}
+                      >
+                        Sales Analytics →
+                      </button>
+                    </div>
+                  </div>
                 )}
               </>
             );
@@ -1425,28 +1507,31 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
                               </a>
                             </td>
                             <td>
-                              <div style={{ fontWeight: 700, color: "#183f2b" }}>
+                              <div className="gl-admin-recent-customer">
                                 {ord.customer?.name || "Customer"}
                               </div>
                               {ord.customer?.email && (
-                                <div className="gl-admin-email-cell" style={{ fontSize: "12px" }}>
+                                <div className="gl-admin-email-cell gl-admin-recent-email">
                                   {ord.customer.email}
                                 </div>
                               )}
                             </td>
-                            <td style={{ fontSize: "13px", color: "#475569" }}>
-                              {formatOrderDate(ord.createdAt, true, dashboardData.meta?.timezone || "Asia/Kolkata")}
+                            <td className="gl-admin-recent-date">
+                              <div>{formatOrderDate(ord.createdAt, true, dashboardData.meta?.timezone || "Asia/Kolkata")}</div>
+                              <div className="gl-admin-recent-items">
+                                {ord.itemsCount ?? 0} item{Number(ord.itemsCount || 0) === 1 ? "" : "s"}
+                              </div>
                             </td>
-                            <td>
+                            <td className="gl-admin-recent-amount">
                               <strong>{formatINR(ord.amount)}</strong>
                               {Number(ord.refundedAmount || 0) > 0 && (
-                                <div style={{ fontSize: "11.5px", color: "#16533c", fontWeight: 600 }}>
+                                <div className="gl-admin-recent-refund">
                                   Refunded: {formatINR(ord.refundedAmount)}
                                 </div>
                               )}
                             </td>
                             <td>
-                              <span className="gl-admin-role-badge role-customer">
+                              <span className={`gl-pay-badge ${getPaymentBadgeClass(ord.paymentStatus)}`}>
                                 {(ord.paymentMethod || "cod").toUpperCase()} ·{" "}
                                 {(ord.paymentStatus || "unpaid").toUpperCase()}
                               </span>

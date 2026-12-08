@@ -193,52 +193,59 @@
 }
 
 .gl-admin-metric-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 138px;
   background: #ffffff;
   border: 1px solid #e2e9df;
-  border-radius: 10px;
-  padding: 16px 18px;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03);
-  transition: border-color 0.15s ease;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 6px rgba(23, 60, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
 .gl-admin-metric-card:hover {
-  border-color: #dce7dc;
+  border-color: #c5d6c5;
+  box-shadow: 0 6px 16px rgba(23, 60, 42, 0.08);
+  transform: translateY(-1px);
 }
 
 .gl-admin-metric-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .gl-admin-metric-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64776a;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5b6e61;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 
 .gl-admin-metric-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: #edf3e9;
   color: #64776a;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .gl-admin-metric-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
 }
 
 .gl-admin-metric-icon.gl-icon-active {
-  background: #edf3e9;
-  color: #47764d;
+  background: #e6f3eb;
+  color: #1b5e35;
 }
 
 .gl-admin-metric-icon.gl-icon-blocked {
@@ -247,16 +254,22 @@
 }
 
 .gl-admin-metric-icon.gl-icon-catalog {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.gl-admin-metric-icon.gl-icon-warn {
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .gl-admin-metric-val {
-  font-size: 26px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 800;
   color: #173c2a;
   line-height: 1.15;
-  margin-bottom: 4px;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .gl-admin-metric-val.gl-val-active {
@@ -267,10 +280,33 @@
   color: #dc2626;
 }
 
+.gl-admin-metric-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .gl-admin-metric-sub {
-  font-size: 11.5px;
-  color: #8b9b8d;
+  font-size: 12px;
+  color: #64776a;
   font-weight: 500;
+}
+
+.gl-admin-metric-action {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b5e35;
+  cursor: pointer;
+}
+
+.gl-admin-metric-action:hover {
+  color: #124224;
+  text-decoration: underline;
 }
 
 .gl-admin-controls-card {
@@ -1721,44 +1757,239 @@
 }
 
 .gl-admin-netprofit-na {
-  font-size: 20px;
-  color: #475569;
+  font-size: 21px;
+  color: #64748b;
 }
 
 .gl-admin-netprofit-why-btn {
-  margin-top: 6px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #214c34;
-  font-size: 12px;
+  padding: 3px 9px;
+  border: 1px solid #d7e3d4;
+  border-radius: 999px;
+  background: #f5f9f4;
+  color: #1b5e35;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  text-decoration: underline;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gl-admin-netprofit-why-btn:hover {
+  background: #e6f2e4;
+  border-color: #b8cfb5;
 }
 
 .gl-admin-profit-disclosure {
   margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid #d9e4d7;
+  background: #f8fbf7;
+}
+
+.gl-admin-profit-disclosure-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #173c2a;
+}
+
+.gl-admin-profit-reason {
+  margin: 6px 0 12px;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.gl-admin-profit-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 700px) {
+  .gl-admin-profit-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gl-admin-profit-stat {
+  background: #ffffff;
   border: 1px solid #e2e9df;
-  background: #f8faf8;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gl-admin-profit-stat span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64776a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gl-admin-profit-stat strong {
+  font-size: 15px;
+  color: #173c2a;
+}
+
+.gl-admin-profit-missing-list {
+  margin: 0 0 10px 18px;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.55;
+}
+
+.gl-admin-profit-basis {
+  margin: 0;
+  font-size: 12px;
+  color: #64776a;
+  line-height: 1.5;
+}
+
+.gl-admin-overview-bar {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e9df;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .gl-admin-rules-caption {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 12px;
+  font-weight: 500;
   color: #64776a;
 }
 
+.gl-admin-overview-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gl-admin-overview-pill {
+  border: 1px solid #dde6db;
+  background: #f6f9f5;
+  color: #2f4838;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gl-admin-overview-pill.is-attention {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.gl-admin-overview-pill.is-alert {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.gl-admin-overview-pill.is-accent {
+  background: #e6f3eb;
+  border-color: #c5e1cf;
+  color: #173c2a;
+}
+
 .gl-admin-order-id-link {
-  font-weight: 800;
-  color: #214c34;
-  text-decoration: underline;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #f2f7f1;
+  border: 1px solid #dbe7d9;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #173c2a;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .gl-admin-order-id-link:hover {
-  color: #143623;
+  background: #e3efe1;
+  border-color: #b7cfb4;
+  color: #0f2c1e;
+}
+
+.gl-admin-recent-customer {
+  font-weight: 700;
+  color: #183f2b;
+}
+
+.gl-admin-recent-email {
+  font-size: 12px;
+}
+
+.gl-admin-recent-date {
+  font-size: 13px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.gl-admin-recent-items {
+  font-size: 11.5px;
+  color: #64776a;
+  margin-top: 2px;
+}
+
+.gl-admin-recent-amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gl-admin-recent-refund {
+  font-size: 11.5px;
+  color: #047857;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.gl-pay-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.gl-pay-paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.gl-pay-unpaid {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.gl-pay-refunded {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.gl-pay-failed {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 
