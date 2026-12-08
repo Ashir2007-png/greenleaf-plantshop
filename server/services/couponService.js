@@ -1,17 +1,18 @@
 import Coupon from "../models/Coupon.js";
-import { calculateOrderBreakdown, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
+import { calculateOrderBreakdown, escapeRegex, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
 
 export async function getAdminCoupons({ page: rawPage = 1, limit: rawLimit = 10, search: rawSearch = "", status } = {}) {
   try {
     const page = Math.max(1, parseInt(rawPage, 10) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(rawLimit, 10) || 10));
-    const search = typeof rawSearch === "string" ? rawSearch.trim() : "";
+    const search = typeof rawSearch === "string" ? rawSearch.trim().slice(0, 120) : "";
 
     const filter = { isDeleted: false };
     if (search) {
+      const safeSearch = escapeRegex(search);
       filter.$or = [
-        { code: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+        { code: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } },
       ];
     }
     const now = new Date();

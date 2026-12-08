@@ -1,5 +1,9 @@
 import { destroyCloudinaryImage, isCloudinaryConfigured, uploadImageToCloudinary } from "../config/cloudinary.js";
-import { isCloudinaryUrl, resolveLegacyImageToCloudinary } from "../utils/cloudinaryManifest.js";
+import {
+  CLOUDINARY_IMAGE_MANIFEST,
+  isCloudinaryUrl,
+  resolveLegacyImageToCloudinary,
+} from "../utils/cloudinaryManifest.js";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_DIMENSION = 6000;
@@ -418,4 +422,49 @@ export async function uploadCategoryImageData({ image } = {}) {
       body: { message: err?.message || "Could not upload category image to Cloudinary" },
     };
   }
+}
+
+const MANIFEST_URLS = new Set(Object.values(CLOUDINARY_IMAGE_MANIFEST));
+
+export function extractCloudinaryFolderPublicId(url, folder = "greenleaf_products") {
+  if (typeof url !== "string") return null;
+  const escapedFolder = folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = url
+    .trim()
+    .match(new RegExp(`/image/upload/(?:[^/]+/)*?(?:v\\d+/)?(${escapedFolder}/[a-z0-9_/-]+)\\.[a-z0-9]+(?:[?#]|$)`, "i"));
+  return match ? match[1] : null;
+}
+
+export async function cleanupOrphanedProductImages({
+  removedUrls = [],
+  excludeProductId = null,
+  ProductModel = null,
+  OrderModel = null,
+} = {}) {
+  if (!Array.isArray(removedUrls) || !removedUrls.length || !isCloudinaryConfigured()) {
+    return [];
+  }
+  const uniqueRemoved = [...new Set(removedUrls.map((u) => String(u || "").trim()).filter(Boolean))];
+  const deletedPublicIds = [];
+  for (const url of uniqueRemoved) {
+    if (MANIFEST_URLS.has(url)) continue;
+    const publicId = extractCloudinaryFolderPublicId(url, "greenleaf_products");
+    if (!publicId) continue;
+    if (ProductModel) {
+      const stillOnProduct = await ProductModel.exists({
+        ...(excludeProductId ? { _id: { $ne: excludeProductId } } : {}),
+        images: url,
+      }).catch(() => true);
+      if (stillOnProduct) continue;
+    }
+    if (OrderModel) {
+      const stillOnOrder = await OrderModel.exists({ "items.image": url }).catch(() => true);
+      if (stillOnOrder) continue;
+    }
+    const res = await destroyCloudinaryImage(publicId).catch(() => null);
+    if (res?.result === "ok") {
+      deletedPublicIds.push(publicId);
+    }
+  }
+  return deletedPublicIds;
 }

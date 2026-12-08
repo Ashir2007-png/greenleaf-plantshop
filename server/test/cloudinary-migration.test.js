@@ -18,6 +18,7 @@ import {
   resolveLegacyImageToCloudinary,
 } from "../utils/cloudinaryManifest.js";
 import { seedCatalogIfNeeded } from "../utils/seedCatalog.js";
+import { cleanupOrphanedProductImages } from "../services/imageService.js";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
@@ -470,4 +471,53 @@ test("Cloudinary seeding, database migration, and upload controllers reject fall
     body: JSON.stringify({ image: "https://example.com/plant.jpg" }),
   });
   assert.equal(noConfigProdUrlRes.status, 500);
+
+  // Restore Cloudinary mock credentials to verify safe orphan cleanup
+  process.env.CLOUDINARY_CLOUD_NAME = "fncqn1wg";
+  process.env.CLOUDINARY_API_KEY = "test-key";
+  process.env.CLOUDINARY_API_SECRET = "test-secret";
+
+  const manifestSample = Object.values(CLOUDINARY_IMAGE_MANIFEST)[0];
+  const orderUsedUrl = "https://res.cloudinary.com/fncqn1wg/image/upload/v1799999999/greenleaf_products/order_keep.jpg";
+  const orphanCustomUrl = "https://res.cloudinary.com/fncqn1wg/image/upload/v1799999999/greenleaf_products/orphan_remove.jpg";
+
+  await Order.create({
+    number: "GL-CLD-ORPHAN-1",
+    user: legacyUser._id,
+    checkoutKey: randomUUID(),
+    customer: { name: legacyUser.name, email: legacyUser.email },
+    address: {
+      fullName: "Legacy User",
+      phone: "9876543210",
+      addressLine1: "12 Garden Way",
+      city: "Kochi",
+      state: "Kerala",
+      postalCode: "682001",
+      country: "India",
+    },
+    items: [
+      {
+        product: legacyProd._id,
+        name: "Order Keep Plant",
+        image: orderUsedUrl,
+        quantity: 1,
+        unitAmount: 100,
+      },
+    ],
+    subtotal: 100,
+    shipping: 0,
+    total: 100,
+    status: "Delivered",
+    payment: { method: "cod", status: "paid" },
+  });
+
+  destroyedPublicIds.length = 0;
+  const cleanedIds = await cleanupOrphanedProductImages({
+    removedUrls: [manifestSample, orderUsedUrl, orphanCustomUrl],
+    excludeProductId: legacyProd._id,
+    ProductModel: Product,
+    OrderModel: Order,
+  });
+  assert.deepEqual(cleanedIds, ["greenleaf_products/orphan_remove"]);
+  assert.deepEqual(destroyedPublicIds, ["greenleaf_products/orphan_remove"]);
 });

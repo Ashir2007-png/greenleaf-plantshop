@@ -2,6 +2,7 @@ import mongoose, { Types } from "mongoose";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import Offer from "../models/Offer.js";
+import Order from "../models/Order.js";
 import {
   applyOfferToProduct,
   catalogSearch,
@@ -35,6 +36,7 @@ import {
 } from "./catalogCache.js";
 import {
   ImageValidationError,
+  cleanupOrphanedProductImages,
   isProductImageValue,
   processProductImages,
   uploadProductImages,
@@ -379,11 +381,21 @@ export async function updateProduct({ id, expectedVersion, ...fields } = {}) {
       };
     }
 
+    const previousImages = Array.isArray(product.images) ? [...product.images] : [];
     const message = await applyProductFields(product, fields, false);
     if (message) return { status: 400, body: { message } };
     await product.save();
     await product.populate("category", "name");
     invalidateCatalogCache();
+    const removedUrls = previousImages.filter((url) => !product.images.includes(url));
+    if (removedUrls.length) {
+      void cleanupOrphanedProductImages({
+        removedUrls,
+        excludeProductId: product._id,
+        ProductModel: Product,
+        OrderModel: Order,
+      }).catch(() => {});
+    }
     return { status: 200, body: { message: "Product updated successfully", product } };
   } catch (error) {
     if (error.name === "VersionError") {

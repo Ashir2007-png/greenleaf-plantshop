@@ -639,4 +639,12 @@ test("Fixes verification suite: ₹0 orders, refund retries, unicode addresses, 
   assert.equal(linkedRes.value.user.email, "legacy.google@greenleaf.test");
   const updatedLegacy = await User.findOne({ email: "legacy.google@greenleaf.test" }).lean();
   assert.equal(updatedLegacy.googleId, "google-legacy-sub-002");
+
+  // 14. Admin coupon/offer search escapes regex metacharacters cleanly without 500
+  const [couponSearchRes, offerSearchRes] = await Promise.all([
+    request("/admin/coupons?search=%5B*(invalid%5C", { user: admin }),
+    request("/admin/offers?search=%5B*(invalid%5C", { user: admin }),
+  ]);
+  assert.equal(couponSearchRes.status, 200);
+  assert.equal(offerSearchRes.status, 200);
 });

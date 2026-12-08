@@ -1,18 +1,18 @@
 import Offer from "../models/Offer.js";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
-import { parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
+import { escapeRegex, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
 import { invalidateCatalogCache } from "./catalogCache.js";
 
 export async function getAdminOffers({ page: rawPage = 1, limit: rawLimit = 10, search: rawSearch = "", type } = {}) {
   try {
     const page = Math.max(1, parseInt(rawPage, 10) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(rawLimit, 10) || 10));
-    const search = typeof rawSearch === "string" ? rawSearch.trim() : "";
+    const search = typeof rawSearch === "string" ? rawSearch.trim().slice(0, 120) : "";
 
     const filter = { isDeleted: false };
     if (search) {
-      filter.title = { $regex: search, $options: "i" };
+      filter.title = { $regex: escapeRegex(search), $options: "i" };
     }
     if (type && ["product", "category", "referral"].includes(type)) {
       filter.offerType = type;

@@ -82,9 +82,9 @@ sudo mkdir -p "$WEB_ROOT"
 sudo rsync -a --delete --exclude='._*' "$REMOTE_DIR/client/dist/" "$WEB_ROOT/"
 
 if pm2 describe "$PM2_APP" >/dev/null 2>&1; then
-  pm2 restart "$PM2_APP" --update-env
+  NODE_ENV=production pm2 restart "$PM2_APP" --update-env
 else
-  pm2 start "$REMOTE_DIR/server/server.js" --name "$PM2_APP"
+  NODE_ENV=production pm2 start "$REMOTE_DIR/server/server.js" --name "$PM2_APP"
 fi
 pm2 save >/dev/null 2>&1 || true
 
