@@ -176,13 +176,16 @@ test("finance controls share reconciled actual profit between dashboard and anal
   assert.equal(dash.value, 34.25);
   const analytics = await request("/admin/analytics?range=today");
   assert.equal(analytics.status, 200);
-  assert.equal(analytics.body.overview.netProfit, 45);
+  assert.equal(analytics.body.overview.estimatedProfit, 40);
+  assert.equal(analytics.body.overview.netProfit, 34.25);
 
   const csv = await fetch(`${origin}/admin/analytics/export?range=today&format=csv`, {
     headers: { Authorization: `Bearer ${adminToken}` },
   });
   assert.equal(csv.status, 200);
-  assert.match(await csv.text(), /Net Profit \(INR\),45/);
+  const csvText = await csv.text();
+  assert.match(csvText, /Estimated Product Profit \(INR\),40/);
+  assert.match(csvText, /Actual Net Profit \(INR\),34\.25/);
 
   const gatewayId = expenses[0].body.expense.id;
   const voided = await request(`/admin/finance/expenses/${gatewayId}/void`, {

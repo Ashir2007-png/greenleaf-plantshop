@@ -91,12 +91,13 @@ export async function processPendingReviewReminders({ delayMs = getReviewReminde
   return { processed, sent };
 }
 
-export function startReviewReminderScheduler() {
+export function startReviewReminderScheduler(isEnabled = () => true) {
   if (schedulerTimer) return;
-  processPendingReviewReminders().catch(() => {});
-  schedulerTimer = setInterval(() => {
-    processPendingReviewReminders().catch(() => {});
-  }, POLL_INTERVAL_MS);
+  const run = () => {
+    if (isEnabled()) processPendingReviewReminders().catch(() => {});
+  };
+  run();
+  schedulerTimer = setInterval(run, POLL_INTERVAL_MS);
   if (typeof schedulerTimer.unref === "function") {
     schedulerTimer.unref();
   }

@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: greenleaf-production-ec2
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -24,52 +28,17 @@ jobs:
           npm --prefix client ci
           npm --prefix client run build
 
-      - name: Deploy to EC2 via rsync and SSH
+      - name: Activate warmed release
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/greenleaf_deploy_key
-          chmod 600 ~/.ssh/greenleaf_deploy_key
-          SSH_CMD="ssh -i ~/.ssh/greenleaf_deploy_key -o StrictHostKeyChecking=accept-new"
-          $SSH_CMD "${EC2_USER}@${EC2_HOST}" 'if [ -f /home/ubuntu/greenleaf/server/.env ]; then cp -p /home/ubuntu/greenleaf/server/.env "$HOME/.greenleaf-server.env.bak" && chmod 600 "$HOME/.greenleaf-server.env.bak"; fi'
-          rsync -az --delete \
-            --filter='P node_modules/' \
-            --filter='P .env' \
-            --filter='P .env.*' \
-            --filter='P uploads/' \
-            --exclude='.git/' \
-            --exclude='node_modules/' \
-            --exclude='.env' \
-            --exclude='.env.*' \
-            --exclude='uploads/' \
-            --exclude='client/dist/' \
-            -e "$SSH_CMD" \
-            ./ "${EC2_USER}@${EC2_HOST}:/home/ubuntu/greenleaf/"
-          rsync -az --delete \
-            -e "$SSH_CMD" \
-            ./client/dist/ "${EC2_USER}@${EC2_HOST}:/home/ubuntu/greenleaf/client/dist/"
-          $SSH_CMD "${EC2_USER}@${EC2_HOST}" bash -s <<'ENDSSH'
           set -euo pipefail
-          export NVM_DIR="$HOME/.nvm"
-          [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-          if [ ! -f /home/ubuntu/greenleaf/server/.env ] && [ -f "$HOME/.greenleaf-server.env.bak" ]; then
-            cp -p "$HOME/.greenleaf-server.env.bak" /home/ubuntu/greenleaf/server/.env
-            chmod 600 /home/ubuntu/greenleaf/server/.env
-          fi
-          npm --prefix /home/ubuntu/greenleaf/server install --omit=dev --no-audit --no-fund
-          sudo mkdir -p /var/www/greenleaf
-          sudo rsync -a --delete /home/ubuntu/greenleaf/client/dist/ /var/www/greenleaf/
-          NODE_ENV=production pm2 restart greenleaf-api --update-env
-          pm2 save >/dev/null 2>&1 || true
-          for i in $(seq 1 15); do
-            if curl -fsS "http://127.0.0.1:5001/api/products?limit=1" >/dev/null 2>&1; then
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Backend healthcheck failed after deploy" >&2
-          exit 1
-          ENDSSH
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          chmod 600 "$key"
+          printf '%s\n' "$EC2_SSH_KEY" > "$key"
+          GREENLEAF_EC2_KEY="$key" \
+            GREENLEAF_EC2_HOST="${EC2_USER}@${EC2_HOST}" \
+            GREENLEAF_RELEASE_ID="$GITHUB_SHA" bash scripts/deploy-ec2.sh --prebuilt

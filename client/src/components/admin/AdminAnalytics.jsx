@@ -353,11 +353,14 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
             <div className="gl-an2-kpi">
               <div className="gl-an2-kpi-icon">↗</div>
               <div>
-                <span>Net profit</span>
+                <span>Estimated product profit</span>
                 <div className="gl-an2-kpi-valrow">
-                  <strong>{formatINR(ov.netProfit || 0)}</strong>
-                  <small>/{ov.profitMarginPct || 0}% margin</small>
+                  <strong>{ov.estimatedProfit == null ? "Unavailable" : formatINR(ov.estimatedProfit)}</strong>
+                  {ov.estimatedProfitMarginPct != null && <small>{ov.estimatedProfitMarginPct}% margin</small>}
                 </div>
+                <small title={ov.netProfitMissingData?.join(" ")}>
+                  Actual net profit {ov.netProfit == null ? "unavailable" : formatINR(ov.netProfit)}
+                </small>
               </div>
             </div>
             <div className="gl-an2-kpi">
@@ -741,7 +744,7 @@ export default function AdminAnalytics({ token, refreshKey = 0 }) {
               <div className="gl-an2-inv-boxes">
                 <div className="gl-an2-inv-box">
                   <span>Inventory cost</span>
-                  <strong>{formatINR(inv.costValue || 0)}</strong>
+                  <strong>{inv.costValue == null ? "Unavailable" : formatINR(inv.costValue)}</strong>
                 </div>
                 <div className="gl-an2-inv-box">
                   <span>Retail value</span>

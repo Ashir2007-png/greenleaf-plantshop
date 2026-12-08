@@ -3,12 +3,12 @@ import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import StoreSetting from "../models/StoreSetting.js";
+import { getNetProfitReport } from "./profitService.js";
 import { returnedQuantities } from "../utils/returnItems.js";
 import { formatIstDayKey, isIstDayKey, istMidnightUtc, toIstDateParts } from "../utils/istDates.js";
 
 export { formatIstDayKey, istMidnightUtc, toIstDateParts } from "../utils/istDates.js";
 
-const DEFAULT_COST_RATIO = 0.55;
 const RECOGNIZED_STATUSES = new Set([
   "Confirmed",
   "Shipped",
@@ -24,6 +24,10 @@ function formatIstMonthKey(date) {
 
 export function roundMoney(value) {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function recordedCost(value) {
+  return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 function resolveDateRange(range = "this_month", startDateStr = "", endDateStr = "", now = new Date()) {
@@ -99,6 +103,7 @@ function computeOrderFinancials(order, productMap) {
   let returnedGross = 0;
   let keptQty = 0;
   let keptCost = 0;
+  let unitsMissingCost = 0;
 
   const itemBreakdown = items.map((item, idx) => {
     const originalQty = Math.max(0, Number(item.quantity || 0));
@@ -113,8 +118,9 @@ function computeOrderFinancials(order, productMap) {
     keptQty += netQty;
 
     const prodMeta = productMap.get(String(item.product));
-    const unitCost = prodMeta?.costPrice ?? unitAmt * DEFAULT_COST_RATIO;
-    keptCost += unitCost * netQty;
+    const unitCost = recordedCost(item.unitCost) ?? recordedCost(prodMeta?.costPrice);
+    if (unitCost === null) unitsMissingCost += netQty;
+    else keptCost += unitCost * netQty;
 
     return {
       productId: String(item.product),
@@ -143,7 +149,6 @@ function computeOrderFinancials(order, productMap) {
   const productRefunds = Math.max(0, returnedGross * (1 - discountRatio));
   const netTax = tax * (1 - returnShare);
   const netSales = Math.max(0, grossSubtotal - discount - productRefunds);
-  const netProfit = netSales - keptCost;
 
   return {
     grossSales: roundMoney(grossSubtotal),
@@ -153,8 +158,8 @@ function computeOrderFinancials(order, productMap) {
     netSales: roundMoney(netSales),
     taxLiability: roundMoney(netTax),
     shippingCollected: roundMoney(shipping),
-    cogs: roundMoney(keptCost),
-    netProfit: roundMoney(netProfit),
+    keptCost: roundMoney(keptCost),
+    unitsMissingCost,
     keptQty,
     itemBreakdown,
   };
@@ -208,7 +213,7 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
   const settingRequest = StoreSetting.findOne({ key: "global" }).lean().exec();
   const periodStartDay = formatIstDayKey(resolved.start);
   const periodEndDay = formatIstDayKey(new Date(resolved.end.getTime() - 1));
-  const [orders, products, categories, setting, repeatCustomersById] = await Promise.all([
+  const [orders, products, categories, setting, repeatCustomersById, actualProfit] = await Promise.all([
     ordersRequest,
     Product.find({ isDeleted: false })
       .select("_id name category price discountPrice stock images +costPrice")
@@ -218,6 +223,13 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
     Category.find({ isDeleted: false }).select("_id name").lean(),
     settingRequest,
     getPeriodCustomerOrderStats(resolved),
+    getNetProfitReport({
+      startDate: periodStartDay,
+      endDate: periodEndDay,
+      orders: ordersRequest,
+      coverage: settingRequest.then((settings) => settings?.financeCoverage ?? null),
+      now,
+    }),
   ]);
 
   const categoryMap = new Map(categories.map((c) => [String(c._id), c.name]));
@@ -237,7 +249,8 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
 
   let grossSales = 0;
   let netSales = 0;
-  let netProfit = 0;
+  let costOfGoods = 0;
+  let unitsMissingCost = 0;
   let totalDiscount = 0;
   let totalTax = 0;
   let totalShipping = 0;
@@ -315,7 +328,8 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
     recognizedOrders += 1;
     grossSales += fin.grossSales;
     netSales += fin.netSales;
-    netProfit += fin.netProfit;
+    costOfGoods += fin.keptCost;
+    unitsMissingCost += fin.unitsMissingCost;
     totalDiscount += fin.discount;
     totalTax += fin.taxLiability;
     totalShipping += fin.shippingCollected;
@@ -467,17 +481,21 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
     (acc, p) => {
       const stock = Math.max(0, Number(p.stock || 0));
       const retail = Number(p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price || 0);
-      const cost = p.costPrice ?? retail * DEFAULT_COST_RATIO;
+      const cost = recordedCost(p.costPrice);
       acc.totalUnits += stock;
       acc.retailValue = roundMoney(acc.retailValue + retail * stock);
-      acc.costValue = roundMoney(acc.costValue + cost * stock);
+      if (cost === null) acc.unitsMissingCost += stock;
+      else acc.costValue = roundMoney(acc.costValue + cost * stock);
       return acc;
     },
-    { totalUnits: 0, retailValue: 0, costValue: 0 }
+    { totalUnits: 0, retailValue: 0, costValue: 0, unitsMissingCost: 0 }
   );
+  if (inventoryValuation.unitsMissingCost) inventoryValuation.costValue = null;
 
   const avgOrderValue = recognizedOrders > 0 ? roundMoney(netSales / recognizedOrders) : 0;
-  const profitMarginPct = netSales > 0 ? roundMoney((netProfit / netSales) * 100) : 0;
+  const estimatedProfit = unitsMissingCost ? null : roundMoney(netSales - costOfGoods);
+  const estimatedProfitMarginPct = estimatedProfit === null || netSales <= 0
+    ? null : roundMoney((estimatedProfit / netSales) * 100);
   const monthlySalesTarget = Number(setting?.monthlySalesTarget ?? 100000);
   const targetAchievementPct =
     monthlySalesTarget > 0 ? roundMoney((thisMonthNetSales / monthlySalesTarget) * 100) : 0;
@@ -497,13 +515,16 @@ export async function buildAnalyticsPayload({ range, startDate, endDate }) {
       startDate: periodStartDay,
       endDate: periodEndDay,
       basisNote: "Based on Order Date (IST). Excludes Pending, Failed, and Cancelled orders; deducts partial/full returns.",
-      costNote: "COGS uses product costPrice when configured, otherwise 55% default botanical margin estimate.",
+      costNote: "Estimated product profit uses recorded order-time or current catalog costs and excludes operating expenses. Actual net profit requires reconciled order costs and expenses.",
     },
     overview: {
       grossSales: roundMoney(grossSales),
       netSales: roundMoney(netSales),
-      netProfit: roundMoney(netProfit),
-      profitMarginPct,
+      estimatedProfit,
+      estimatedProfitMarginPct,
+      unitsMissingCost,
+      netProfit: actualProfit.value,
+      netProfitMissingData: actualProfit.missingData,
       totalDiscount: roundMoney(totalDiscount),
       productRefunds: roundMoney(totalProductRefunds),
       taxLiability: roundMoney(totalTax),
@@ -621,8 +642,9 @@ export async function generateSalesCsvExport({ range = "this_month", startDate =
   lines.push(["Product Refunds (INR)", data.overview.productRefunds].join(","));
   lines.push(["Net Sales Excl. Tax (INR)", data.overview.netSales].join(","));
   lines.push(["Total Refunded (INR)", data.overview.totalRefunded].join(","));
-  lines.push(["Net Profit (INR)", data.overview.netProfit].join(","));
-  lines.push(["Profit Margin (%)", data.overview.profitMarginPct].join(","));
+  lines.push(["Estimated Product Profit (INR)", data.overview.estimatedProfit ?? "Unavailable"].join(","));
+  lines.push(["Estimated Product Margin (%)", data.overview.estimatedProfitMarginPct ?? "Unavailable"].join(","));
+  lines.push(["Actual Net Profit (INR)", data.overview.netProfit ?? "Unavailable"].join(","));
   lines.push(["Tax Liability GST (INR)", data.overview.taxLiability].join(","));
   lines.push(["Shipping Collected (INR)", data.overview.shippingCollected].join(","));
   lines.push(["Recognized Orders", data.overview.totalOrders].join(","));
@@ -680,7 +702,9 @@ export async function generateSalesPdfBuffer({ range = "this_month", startDate =
     doc.text(`Product Refunds: INR ${data.overview.productRefunds.toFixed(2)}`);
     doc.text(`Net Sales (Excl. Tax): INR ${data.overview.netSales.toFixed(2)}`);
     doc.text(`Total Refunded (incl. GST/shipping if applicable): INR ${data.overview.totalRefunded.toFixed(2)}`);
-    doc.text(`Net Profit (${data.overview.profitMarginPct}% Margin): INR ${data.overview.netProfit.toFixed(2)}`);
+    const moneyOrUnavailable = (value) => value === null ? "Unavailable" : `INR ${value.toFixed(2)}`;
+    doc.text(`Estimated Product Profit: ${moneyOrUnavailable(data.overview.estimatedProfit)}`);
+    doc.text(`Actual Net Profit: ${moneyOrUnavailable(data.overview.netProfit)}`);
     doc.text(`Tax Liability (GST): INR ${data.overview.taxLiability.toFixed(2)}`);
     doc.text(`Shipping Collected: INR ${data.overview.shippingCollected.toFixed(2)}`);
     doc.text(`Orders: ${data.overview.totalOrders} | Products Sold: ${data.overview.productsSold} | AOV: INR ${data.overview.avgOrderValue.toFixed(2)}`);

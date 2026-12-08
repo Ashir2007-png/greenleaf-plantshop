@@ -30,10 +30,14 @@ if (STAGING_ANALYTICS_START && STAGING_ANALYTICS_END) {
 const endpoints = [
   ["Products", "/api/products?limit=12&sort=newest"],
   ["Categories", "/api/categories"],
+  ["Customer Cart", "/api/cart", "customer"],
+  ["Customer Wishlist", "/api/wishlist", "customer"],
+  ["Customer Wallet", "/api/wallet", "customer"],
   ["Customer Orders", "/api/orders?page=1&limit=10", "customer"],
   ["Admin Products", "/api/admin/products?page=1&limit=10", "admin"],
   ["Admin Categories", "/api/admin/categories?page=1&limit=10", "admin"],
   ["Admin Reviews", "/api/admin/reviews?page=1&limit=10", "admin"],
+  ["Admin Orders", "/api/admin/orders?page=1&limit=10", "admin"],
   ["Admin Analytics", `/api/admin/analytics?${analytics}`, "admin"],
   ["Admin Dashboard", "/api/admin/dashboard", "admin"],
 ];
@@ -84,6 +88,7 @@ function summarize(rows, attempted) {
   return {
     attempted,
     successful: valid.length,
+    successPercent: Math.round((valid.length / attempted) * 10000) / 100,
     httpStatus: [...new Set(rows.map((row) => row.response_code))],
     protocol: [...new Set(valid.map((row) => row.http_version))],
     reconnected: valid.filter((row) => row.num_connects > 0).length,

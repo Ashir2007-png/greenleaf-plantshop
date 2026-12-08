@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import express from "express";
 import cors from "cors";
 import compression from "compression";
+import mongoose from "mongoose";
 
 import authRoutes from "./routes/authRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
@@ -180,6 +181,15 @@ export function createApp({ serverTiming = process.env.SERVER_TIMING_ENABLED ===
     res.json({
       message: "GreenLeaf backend is running!",
     });
+  });
+
+  app.get("/readyz", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!["127.0.0.1", "::ffff:127.0.0.1", "::1"].includes(req.socket.remoteAddress)) {
+      return res.sendStatus(404);
+    }
+    const ready = mongoose.connection.readyState === 1;
+    return res.status(ready ? 200 : 503).json({ ready, release: process.env.GREENLEAF_RELEASE || null });
   });
 
   app.use(notFoundHandler);

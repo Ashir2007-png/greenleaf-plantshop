@@ -238,7 +238,8 @@ test("sales analytics computes gross/net/profit, partial returns, GST separation
   assert.equal(data.overview.totalDiscount, 250);
   assert.equal(data.overview.productRefunds, 950);
   assert.equal(data.overview.netSales, 2800);
-  assert.equal(data.overview.netProfit, 1600);
+  assert.equal(data.overview.estimatedProfit, 1600);
+  assert.equal(data.overview.netProfit, null);
   assert.equal(
     data.overview.grossSales - data.overview.totalDiscount - data.overview.productRefunds,
     data.overview.netSales

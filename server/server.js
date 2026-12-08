@@ -1,4 +1,5 @@
 import "./config/loadEnv.js";
+import { existsSync } from "node:fs";
 import mongoose from "mongoose";
 
 import app from "./app.js";
@@ -20,7 +21,7 @@ import {
   stopReviewReminderScheduler,
 } from "./utils/reviewReminderScheduler.js";
 
-const PORT = process.env.PORT || 5001;
+const PORT = Number(process.env.GREENLEAF_SLOT_PORT || process.env.PORT || 5001);
 
 let server;
 let shuttingDown = false;
@@ -53,9 +54,11 @@ export async function startServer() {
     console.log("MongoDB connected successfully");
     await initializeDatabaseAndCaches();
 
-    server = app.listen(PORT, () => {
+    const host = process.env.GREENLEAF_SLOT_PORT ? "127.0.0.1" : undefined;
+    server = app.listen(PORT, host, () => {
       console.log(`Server running at http://localhost:${PORT}`);
-      startReviewReminderScheduler();
+      const gate = process.env.GREENLEAF_SCHEDULER_GATE;
+      startReviewReminderScheduler(() => !gate || existsSync(gate));
     });
 
     server.on("error", async (error) => {

@@ -1,0 +1,52 @@
+GreenLeaf deployment, backup and Mumbai migration
+8 December 2026
+
+Production deployment
+
+The main branch triggers the EC2 deployment on push. The workflow builds the site, stages the archive in a new release directory, and verifies its checksum on EC2. It uses the pinned SSH host key in scripts/ec2-known-hosts. Confirm the target region and replace that pin through a trusted channel before a future host migration.
+
+The release verifies the existing Google OAuth client, Test Mode keys, Nginx syntax, and the candidate's readiness and catalog response before switching traffic. Deployment alternates two localhost ports, 5001 and 5002, for cutover. Only one API process remains online in steady state. The t3.micro has about 908 MiB visible memory and the current API used about 123 MiB RSS when inspected. A second process is used briefly only if at least 250 MiB is available. Permanent PM2 cluster workers would duplicate database pools and split in-memory catalog invalidation and order streams. The candidate's review scheduler starts polling only after the previous process has stopped and the activation file exists. Per-order claims remain atomic in MongoDB.
+
+Probe public Products and the homepage continuously during a cutover. The script leaves the existing API online while the candidate starts, reloads Nginx gracefully, then verifies the exact frontend and API authorization behavior. Existing long-lived event streams may reconnect when the old API exits. Long-running requests are subject to the application and PM2 graceful shutdown limits. This pattern requires compatible old and new API contracts and database changes.
+
+Rollback
+
+On a health or configuration error the release script returns Nginx to the previous configuration and stops the candidate. Each release keeps copies in its previous-nginx directory and writes rollback.txt with the previous PM2 process, web root and port. Previous frontend assets are served until older browser sessions reload. For subsequent rollback, compare financial state and recent writes first. Stop accepting payment-affecting writes before restoring a release that could interpret new data differently. Resume the previous PM2 entry from the recorded directory and port, verify its catalog locally, restore the saved virtual host files, run nginx -t, reload Nginx, verify HTTPS and login, and stop the failed API. Disable the failed release's scheduler gate before resuming the old scheduler. Retain database writes and provider refunds. A code rollback cannot reverse them.
+
+Daily off-server backup
+
+The systemd units schedule a daily backup at 03:00 IST with up to ten minutes of jitter. They require a dedicated backup service account, Node 22, MongoDB Database Tools and OpenSSL with authenticated CMS encryption, and AWS CLI v2. Install the backup script as /opt/greenleaf/ops/mongodb-backup.mjs and the timer and service under /etc/systemd/system. The service account needs access to the following settings in /etc/greenleaf/backup.env.
+
+  GREENLEAF_BACKUP_DB=greenleaf
+  GREENLEAF_BACKUP_MONGO_CONFIG=/etc/greenleaf/mongodump.yml
+  GREENLEAF_BACKUP_CERT=/etc/greenleaf/recovery-public.pem
+  GREENLEAF_BACKUP_S3=s3://APPROVED_PRIVATE_BUCKET/greenleaf/backups/daily
+  GREENLEAF_BACKUP_BUCKET_OWNER=APPROVED_AWS_ACCOUNT_ID
+  AWS_REGION=APPROVED_BUCKET_REGION
+
+The MongoDB tool file contains the URI for a dedicated read-only backup user. Set mode 0600 and ownership to greenleaf-backup. The certificate contains only the recovery public key. Store the recovery private key securely away from the server. Prefer a narrow IAM role with s3:PutObject to the designated bucket prefix. Keep S3 Block Public Access enabled and require TLS. An independent restore role can read the designated archives. Configure the isolated prefix with 30-day lifecycle retention using the supplied policy fragment. Review and merge that rule with any existing lifecycle rules on the bucket. The deploy workflow does not activate the timer.
+
+Before enabling the timer, run the service once, verify the encrypted object and SHA-256 in S3, then perform a restore drill on a different local MongoDB instance with the private recovery key. Monitor systemctl list-timers and journalctl -u greenleaf-mongodb-backup.service for completion and failure. The job fails on dump errors, encryption errors or a missing S3 checksum confirmation. It encrypts the archive before writing it to disk or uploading. The restore command authenticates the archive before any restore and only targets 127.0.0.1 with a fresh namespace. A logical application-database dump is not a point-in-time snapshot when writes continue. Use an Atlas snapshot if the existing tier provides one, or pause writes during a pre-migration backup that must be transactionally consistent. Database tools and source and recovery MongoDB versions should be compatible.
+
+Mumbai migration preparation
+
+Keep the existing Mumbai Atlas cluster and database. Use a new Sydney-independent Mumbai t3.micro Linux instance with 8 GiB gp3 and one public IPv4 after separate migration approval. Verify credit balance, expiry, existing overlapping usage and the selected instance's eligibility in AWS Billing. A public service price does not establish this account's eligibility. The official Mumbai catalog lists t3.micro $0.0112/hr and gp3 $0.0912/GiB-month. At 730 hours, compute is $8.18, one IPv4 $3.65 and 8 GiB gp3 $0.73, or $12.56/month before taxes and credits. Eligible internet egress is $0 within AWS's account-wide 100 GB/month allowance. Verify the Mumbai egress tier and projected account consumption for any excess. Same-region cross-AZ/network paths, snapshot/copy and backup storage, temporary Sydney overlap, and sustained burst CPU can add charges. An approved estimate should use actual traffic and billing data.
+
+1. Record the current Sydney DNS IPv4/IPv6 and TTL, Nginx virtual hosts, certificate renewal, PM2 release and environment variable names. Verify an encrypted off-server MongoDB archive and an isolated recovery before cutover. Back up the app, versioned static build, Nginx required files and external configuration separately. Keep secrets in a private store and never copy them to GitHub.
+2. Prepare the approved Mumbai host with the Node 22 runtime, PM2, Nginx, and restricted SSH. Allow only HTTPS/HTTP at the origin and the required SSH source. Keep application ports loopback-only. Add only the new approved egress IPv4 to Atlas access. Keep the existing Atlas URI and application JWT secret so sessions survive. Preserve Google OAuth origin, Razorpay Test Mode keys, webhook secret, Cloudinary and mail settings.
+3. Install or reissue TLS for the existing DuckDNS hostname through an approved certificate method. Test certificate renewal, the new SSH host key, and the release using host-specific HTTPS resolution while DNS still points to Sydney. Use the same public hostname for Google and Razorpay to preserve their origin and route. Verify Products, login, admin authorization, customer checkout, signed test payment reconciliation, and SSE.
+4. Before DNS cutover, stop the Sydney review scheduler, keep both health probes active, and enable the Mumbai scheduler only after traffic changes. One scheduler may run at a time. Update the existing DuckDNS record from its authorized account. Check both DNS record families and propagation, configure renewal, then benchmark actual public and authenticated routes on the official hostname.
+5. Keep Sydney ready until DNS, SSL and application checks stabilize. For rollback restore the old DNS records while its TLS and Atlas access still work. Disable the Mumbai scheduler before restoring the Sydney scheduler. Keep a single Atlas database throughout. Reconcile orders, payments and inventory before reversing application writes. Retire Sydney resources and old access only with explicit approval.
+
+Evidence references
+
+AWS Mumbai EC2 catalog
+https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/ap-south-1/index.json
+AWS public IPv4 pricing
+https://aws.amazon.com/vpc/pricing/
+AWS internet transfer pricing
+https://aws.amazon.com/ec2/pricing/on-demand/
+AWS Free Tier tracking
+https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/tracking-free-tier-usage.html
+MongoDB backup consistency
+https://www.mongodb.com/docs/database-tools/mongodump/

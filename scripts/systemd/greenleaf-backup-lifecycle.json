@@ -1,0 +1,12 @@
+{
+  "Rules": [
+    {
+      "ID": "GreenLeafDailyArchiveRetention",
+      "Filter": { "Prefix": "greenleaf/backups/" },
+      "Status": "Enabled",
+      "Expiration": { "Days": 30 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}
