@@ -107,6 +107,7 @@ const returnSchema = new mongoose.Schema(
     items: { type: [returnItemSchema], default: undefined },
     refundAmount: Number,
     refundStatus: { type: String, enum: ["pending", "processing", "processed", "failed", "manual"] },
+    refundDestination: { type: String, enum: ["none", "wallet", "razorpay"] },
     gatewayRefundId: String,
     refundAttempt: { type: Number, default: 0 },
   },

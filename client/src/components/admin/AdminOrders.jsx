@@ -33,7 +33,14 @@ function ReturnDetails({ request, order }) {
         <div>Refund amount: <strong>{formatINR(request.refundAmount)}</strong></div>
       )}
       {request.refundStatus && (
-        <div>Refund status: <strong>{request.refundStatus.toUpperCase()}</strong></div>
+        <div>
+          Refund status: <strong>{request.refundStatus.toUpperCase()}</strong>
+          {request.refundDestination === "wallet"
+            ? " (GreenLeaf Wallet)"
+            : request.refundDestination === "razorpay"
+            ? " (Razorpay)"
+            : ""}
+        </div>
       )}
       {request.adminNote && <div><strong>Admin note:</strong> {request.adminNote}</div>}
     </>

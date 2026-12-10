@@ -1166,15 +1166,22 @@ test(
         body: { decision: "approved", adminNote: "Verified transit damage" },
       });
       assert.equal(approveReturnRes.status, 200);
-      assert.equal(mixedReturnRefundPaise, 30900);
+      assert.equal(mixedReturnRefundPaise, null);
+      assert.equal(approveReturnRes.data.order.returnRequest.refundDestination, "wallet");
+      assert.equal(approveReturnRes.data.order.returnRequest.refundStatus, "processed");
     } finally {
       globalThis.fetch = prevFetchMixedRet;
     }
 
+    assert.equal(
+      (await Wallet.findOne({ user: customer._id }).lean()).balance,
+      Number((walletBeforeMixedRet + 624).toFixed(2))
+    );
+
     const mixedRetFinal = await Order.findById(mixedRetOrder._id).lean();
     assert.equal(mixedRetFinal.status, "Returned");
-    assert.equal(mixedRetFinal.walletRefundedTotal, 315);
-    assert.equal(mixedRetFinal.payment.refundedAmount, 309);
+    assert.equal(mixedRetFinal.walletRefundedTotal, 624);
+    assert.equal(mixedRetFinal.payment.refundedAmount || 0, 0);
     assert.equal(mixedRetFinal.payment.refundStatus, "processed");
     assert.equal(mixedRetFinal.payment.status, "refunded");
     assert.equal(mixedRetFinal.refundedAmount, 624);
@@ -1183,8 +1190,8 @@ test(
       user: customer,
     });
     assert.equal(mixedRetGetRes.status, 200);
-    assert.equal(mixedRetGetRes.data.order.walletRefundedTotal, 315);
-    assert.equal(mixedRetGetRes.data.order.payment.refundedAmount, 309);
+    assert.equal(mixedRetGetRes.data.order.walletRefundedTotal, 624);
+    assert.equal(mixedRetGetRes.data.order.payment.refundedAmount || 0, 0);
     assert.equal(mixedRetGetRes.data.order.refundedAmount, 624);
 
     const mixedRetPdf = await buildInvoicePdfBuffer(mixedRetFinal);

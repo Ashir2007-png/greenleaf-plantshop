@@ -161,6 +161,13 @@ export function buildInvoicePdfBuffer(order) {
         if (entry.refundStatus && entry.refundStatus !== "processed") return sum;
         return sum + Math.round((Number(entry.refundAmount) || 0) * 100);
       }, 0) / 100;
+    const processedGatewayReturnTotal =
+      returnHistory.reduce((sum, entry) => {
+        if (entry?.status !== "approved") return sum;
+        if (entry.refundStatus && entry.refundStatus !== "processed") return sum;
+        if (entry.refundDestination === "wallet" || entry.refundDestination === "none") return sum;
+        return sum + Math.round((Number(entry.refundAmount) || 0) * 100);
+      }, 0) / 100;
 
     const walletRefunded = Math.round((Number(order.walletRefundedTotal || 0) + Number.EPSILON) * 100) / 100;
     const explicitGatewayRefunded =
@@ -169,7 +176,7 @@ export function buildInvoicePdfBuffer(order) {
         : 0;
     const isRazorpay = order.payment?.method === "razorpay";
     const gatewayRefunded = isRazorpay
-      ? Math.max(explicitGatewayRefunded, processedReturnTotal)
+      ? Math.max(explicitGatewayRefunded, processedGatewayReturnTotal)
       : explicitGatewayRefunded;
     const totalRefunded =
       Math.round(

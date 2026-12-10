@@ -2,13 +2,15 @@
 Description=Encrypt and upload the GreenLeaf MongoDB backup
 Wants=network-online.target
 After=network-online.target
+OnFailure=greenleaf-mongodb-backup-alert.service
 
 [Service]
 Type=oneshot
 User=greenleaf-backup
 Group=greenleaf-backup
 EnvironmentFile=/etc/greenleaf/backup.env
-ExecStart=/usr/bin/env node /opt/greenleaf/ops/mongodb-backup.mjs backup
+Environment=PATH=/opt/greenleaf/bin:/usr/bin:/bin
+ExecStart=/opt/greenleaf/bin/node /opt/greenleaf/ops/mongodb-backup.mjs backup
 TimeoutStartSec=45min
 UMask=0077
 PrivateTmp=true

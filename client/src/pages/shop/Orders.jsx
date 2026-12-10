@@ -753,7 +753,14 @@ export default function Orders({ orderId = null }) {
                     <strong>Return Request ({order.returnRequest.status.toUpperCase()}):</strong>{" "}
                     {order.returnRequest.reason}
                     {order.returnRequest.status === "approved" && order.returnRequest.refundAmount != null && (
-                      <div>Refund amount: {formatINR(order.returnRequest.refundAmount)}</div>
+                      <div>
+                        Refund amount: {formatINR(order.returnRequest.refundAmount)}
+                        {order.returnRequest.refundDestination === "wallet"
+                          ? " → GreenLeaf Wallet"
+                          : order.returnRequest.refundDestination === "razorpay"
+                          ? " → Razorpay"
+                          : ""}
+                      </div>
                     )}
                     {order.returnRequest.items?.length > 0 && (
                       <div className="gl-return-request-items">
@@ -781,7 +788,15 @@ export default function Orders({ orderId = null }) {
                           <div key={itemIndex}>{order.items[itemIndex]?.name || "Item"} × {quantity}</div>
                         ))}
                         {request.status === "approved" && request.refundAmount != null && (
-                          <div>Refund amount: {formatINR(request.refundAmount)}{request.refundStatus ? ` · ${request.refundStatus}` : ""}</div>
+                          <div>
+                            Refund amount: {formatINR(request.refundAmount)}
+                            {request.refundDestination === "wallet"
+                              ? " → GreenLeaf Wallet"
+                              : request.refundDestination === "razorpay"
+                              ? " → Razorpay"
+                              : ""}
+                            {request.refundStatus ? ` · ${request.refundStatus}` : ""}
+                          </div>
                         )}
                         {request.adminNote && <div>Admin note: {request.adminNote}</div>}
                       </div>
@@ -1259,7 +1274,7 @@ export default function Orders({ orderId = null }) {
                 );
               })}
             </div>
-            <p className="gl-return-refund-help">Any refund is based on the amount paid, including the order's discount, tax and shipping. Your request will be reviewed first.</p>
+            <p className="gl-return-refund-help">Eligible return refunds are credited to your GreenLeaf Wallet (calculated from the original amount paid, including discount, tax, and shipping) once approved.</p>
             <label htmlFor="return-reason-input" style={{ fontSize: "13px", fontWeight: 700 }}>
               Return Reason (Required) *
             </label>

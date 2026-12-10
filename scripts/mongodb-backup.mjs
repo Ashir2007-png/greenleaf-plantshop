@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, rename, rm, stat } from "node:fs/promises";
+import { mkdtemp, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -9,6 +9,10 @@ import { pipeline } from "node:stream/promises";
 const env = process.env;
 const database = env.GREENLEAF_BACKUP_DB;
 const openssl = env.GREENLEAF_OPENSSL || "openssl";
+
+function isPrivateFile(info) {
+  return info.isFile() && (info.mode & 0o077) === 0;
+}
 
 function run(stage, command, args, { input = "ignore", capture = false } = {}) {
   const child = spawn(command, args, {
@@ -30,7 +34,7 @@ function run(stage, command, args, { input = "ignore", capture = false } = {}) {
 async function encryptArchive(output) {
   const source = env.GREENLEAF_BACKUP_MONGO_CONFIG;
   const certificate = env.GREENLEAF_BACKUP_CERT;
-  if (!source || !certificate || ((await stat(source)).mode & 0o077)) {
+  if (!source || !certificate || !isPrivateFile(await stat(source))) {
     throw new Error("Configure a private MongoDB tool file and a recovery certificate");
   }
   const dump = spawn("mongodump", ["--config", source, "--db", database, "--archive", "--gzip", "--numParallelCollections", "1"], {
@@ -46,21 +50,27 @@ async function encryptArchive(output) {
   ], { input: "pipe" });
   const outcomes = await Promise.allSettled([dumped, done, pipeline(dump.stdout, child.stdin)]);
   for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
-  if (!(await stat(output)).size) throw new Error("Encrypted archive is empty");
 }
 
-async function uploadArchive(file, name) {
-  const destination = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(greenleaf\/backups\/[a-zA-Z0-9/_-]*)$/.exec(env.GREENLEAF_BACKUP_S3 || "");
+function uploadDestination() {
+  const destination = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(greenleaf\/backups\/daily)\/?$/.exec(env.GREENLEAF_BACKUP_S3 || "");
   const owner = env.GREENLEAF_BACKUP_BUCKET_OWNER;
-  if (!destination || !/^\d{12}$/.test(owner || "")) throw new Error("An approved backup bucket, prefix and owner are required");
+  const region = env.AWS_REGION;
+  if (!destination || !/^\d{12}$/.test(owner || "") || !/^[a-z]{2}(?:-[a-z]+)+-\d+$/.test(region || "")) {
+    throw new Error("An approved S3 bucket, daily backup prefix, owner and region are required");
+  }
   const [, bucket, prefix] = destination;
-  const key = prefix.replace(/\/$/, "") + "/" + name;
+  return { bucket, prefix, owner, region };
+}
+
+async function uploadArchive(file, name, { bucket, prefix, owner, region }) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   const checksum = hash.digest("base64");
   const { done } = run("S3 upload", "aws", [
-    "s3api", "put-object", "--bucket", bucket, "--key", key, "--body", file,
+    "s3api", "put-object", "--region", region, "--bucket", bucket, "--key", prefix + "/" + name, "--body", file,
     "--expected-bucket-owner", owner, "--server-side-encryption", "AES256",
+    "--if-none-match", "*",
     "--checksum-algorithm", "SHA256", "--checksum-sha256", checksum,
     "--query", "ChecksumSHA256", "--output", "text", "--no-cli-pager",
   ], { capture: true });
@@ -71,20 +81,40 @@ async function restoreLocal(archive, work) {
   const port = Number(env.GREENLEAF_RESTORE_PORT);
   const certificate = env.GREENLEAF_BACKUP_CERT;
   const privateKey = env.GREENLEAF_BACKUP_PRIVATE_KEY;
-  if (!archive || !Number.isInteger(port) || port < 1024 || port > 65535 || !certificate || !privateKey) {
-    throw new Error("Set an isolated localhost port, encrypted archive and recovery credentials");
+  const username = env.GREENLEAF_RESTORE_USER;
+  const passwordFile = env.GREENLEAF_RESTORE_PASSWORD_FILE;
+  if (!archive || !Number.isInteger(port) || port < 1024 || port > 65535 || !certificate || !privateKey ||
+      !username || !passwordFile || !isPrivateFile(await stat(passwordFile))) {
+    throw new Error("Set an isolated localhost port, encrypted archive, recovery key and private database credentials");
   }
+  const password = (await readFile(passwordFile, "utf8")).replace(/\r?\n$/, "");
+  if (!password) throw new Error("The isolated MongoDB password is empty");
   const plain = path.join(work, "recovery.archive.gz");
-  await run("Archive authentication", openssl, [
+  const decryptArgs = [
     "cms", "-decrypt", "-binary", "-inform", "DER", "-in", archive,
     "-recip", certificate, "-inkey", privateKey, "-out", plain,
-  ]).done;
+  ];
+  const passphraseFile = env.GREENLEAF_BACKUP_KEY_PASSPHRASE_FILE;
+  const passphrase = passphraseFile ? await open(passphraseFile, "r") : null;
+  try {
+    if (passphrase && !isPrivateFile(await passphrase.stat())) {
+      throw new Error("Use a private recovery-key passphrase file");
+    }
+    if (passphrase) decryptArgs.push("-passin", "stdin");
+    await run("Archive authentication", openssl, decryptArgs, { input: passphrase?.fd ?? "ignore" }).done;
+  } finally {
+    await passphrase?.close();
+  }
   const isolated = "greenleaf_restore_" + randomUUID().replaceAll("-", "");
-  await run("Isolated MongoDB restore", "mongorestore", [
+  const config = path.join(work, "mongorestore.yml");
+  await writeFile(config, "password: " + JSON.stringify(password) + "\n", { mode: 0o600 });
+  const restoreArgs = [
     "--host", "127.0.0.1", "--port", String(port), "--archive=" + plain, "--gzip",
     "--nsInclude", database + ".*", "--nsFrom", database + ".*", "--nsTo", isolated + ".*",
     "--stopOnError", "--numParallelCollections", "1",
-  ]).done;
+    "--username", username, "--authenticationDatabase", "admin", "--config", config,
+  ];
+  await run("Isolated MongoDB restore", "mongorestore", restoreArgs).done;
   console.log(JSON.stringify({ outcome: "restored", database: isolated }));
 }
 
@@ -102,13 +132,17 @@ async function main() {
       await restoreLocal(file, work);
       return;
     }
-    if (action === "backup" && (!env.GREENLEAF_BACKUP_S3 || !env.GREENLEAF_BACKUP_BUCKET_OWNER)) {
-      throw new Error("Off-server storage must be configured before running a daily backup");
+    const destination = action === "backup" ? uploadDestination() : null;
+    const maxBytes = Number(env.GREENLEAF_BACKUP_MAX_BYTES ?? 104857600);
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 5 * 1024 ** 3) {
+      throw new Error("Set a valid maximum encrypted archive size in bytes");
     }
     const name = database + "-" + new Date().toISOString().replaceAll(":", "-") + "-" + randomUUID().slice(0, 8) + ".archive.gz.cms";
     const encrypted = path.join(work, name);
     await encryptArchive(encrypted);
-    if (action === "backup") await uploadArchive(encrypted, name);
+    const { size } = await stat(encrypted);
+    if (!size || size > maxBytes) throw new Error("Encrypted archive is empty or exceeds the configured size limit");
+    if (destination) await uploadArchive(encrypted, name, destination);
     else await rename(encrypted, file);
     console.log(JSON.stringify({ outcome: "backup complete", destination: action === "backup" ? "S3" : "encrypted file", name }));
   } finally {

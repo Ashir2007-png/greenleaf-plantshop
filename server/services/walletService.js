@@ -159,6 +159,7 @@ export async function debitWallet({
   }
 
   const transaction = {
+    _id: new mongoose.Types.ObjectId(),
     amount: numericAmount,
     type: "debit",
     source,

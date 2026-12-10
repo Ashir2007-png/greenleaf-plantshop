@@ -189,9 +189,21 @@ export function getOrderRefundBreakdown(order) {
       ? Math.round((Number(order.payment?.refundedAmount || 0) + Number.EPSILON) * 100) / 100
       : 0;
   const processedReturnTotal = getProcessedReturnTotal(order);
+  const processedGatewayReturnTotal =
+    Math.round(
+      (order.returnHistory || [])
+        .filter(
+          (request) =>
+            request?.status === "approved" &&
+            request?.refundStatus === "processed" &&
+            request?.refundDestination !== "wallet" &&
+            request?.refundDestination !== "none"
+        )
+        .reduce((sum, request) => sum + Math.max(0, Number(request.refundAmount) || 0), 0) * 100
+    ) / 100;
   const isRazorpay = order.payment?.method === "razorpay";
   const gatewayRefunded = isRazorpay
-    ? Math.max(explicitGatewayRefunded, processedReturnTotal)
+    ? Math.max(explicitGatewayRefunded, processedGatewayReturnTotal)
     : explicitGatewayRefunded;
 
   const explicitRefunded = Number(order.refundedAmount || 0);

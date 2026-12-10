@@ -291,6 +291,20 @@ export async function syncAdminOrderRefund({ adminId, orderId, additionalPayment
       };
     }
 
+    if (
+      order.returnRequest?.status === "approved" &&
+      ["wallet", "none"].includes(order.returnRequest?.refundDestination) &&
+      order.returnRequest?.refundStatus === "processed"
+    ) {
+      return {
+        status: 200,
+        body: {
+          message: "Return refund was already credited to the customer's GreenLeaf Wallet",
+          order: sanitizeOrderForResponse(order),
+        },
+      };
+    }
+
     const updated = await processRazorpayRefund(order._id, adminId, "admin");
     broadcastOrderChange(updated?.user);
     const status = updated?.payment?.refundStatus || "unknown";

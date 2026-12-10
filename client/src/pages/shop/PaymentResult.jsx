@@ -223,6 +223,19 @@ export default function PaymentResult({ mode = "success" }) {
 
               <h1 className="gl-payres-title">{heroTitle}</h1>
               <p className="gl-payres-sub">{heroSubtitle}</p>
+              {!isSuccessPage && canRetry && (
+                <p
+                  style={{
+                    margin: "8px auto 0",
+                    maxWidth: "560px",
+                    fontSize: "13px",
+                    color: "#64776a",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  No amount has been confirmed for this order (Razorpay test mode does not debit real money). If an online bank or UPI debit occurred right before a failure, Retry Payment checks Razorpay automatically or Razorpay/your bank auto-refunds to the original source within 5–7 business days.
+                </p>
+              )}
             </div>
 
             {error && (

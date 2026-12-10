@@ -154,29 +154,40 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
   });
   t.mock.method(cloudinary.uploader, "destroy", async () => ({ result: "ok" }));
   const localFetch = globalThis.fetch.bind(globalThis);
-  let rzpOrderAmount = 0;
+  let rzpOrderSeq = 0;
+  const rzpOrders = new Map();
   let rzpRefundAmount = 0;
   t.mock.method(globalThis, "fetch", (input, options) => {
     const url = new URL(input?.url || String(input));
     if (url.origin === "https://api.razorpay.com") {
       if (url.pathname === "/v1/orders" && options?.method === "POST") {
         const parsed = JSON.parse(options.body || "{}");
-        rzpOrderAmount = parsed.amount;
+        rzpOrderSeq += 1;
+        const id = `order_rzpBrowser${rzpOrderSeq}`;
+        const payId = `pay_rzpBrowser${rzpOrderSeq}`;
+        const sig = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+          .update(`${id}|${payId}`)
+          .digest("hex");
+        rzpOrders.set(payId, { id, payId, sig, amount: parsed.amount });
         return Promise.resolve(new Response(JSON.stringify({
-          id: "order_rzpBrowser1",
-          amount: rzpOrderAmount,
+          id,
+          amount: parsed.amount,
           currency: "INR",
           receipt: parsed.receipt,
         }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
-      if (url.pathname === "/v1/payments/pay_rzpBrowser1" && (!options?.method || options.method === "GET")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: "pay_rzpBrowser1",
-          order_id: "order_rzpBrowser1",
-          status: "captured",
-          amount: rzpOrderAmount,
-          currency: "INR",
-        }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      const payMatch = url.pathname.match(/^\/v1\/payments\/(pay_rzpBrowser\d+)$/);
+      if (payMatch && (!options?.method || options.method === "GET")) {
+        const rec = rzpOrders.get(payMatch[1]);
+        if (rec) {
+          return Promise.resolve(new Response(JSON.stringify({
+            id: rec.payId,
+            order_id: rec.id,
+            status: "captured",
+            amount: rec.amount,
+            currency: "INR",
+          }), { status: 200, headers: { "Content-Type": "application/json" } }));
+        }
       }
       if (url.pathname === "/v1/payments/pay_rzpBrowser1/refund" && options?.method === "POST") {
         const parsed = JSON.parse(options.body || "{}");
@@ -225,12 +236,20 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
       const url = new URL(route.request().url());
       if (url.origin === clientOrigin || url.origin === apiOrigin) return route.continue();
       if (url.href === "https://checkout.razorpay.com/v1/checkout.js") {
-        const sig = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-          .update("order_rzpBrowser1|pay_rzpBrowser1")
-          .digest("hex");
+        const sigs = Object.fromEntries(
+          Array.from({ length: 5 }, (_, i) => {
+            const n = i + 1;
+            const id = `order_rzpBrowser${n}`;
+            const payId = `pay_rzpBrowser${n}`;
+            const sig = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+              .update(`${id}|${payId}`)
+              .digest("hex");
+            return [id, { payId, sig }];
+          })
+        );
         return route.fulfill({
           contentType: "application/javascript",
-          body: `window.Razorpay = class { constructor(opts) { this.opts = opts; } on() {} open() { setTimeout(() => this.opts.handler({ razorpay_order_id: this.opts.order_id, razorpay_payment_id: "pay_rzpBrowser1", razorpay_signature: "${sig}" }), 20); } };`,
+          body: `const SIGS = ${JSON.stringify(sigs)}; window.Razorpay = class { constructor(opts) { this.opts = opts; } on() {} open() { const entry = SIGS[this.opts.order_id] || { payId: "pay_rzpBrowser1", sig: "" }; setTimeout(() => this.opts.handler({ razorpay_order_id: this.opts.order_id, razorpay_payment_id: entry.payId, razorpay_signature: entry.sig }), 20); } };`,
         });
       }
       if (url.hostname === "res.cloudinary.com" && placeholder) {
@@ -542,6 +561,72 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     assert.equal(reconciled.payment.gatewayRefundId, "rfnd_rzpBrowser1");
     await admin.goto(`${clientOrigin}/admin`);
     await checkoutPage.close();
+  });
+
+  await t.test("delivered Razorpay order return credits GreenLeaf Wallet and updates Wallet page", async () => {
+    const returnProduct = fixture.products[3];
+    const walletBefore = (await fixture.Wallet.findOne({ user: fixture.customer._id }).lean())?.balance ?? 0;
+
+    const customerPage = await startSession(
+      customerContext,
+      fixture.customer,
+      `/checkout?buyNow=1&productId=${returnProduct._id}&quantity=1`
+    );
+    try {
+      await customerPage.getByRole("radio", { name: /Pay Online with Razorpay/i }).check();
+      await customerPage.getByRole("button", { name: /Pay .* with Razorpay/i }).click();
+      await customerPage.waitForURL(/\/payment\/success\?orderId=/);
+      const returnOrderId = new URL(customerPage.url()).searchParams.get("orderId");
+
+      await admin.goto(`${clientOrigin}/admin/orders?orderId=${returnOrderId}`);
+      for (const nextStatus of ["Shipped", "Out for Delivery", "Delivered"]) {
+        const transition = admin.waitForResponse((response) =>
+          response.url() === `${apiOrigin}/api/admin/orders/${returnOrderId}/status`
+          && response.request().method() === "PATCH"
+        );
+        await admin.getByRole("button", { name: `Mark as ${nextStatus}`, exact: true }).click();
+        assert.equal((await transition).status(), 200);
+      }
+
+      await customerPage.goto(`${clientOrigin}/orders/${returnOrderId}`);
+      await customerPage.getByRole("button", { name: `Return ${returnProduct.name}`, exact: true }).click();
+      await customerPage.locator("#return-reason-input").fill("Leaf tips damaged during transit");
+      const submitReturn = customerPage.waitForResponse((response) =>
+        response.url() === `${apiOrigin}/api/orders/${returnOrderId}/return`
+        && response.request().method() === "POST"
+      );
+      await customerPage.getByRole("button", { name: "Submit Return Request", exact: true }).click();
+      assert.equal((await submitReturn).status(), 200);
+
+      await admin.goto(`${clientOrigin}/admin/orders?orderId=${returnOrderId}`);
+      const approveReturn = admin.waitForResponse((response) =>
+        response.url() === `${apiOrigin}/api/admin/orders/${returnOrderId}/return`
+        && response.request().method() === "PATCH"
+      );
+      await admin.getByRole("button", { name: /Approve Selected Items & Restore Stock/i }).click();
+      assert.equal((await approveReturn).status(), 200);
+      await admin.getByText(/PROCESSED \(GreenLeaf Wallet\)/i).first().waitFor();
+
+      const updatedOrder = await fixture.Order.findById(returnOrderId).lean();
+      assert.equal(updatedOrder.status, "Returned");
+      assert.equal(updatedOrder.payment.status, "refunded");
+      assert.equal(updatedOrder.returnRequest.refundStatus, "processed");
+      assert.equal(updatedOrder.returnRequest.refundDestination, "wallet");
+      assert.equal(updatedOrder.walletRefundedTotal, updatedOrder.total);
+
+      const updatedWallet = await fixture.Wallet.findOne({ user: fixture.customer._id }).lean();
+      assert.equal(updatedWallet.balance, Number((walletBefore + updatedOrder.total).toFixed(2)));
+      assert.equal((await fixture.Product.findById(returnProduct._id)).stock, 10);
+
+      await customerPage.goto(`${clientOrigin}/orders/${returnOrderId}`);
+      await customerPage.getByText("Refunded to Wallet", { exact: true }).waitFor();
+      assert.equal(await customerPage.getByText("Refunded via Razorpay", { exact: true }).count(), 0);
+      await customerPage.goto(`${clientOrigin}/wallet`);
+      await customerPage.getByText(`Refund for returned order #${updatedOrder.number}`).waitFor();
+    } finally {
+      await admin.goto(`${clientOrigin}/admin`);
+      await customerPage.close();
+    }
   });
 
   await t.test("admin and mobile customer sign-out confirmation, focus, and cancel", async () => {

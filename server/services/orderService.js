@@ -125,6 +125,8 @@ export async function processRazorpayRefund(orderId, actorId, actorRole = "syste
     order?.returnRequest?.status === "approved" &&
     order.returnRequest.items?.length &&
     order.returnRequest.refundStatus &&
+    order.returnRequest.refundDestination !== "wallet" &&
+    order.returnRequest.refundDestination !== "none" &&
     order.payment?.method === "razorpay"
   ) {
     return processReturnRazorpayRefund(orderId, actorId, actorRole);
@@ -2019,7 +2021,17 @@ export async function decideReturnRequest({
               .map((item, itemIndex) => ({ itemIndex, quantity: activeItemQuantity(item) }))
               .filter((entry) => entry.quantity > 0)
           );
-      const refundAmount = returnRefundAmount(order, selected);
+      const rawRefundAmount = returnRefundAmount(order, selected);
+      const paidBasePaise =
+        order.payment.method === "razorpay" && (order.payment.capturedAmount ?? 0) > 0
+          ? Math.max(toPaise(order.total), toPaise(order.payment.capturedAmount))
+          : Math.max(toPaise(order.originalTotal ?? order.total), toPaise(order.total));
+      const alreadyRefundedPaise = Math.max(
+        toPaise(order.refundedAmount || 0),
+        toPaise(order.walletRefundedTotal || 0) + toPaise(order.payment?.refundedAmount || 0)
+      );
+      const remainingPaidCeilingPaise = Math.max(0, paidBasePaise - alreadyRefundedPaise);
+      const refundAmount = fromPaise(Math.min(toPaise(rawRefundAmount), remainingPaidCeilingPaise));
 
       for (const selection of selected) {
         const item = order.items[selection.itemIndex];
@@ -2055,13 +2067,14 @@ export async function decideReturnRequest({
           if (fullyReturned) order.payment.status = "refunded";
           order.payment.refundStatus = "processed";
           order.returnRequest.refundStatus = "processed";
+          order.returnRequest.refundDestination = "none";
           order.history.push({
             event: "refund_processed",
             details: "No payment refund required for ₹0 zero-payable order",
             actor: adminId,
             actorRole: "admin",
           });
-        } else if (order.payment.method === "wallet" || order.payment.method === "cod") {
+        } else if (["wallet", "cod", "razorpay"].includes(order.payment.method)) {
           const returnIdempotencyKey = `return-refund:${order._id}:${order.returnRequest.requestId}`;
           const updatedWallet = await creditWallet({
             userId: order.user,
@@ -2092,16 +2105,13 @@ export async function decideReturnRequest({
           if (fullyReturned) order.payment.status = "refunded";
           order.payment.refundStatus = "processed";
           order.returnRequest.refundStatus = "processed";
+          order.returnRequest.refundDestination = "wallet";
           order.history.push({
             event: "wallet_refunded",
             details: `₹${refundAmount.toFixed(2)} refunded directly to GreenLeaf Wallet`,
             actor: adminId,
             actorRole: "admin",
           });
-        } else if (order.payment.method === "razorpay") {
-          order.payment.refundStatus = "pending";
-          order.returnRequest.refundStatus = "pending";
-          needsOnlineRefund = true;
         } else {
           order.payment.refundStatus = "manual";
           order.returnRequest.refundStatus = "manual";

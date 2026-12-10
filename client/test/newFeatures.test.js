@@ -348,6 +348,25 @@ test("order helpers track active item quantities and item/order wallet refunds w
     gatewayRefunded: 0,
     totalRefunded: 624,
   });
+
+  // Razorpay order return credited directly to GreenLeaf Wallet must NOT double-count as gatewayRefunded
+  const razorpayWalletReturn = {
+    status: "Returned",
+    total: 309,
+    originalTotal: 624,
+    walletRefundedTotal: 624,
+    refundedAmount: 624,
+    payment: { method: "razorpay", status: "refunded", refundStatus: "processed", refundedAmount: 0 },
+    returnHistory: [
+      { status: "approved", refundStatus: "processed", refundDestination: "wallet", refundAmount: 309 },
+    ],
+  };
+  assert.equal(getOrderRefundedAmount(razorpayWalletReturn), 624);
+  assert.deepEqual(getOrderRefundBreakdown(razorpayWalletReturn), {
+    walletRefunded: 624,
+    gatewayRefunded: 0,
+    totalRefunded: 624,
+  });
 });
 
 test("useDebouncedValue debounces rapid updates at 300ms and clears immediately on empty string; SignOutModal cancels cleanly and confirms auth cleanup", async (t) => {

@@ -4,7 +4,7 @@ Description=Daily GreenLeaf MongoDB backup
 [Timer]
 OnCalendar=*-*-* 03:00:00 Asia/Kolkata
 Persistent=true
-RandomizedDelaySec=10min
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

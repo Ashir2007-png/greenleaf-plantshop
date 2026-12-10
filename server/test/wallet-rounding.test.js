@@ -40,3 +40,30 @@ test("wallet credits and debits maintain exact 2-decimal precision without float
     await mongoose.disconnect();
   }
 });
+
+test("wallet debit transaction IDs are stored as ObjectIds and survive repeated reads", async () => {
+  const dbName = `greenleaf_wallet_debit_identity_${Date.now()}`;
+  await mongoose.connect(MONGO_URI, { dbName });
+
+  try {
+    const userId = new mongoose.Types.ObjectId();
+    await creditWallet({ userId, amount: 10 });
+    const updatedWallet = await debitWallet({ userId, amount: 4 });
+
+    const stored = await Wallet.collection.findOne({ user: userId });
+    const storedDebit = stored.transactions.find((transaction) => transaction.type === "debit");
+    assert.ok(storedDebit?._id instanceof mongoose.Types.ObjectId, "debit must have an ObjectId in MongoDB");
+    const expectedId = storedDebit._id.toHexString();
+
+    const firstRead = await Wallet.findOne({ user: userId }).orFail();
+    const secondRead = await Wallet.findOne({ user: userId }).orFail();
+    const leanRead = await Wallet.findOne({ user: userId }).lean().orFail();
+    for (const wallet of [updatedWallet, firstRead, secondRead, leanRead]) {
+      const debit = wallet.transactions.find((transaction) => transaction.type === "debit");
+      assert.equal(debit?._id?.toString(), expectedId);
+    }
+  } finally {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});

@@ -1,0 +1,19 @@
+[Unit]
+Description=Notify the GreenLeaf operator of a backup failure
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=greenleaf-backup
+Group=greenleaf-backup
+EnvironmentFile=/etc/greenleaf/backup.env
+ExecStart=/opt/greenleaf/bin/aws sns publish --region ${GREENLEAF_BACKUP_ALERT_REGION} --topic-arn ${GREENLEAF_BACKUP_ALERT_TOPIC_ARN} --subject "GreenLeaf daily backup failed on %H" --message "Check journalctl -u greenleaf-mongodb-backup.service on %H, fix the failed stage, then rerun the backup and check its S3 checksum." --no-cli-pager
+TimeoutStartSec=2min
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+StandardOutput=null
+StandardError=journal

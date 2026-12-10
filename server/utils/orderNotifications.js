@@ -98,19 +98,24 @@ function buildOrderNotificationCopy({ type, order, reason = "", product = null, 
         emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been cancelled.${cleanReason ? `<br><br>Reason: ${escapeHtml(cleanReason)}` : ""}`,
       };
     case "Returned":
-    case "return_approved":
+    case "return_approved": {
+      const refundedToWallet = order.returnRequest?.refundDestination === "wallet" && (order.returnRequest?.refundAmount ?? 0) > 0;
+      const refundCreditNote = refundedToWallet
+        ? `₹${Number(order.returnRequest.refundAmount).toFixed(2)} has been credited to your GreenLeaf Wallet.`
+        : "Your refund is being processed.";
       return {
         type: "return_approved",
         status: "Returned",
         link: `/orders/${String(order._id)}`,
         title: `Return Approved for #${orderNumber}`,
         message: cleanReason
-          ? `Your return request was approved (${cleanReason}). Refund processing has started.`
-          : "Your return request was approved and your refund is being processed.",
+          ? `Your return request was approved (${cleanReason}). ${refundCreditNote}`
+          : `Your return request was approved. ${refundCreditNote}`,
         emailSubject: `Return Approved for Order #${orderNumber} — GreenLeaf`,
         emailHeadline: "Return Request Approved",
-        emailMessage: `Your return request for order <strong>#${escapeHtml(orderNumber)}</strong> has been approved.${cleanReason ? `<br><br>Admin note: ${escapeHtml(cleanReason)}` : ""}`,
+        emailMessage: `Your return request for order <strong>#${escapeHtml(orderNumber)}</strong> has been approved.${refundedToWallet ? ` <strong>₹${Number(order.returnRequest.refundAmount).toFixed(2)}</strong> has been credited to your GreenLeaf Wallet.` : ""}${cleanReason ? `<br><br>Admin note: ${escapeHtml(cleanReason)}` : ""}`,
       };
+    }
     case "return_rejected":
       return {
         type: "return_rejected",
