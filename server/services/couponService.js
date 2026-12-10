@@ -87,6 +87,44 @@ export async function getAdminCoupons({ page: rawPage = 1, limit: rawLimit = 10,
   }
 }
 
+function validateCouponRules({
+  discountType,
+  discountValue,
+  minOrderAmount,
+  maxDiscountAmount,
+  usageLimit,
+  userUsageLimit,
+}) {
+  if (!Number.isFinite(discountValue) || discountValue <= 0) {
+    return "Valid discount value is required";
+  }
+  if (discountType === "percentage" && discountValue > 90) {
+    return "Percentage discount cannot exceed 90%";
+  }
+  if (!Number.isFinite(minOrderAmount) || minOrderAmount < 0) {
+    return "Minimum purchase amount must be a valid non-negative number";
+  }
+  if (!Number.isFinite(maxDiscountAmount) || maxDiscountAmount < 0) {
+    return "Maximum discount cap must be a valid non-negative number";
+  }
+  if (discountType === "flat" && minOrderAmount <= discountValue) {
+    return "Minimum purchase amount must be greater than the discount amount";
+  }
+  if (discountType === "percentage" && maxDiscountAmount > 0 && minOrderAmount <= maxDiscountAmount) {
+    return "Minimum purchase amount must be greater than the maximum discount amount";
+  }
+  if (!Number.isFinite(usageLimit) || usageLimit < 1) {
+    return "Total usage limit must be at least 1";
+  }
+  if (!Number.isFinite(userUsageLimit) || userUsageLimit < 1) {
+    return "Limit per customer must be at least 1";
+  }
+  if (userUsageLimit > usageLimit) {
+    return "Limit per customer cannot exceed total usage limit";
+  }
+  return null;
+}
+
 export async function createCoupon({
   code,
   description,
@@ -110,12 +148,27 @@ export async function createCoupon({
       return { status: 409, body: { message: "A coupon with this code already exists" } };
     }
 
+    const normalizedType = discountType === "flat" ? "flat" : "percentage";
     const parsedDiscountValue = Number(discountValue);
-    if (isNaN(parsedDiscountValue) || parsedDiscountValue <= 0) {
-      return { status: 400, body: { message: "Valid discount value is required" } };
-    }
-    if (discountType === "percentage" && parsedDiscountValue > 90) {
-      return { status: 400, body: { message: "Percentage discount cannot exceed 90%" } };
+    const parsedMinOrderAmount =
+      minOrderAmount === undefined || minOrderAmount === "" ? 0 : Number(minOrderAmount);
+    const parsedMaxDiscountAmount =
+      maxDiscountAmount === undefined || maxDiscountAmount === "" ? 0 : Number(maxDiscountAmount);
+    const parsedUsageLimit =
+      usageLimit === undefined || usageLimit === "" ? 100 : Math.floor(Number(usageLimit));
+    const parsedUserUsageLimit =
+      userUsageLimit === undefined || userUsageLimit === "" ? 1 : Math.floor(Number(userUsageLimit));
+
+    const validationError = validateCouponRules({
+      discountType: normalizedType,
+      discountValue: parsedDiscountValue,
+      minOrderAmount: parsedMinOrderAmount,
+      maxDiscountAmount: parsedMaxDiscountAmount,
+      usageLimit: parsedUsageLimit,
+      userUsageLimit: parsedUserUsageLimit,
+    });
+    if (validationError) {
+      return { status: 400, body: { message: validationError } };
     }
 
     if (!expiryDate) {
@@ -134,14 +187,14 @@ export async function createCoupon({
     const coupon = await Coupon.create({
       code: cleanCode,
       description: (description || "").trim(),
-      discountType: discountType === "flat" ? "flat" : "percentage",
+      discountType: normalizedType,
       discountValue: parsedDiscountValue,
-      minOrderAmount: Math.max(0, Number(minOrderAmount) || 0),
-      maxDiscountAmount: Math.max(0, Number(maxDiscountAmount) || 0),
+      minOrderAmount: parsedMinOrderAmount,
+      maxDiscountAmount: normalizedType === "percentage" ? parsedMaxDiscountAmount : 0,
       startDate: parsedStartDate,
       expiryDate: expiry,
-      usageLimit: Math.max(1, Number(usageLimit) || 100),
-      userUsageLimit: Math.max(1, Number(userUsageLimit) || 1),
+      usageLimit: parsedUsageLimit,
+      userUsageLimit: parsedUserUsageLimit,
     });
 
     return {
@@ -177,23 +230,40 @@ export async function updateCoupon({
       return { status: 404, body: { message: "Coupon not found" } };
     }
 
-    if (discountValue !== undefined) {
-      const parsed = Number(discountValue);
-      if (isNaN(parsed) || parsed <= 0) {
-        return { status: 400, body: { message: "Valid discount value is required" } };
-      }
-      if (discountType === "percentage" && parsed > 90) {
-        return { status: 400, body: { message: "Percentage discount cannot exceed 90%" } };
-      }
-      coupon.discountValue = parsed;
+    const nextType = discountType ? (discountType === "flat" ? "flat" : "percentage") : coupon.discountType;
+    const nextDiscountValue = discountValue !== undefined ? Number(discountValue) : coupon.discountValue;
+    const nextMinOrderAmount =
+      minOrderAmount !== undefined
+        ? minOrderAmount === "" ? 0 : Number(minOrderAmount)
+        : Number(coupon.minOrderAmount || 0);
+    const nextMaxDiscountAmount =
+      maxDiscountAmount !== undefined
+        ? maxDiscountAmount === "" ? 0 : Number(maxDiscountAmount)
+        : Number(coupon.maxDiscountAmount || 0);
+    const nextUsageLimit =
+      usageLimit !== undefined ? Math.floor(Number(usageLimit)) : Number(coupon.usageLimit || 1);
+    const nextUserUsageLimit =
+      userUsageLimit !== undefined ? Math.floor(Number(userUsageLimit)) : Number(coupon.userUsageLimit || 1);
+
+    const validationError = validateCouponRules({
+      discountType: nextType,
+      discountValue: nextDiscountValue,
+      minOrderAmount: nextMinOrderAmount,
+      maxDiscountAmount: nextMaxDiscountAmount,
+      usageLimit: nextUsageLimit,
+      userUsageLimit: nextUserUsageLimit,
+    });
+    if (validationError) {
+      return { status: 400, body: { message: validationError } };
     }
 
-    if (discountType) coupon.discountType = discountType === "flat" ? "flat" : "percentage";
+    coupon.discountType = nextType;
+    coupon.discountValue = nextDiscountValue;
+    coupon.minOrderAmount = nextMinOrderAmount;
+    coupon.maxDiscountAmount = nextType === "percentage" ? nextMaxDiscountAmount : 0;
+    coupon.usageLimit = nextUsageLimit;
+    coupon.userUsageLimit = nextUserUsageLimit;
     if (description !== undefined) coupon.description = String(description).trim();
-    if (minOrderAmount !== undefined) coupon.minOrderAmount = Math.max(0, Number(minOrderAmount) || 0);
-    if (maxDiscountAmount !== undefined) coupon.maxDiscountAmount = Math.max(0, Number(maxDiscountAmount) || 0);
-    if (usageLimit !== undefined) coupon.usageLimit = Math.max(1, Number(usageLimit) || 1);
-    if (userUsageLimit !== undefined) coupon.userUsageLimit = Math.max(1, Number(userUsageLimit) || 1);
 
     if (expiryDate) {
       const expiry = parseIstEndDate(expiryDate);

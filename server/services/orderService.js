@@ -1812,7 +1812,7 @@ export async function cancelOrderWithStockRestore({
           actor: actorId,
           actorRole,
         });
-      } else if (order.payment.method === "wallet" && order.payment.status === "paid") {
+      } else if (["wallet", "razorpay"].includes(order.payment.method) && order.payment.status === "paid") {
         const updatedWallet = await creditWallet({
           userId: order.user,
           amount: remainingRefundRupees,
@@ -1877,9 +1877,6 @@ export async function cancelOrderWithStockRestore({
           actor: actorId,
           actorRole,
         });
-      } else if (order.payment.method === "razorpay" && order.payment.status === "paid") {
-        order.payment.refundStatus = "pending";
-        needsRefund = true;
       } else {
         order.payment.status = "void";
       }
@@ -3015,12 +3012,15 @@ export async function cancelMyOrder({ user, orderId, reason }) {
       await notifyCustomerOrderEvent({ type: "Cancelled", order: result.order, reason: cleanReason });
     }
 
+    const walletRefunded = Number(result.order?.walletRefundedTotal || 0);
     return {
       status: 200,
       body: {
         message: result.alreadyCancelled
           ? "Order is already cancelled"
-          : "Order cancelled successfully",
+          : walletRefunded > 0
+            ? `Order cancelled and ₹${walletRefunded.toFixed(2)} refunded to your GreenLeaf Wallet`
+            : "Order cancelled successfully",
         ...result,
       },
     };

@@ -1006,7 +1006,7 @@ test("Audit fixes regression suite: security, payments, concurrency, rounding, I
   const oldFlashCouponRes = await request("/admin/coupons", {
     user: admin,
     method: "POST",
-    body: { code: "FLASH50", discountType: "flat", discountValue: 50, expiryDate: todayIst, usageLimit: 1 },
+    body: { code: "FLASH50", discountType: "flat", discountValue: 50, minOrderAmount: 100, expiryDate: todayIst, usageLimit: 1 },
   });
   assert.equal(oldFlashCouponRes.status, 201);
   const oldPendingCouponOrderRes = await request("/orders", {
@@ -1029,7 +1029,7 @@ test("Audit fixes regression suite: security, payments, concurrency, rounding, I
   const newFlashCouponRes = await request("/admin/coupons", {
     user: admin,
     method: "POST",
-    body: { code: "FLASH50", discountType: "flat", discountValue: 50, expiryDate: todayIst, usageLimit: 1 },
+    body: { code: "FLASH50", discountType: "flat", discountValue: 50, minOrderAmount: 100, expiryDate: todayIst, usageLimit: 1 },
   });
   assert.equal(newFlashCouponRes.status, 201);
 

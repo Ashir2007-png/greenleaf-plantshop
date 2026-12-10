@@ -234,8 +234,53 @@ export default function AdminCoupons({ refreshKey = 0 }) {
 
   async function handleFormSubmit(e) {
     e.preventDefault();
-    setModalLoading(true);
     setModalError("");
+
+    const code = String(form.code || "").trim();
+    const discountVal = Number(form.discountValue);
+    const minOrderVal = form.minOrderAmount === "" ? 0 : Number(form.minOrderAmount);
+    const maxDiscountVal = form.maxDiscountAmount === "" ? 0 : Number(form.maxDiscountAmount);
+    const totalLimit = Number(form.usageLimit);
+    const perUserLimit = Number(form.userUsageLimit);
+
+    if (!editingCoupon && !code) {
+      setModalError("Coupon code is required.");
+      return;
+    }
+    if (!Number.isFinite(discountVal) || discountVal <= 0) {
+      setModalError("Enter a valid discount value greater than 0.");
+      return;
+    }
+    if (form.discountType === "percentage" && discountVal > 90) {
+      setModalError("Percentage discount cannot exceed 90%.");
+      return;
+    }
+    if (!Number.isFinite(minOrderVal) || minOrderVal < 0) {
+      setModalError("Minimum purchase amount must be 0 or more.");
+      return;
+    }
+    if (form.discountType === "flat" && minOrderVal <= discountVal) {
+      setModalError("Minimum purchase amount must be greater than the discount amount.");
+      return;
+    }
+    if (form.discountType === "percentage" && maxDiscountVal > 0 && minOrderVal <= maxDiscountVal) {
+      setModalError("Minimum purchase amount must be greater than the maximum discount cap.");
+      return;
+    }
+    if (!Number.isFinite(totalLimit) || totalLimit < 1 || !Number.isFinite(perUserLimit) || perUserLimit < 1) {
+      setModalError("Usage limits must be at least 1.");
+      return;
+    }
+    if (perUserLimit > totalLimit) {
+      setModalError("Limit per customer cannot exceed total usage limit.");
+      return;
+    }
+    if (!form.expiryDate) {
+      setModalError("Expiry date is required.");
+      return;
+    }
+
+    setModalLoading(true);
     try {
       const url = editingCoupon
         ? `${ADMIN_COUPONS_API}/${editingCoupon._id}`
@@ -542,13 +587,16 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                 </div>
 
                 <div className="gl-admin-form-group">
-                  <label className="gl-admin-form-label">Min Order Amount (₹)</label>
+                  <label className="gl-admin-form-label">
+                    Min Purchase Amount (₹){form.discountType === "flat" ? " *" : ""}
+                  </label>
                   <input
                     type="number"
-                    min="0"
+                    min={form.discountType === "flat" && Number(form.discountValue) > 0 ? Number(form.discountValue) + 1 : 0}
+                    required={form.discountType === "flat"}
                     value={form.minOrderAmount}
                     onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })}
-                    placeholder="499"
+                    placeholder={form.discountType === "flat" && Number(form.discountValue) > 0 ? String(Number(form.discountValue) + 100) : "499"}
                     className="gl-admin-form-input"
                   />
                 </div>

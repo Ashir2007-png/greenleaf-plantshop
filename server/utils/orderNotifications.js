@@ -84,19 +84,25 @@ function buildOrderNotificationCopy({ type, order, reason = "", product = null, 
         emailHeadline: "Your GreenLeaf Order Has Arrived!",
         emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been marked as <strong>Delivered</strong>. We hope your new plants bring joy to your space!`,
       };
-    case "Cancelled":
+    case "Cancelled": {
+      const refundedToWallet = Number(order.walletRefundedTotal || 0);
+      const walletCreditNote =
+        refundedToWallet > 0
+          ? `₹${refundedToWallet.toFixed(2)} has been credited to your GreenLeaf Wallet.`
+          : "Any eligible refund has been initiated.";
       return {
         type: "order_cancelled",
         status: "Cancelled",
         link: `/orders/${String(order._id)}`,
         title: `Order #${orderNumber} Cancelled`,
         message: cleanReason
-          ? `Order cancelled: ${cleanReason}. Any eligible refund has been initiated.`
-          : "Your order has been cancelled. Any eligible refund has been initiated.",
+          ? `Order cancelled: ${cleanReason}. ${walletCreditNote}`
+          : `Your order has been cancelled. ${walletCreditNote}`,
         emailSubject: `Order #${orderNumber} Cancelled — GreenLeaf`,
         emailHeadline: "Order Cancellation Notice",
-        emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been cancelled.${cleanReason ? `<br><br>Reason: ${escapeHtml(cleanReason)}` : ""}`,
+        emailMessage: `Your order <strong>#${escapeHtml(orderNumber)}</strong> has been cancelled.${refundedToWallet > 0 ? ` <strong>₹${refundedToWallet.toFixed(2)}</strong> has been credited to your GreenLeaf Wallet.` : ""}${cleanReason ? `<br><br>Reason: ${escapeHtml(cleanReason)}` : ""}`,
       };
+    }
     case "Returned":
     case "return_approved": {
       const refundedToWallet = order.returnRequest?.refundDestination === "wallet" && (order.returnRequest?.refundAmount ?? 0) > 0;

@@ -675,6 +675,101 @@ export async function generateSalesCsvExport({ range = "this_month", startDate =
   };
 }
 
+function formatPdfCurrency(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    return "Unavailable";
+  }
+  return `INR ${Number(value).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function drawPdfTable(doc, { title, columns, rows }) {
+  const startX = doc.page.margins.left;
+  const pageBottom = doc.page.height - doc.page.margins.bottom;
+  const totalWidth = columns.reduce((sum, col) => sum + col.width, 0);
+  const headerHeight = 24;
+  const rowPaddingY = 6;
+  const minRowHeight = 22;
+
+  const drawHeader = (y) => {
+    doc.save();
+    doc.rect(startX, y, totalWidth, headerHeight).fill("#173c2a");
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#ffffff");
+    let x = startX;
+    for (const col of columns) {
+      doc.text(col.label, x + 6, y + 7, {
+        width: col.width - 12,
+        align: col.align || "left",
+        lineBreak: false,
+        ellipsis: true,
+      });
+      x += col.width;
+    }
+    doc.restore();
+    return y + headerHeight;
+  };
+
+  if (doc.y + 52 > pageBottom) {
+    doc.addPage();
+  }
+
+  doc.font("Helvetica-Bold").fontSize(11.5).fillColor("#173c2a").text(title, startX, doc.y);
+  let y = doc.y + 6;
+  y = drawHeader(y);
+
+  doc.font("Helvetica").fontSize(9);
+
+  rows.forEach((row, rowIndex) => {
+    let maxTextHeight = 0;
+    for (const col of columns) {
+      const cellText = String(row[col.key] ?? "");
+      const h = doc.heightOfString(cellText, {
+        width: col.width - 12,
+        align: col.align || "left",
+      });
+      if (h > maxTextHeight) maxTextHeight = h;
+    }
+    const rowHeight = Math.max(minRowHeight, Math.ceil(maxTextHeight) + rowPaddingY * 2);
+
+    if (y + rowHeight > pageBottom) {
+      doc.addPage();
+      y = doc.page.margins.top;
+      y = drawHeader(y);
+      doc.font("Helvetica").fontSize(9);
+    }
+
+    doc.save();
+    if (rowIndex % 2 === 1) {
+      doc.rect(startX, y, totalWidth, rowHeight).fill("#f4f8f5");
+    }
+    doc
+      .rect(startX, y, totalWidth, rowHeight)
+      .lineWidth(0.5)
+      .strokeColor("#d8e2dc")
+      .stroke();
+
+    let x = startX;
+    for (const col of columns) {
+      const cellText = String(row[col.key] ?? "");
+      doc
+        .font(col.bold ? "Helvetica-Bold" : "Helvetica")
+        .fontSize(9)
+        .fillColor(col.color || "#1e293b")
+        .text(cellText, x + 6, y + rowPaddingY, {
+          width: col.width - 12,
+          align: col.align || "left",
+        });
+      x += col.width;
+    }
+    doc.restore();
+    y += rowHeight;
+  });
+
+  doc.y = y + 14;
+}
+
 export async function generateSalesPdfBuffer({ range = "this_month", startDate = "", endDate = "" } = {}) {
   const data = await buildAnalyticsPayload({
     range: String(range || "this_month"),
@@ -689,41 +784,99 @@ export async function generateSalesPdfBuffer({ range = "this_month", startDate =
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    doc.fontSize(20).fillColor("#173c2a").text("GreenLeaf Botanical Sanctuary");
-    doc.fontSize(13).fillColor("#2d6a4f").text(`Sales Analytics Report (${data.meta.label})`);
-    doc.fontSize(9).fillColor("#64748b").text(`Period: ${data.meta.startDate} to ${data.meta.endDate}`);
-    doc.text(data.meta.basisNote);
-    doc.moveDown();
+    const startX = doc.page.margins.left;
+    const usableWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
-    doc.fontSize(12).fillColor("#173c2a").text("Financial Summary", { underline: true });
-    doc.fontSize(10).fillColor("#1e293b");
-    doc.text(`Gross Sales: INR ${data.overview.grossSales.toFixed(2)}`);
-    doc.text(`Discounts: INR ${data.overview.totalDiscount.toFixed(2)}`);
-    doc.text(`Product Refunds: INR ${data.overview.productRefunds.toFixed(2)}`);
-    doc.text(`Net Sales (Excl. Tax): INR ${data.overview.netSales.toFixed(2)}`);
-    doc.text(`Total Refunded (incl. GST/shipping if applicable): INR ${data.overview.totalRefunded.toFixed(2)}`);
-    const moneyOrUnavailable = (value) => value === null ? "Unavailable" : `INR ${value.toFixed(2)}`;
-    doc.text(`Estimated Product Profit: ${moneyOrUnavailable(data.overview.estimatedProfit)}`);
-    doc.text(`Actual Net Profit: ${moneyOrUnavailable(data.overview.netProfit)}`);
-    doc.text(`Tax Liability (GST): INR ${data.overview.taxLiability.toFixed(2)}`);
-    doc.text(`Shipping Collected: INR ${data.overview.shippingCollected.toFixed(2)}`);
-    doc.text(`Orders: ${data.overview.totalOrders} | Products Sold: ${data.overview.productsSold} | AOV: INR ${data.overview.avgOrderValue.toFixed(2)}`);
-    doc.moveDown();
+    // Branded Header
+    doc.font("Helvetica-Bold").fontSize(19).fillColor("#173c2a").text("GreenLeaf Botanical Sanctuary", startX, 40);
+    doc.font("Helvetica-Bold").fontSize(12).fillColor("#2d6a4f").text(`Sales Analytics Report — ${data.meta.label}`, startX, doc.y + 2);
+    doc.font("Helvetica").fontSize(8.5).fillColor("#64748b").text(`Period: ${data.meta.startDate} to ${data.meta.endDate}`, startX, doc.y + 3);
+    doc.text(data.meta.basisNote, startX, doc.y + 1, { width: usableWidth });
+    doc
+      .moveTo(startX, doc.y + 8)
+      .lineTo(startX + usableWidth, doc.y + 8)
+      .lineWidth(1)
+      .strokeColor("#173c2a")
+      .stroke();
+    doc.y = doc.y + 18;
 
+    // 1. Financial Summary Table (width = 507)
+    drawPdfTable(doc, {
+      title: "Financial Summary",
+      columns: [
+        { key: "metric", label: "Metric", width: 327, align: "left" },
+        { key: "value", label: "Amount / Value", width: 180, align: "right", bold: true },
+      ],
+      rows: [
+        { metric: "Gross Sales", value: formatPdfCurrency(data.overview.grossSales) },
+        { metric: "Discounts Given", value: formatPdfCurrency(data.overview.totalDiscount) },
+        { metric: "Product Refunds", value: formatPdfCurrency(data.overview.productRefunds) },
+        { metric: "Net Sales (Excl. Tax)", value: formatPdfCurrency(data.overview.netSales) },
+        { metric: "Total Refunded (incl. GST/shipping if applicable)", value: formatPdfCurrency(data.overview.totalRefunded) },
+        { metric: "Estimated Product Profit", value: formatPdfCurrency(data.overview.estimatedProfit) },
+        { metric: "Actual Net Profit", value: formatPdfCurrency(data.overview.netProfit) },
+        { metric: "Tax Liability (GST)", value: formatPdfCurrency(data.overview.taxLiability) },
+        { metric: "Shipping Collected", value: formatPdfCurrency(data.overview.shippingCollected) },
+        { metric: "Recognized Orders", value: String(data.overview.totalOrders) },
+        { metric: "Products Sold (Units)", value: String(data.overview.productsSold) },
+        { metric: "Average Order Value (AOV)", value: formatPdfCurrency(data.overview.avgOrderValue) },
+      ],
+    });
+
+    // 2. Top Selling Products Table (width = 507)
     if (data.topProducts.length) {
-      doc.fontSize(12).fillColor("#173c2a").text("Top Selling Products", { underline: true });
-      doc.fontSize(9.5).fillColor("#1e293b");
-      data.topProducts.slice(0, 8).forEach((p, idx) => {
-        doc.text(`${idx + 1}. ${p.name} — Qty: ${p.quantitySold} | Net Revenue: INR ${p.netRevenue.toFixed(2)}`);
+      drawPdfTable(doc, {
+        title: "Top Selling Products",
+        columns: [
+          { key: "rank", label: "#", width: 32, align: "center" },
+          { key: "name", label: "Product", width: 225, align: "left" },
+          { key: "category", label: "Category", width: 100, align: "left" },
+          { key: "qty", label: "Qty Sold", width: 55, align: "right" },
+          { key: "revenue", label: "Net Revenue", width: 95, align: "right", bold: true },
+        ],
+        rows: data.topProducts.slice(0, 10).map((p, idx) => ({
+          rank: String(idx + 1),
+          name: p.name,
+          category: p.categoryName || "Plant",
+          qty: String(p.quantitySold),
+          revenue: formatPdfCurrency(p.netRevenue),
+        })),
       });
-      doc.moveDown();
     }
 
+    // 3. Category Performance Table (width = 507)
     if (data.topCategories.length) {
-      doc.fontSize(12).fillColor("#173c2a").text("Category Performance", { underline: true });
-      doc.fontSize(9.5).fillColor("#1e293b");
-      data.topCategories.forEach((c) => {
-        doc.text(`• ${c.name} — Qty: ${c.quantitySold} | Net Revenue: INR ${c.netRevenue.toFixed(2)}`);
+      drawPdfTable(doc, {
+        title: "Category Performance",
+        columns: [
+          { key: "name", label: "Category", width: 287, align: "left" },
+          { key: "qty", label: "Qty Sold", width: 90, align: "right" },
+          { key: "revenue", label: "Net Revenue", width: 130, align: "right", bold: true },
+        ],
+        rows: data.topCategories.map((c) => ({
+          name: c.name,
+          qty: String(c.quantitySold),
+          revenue: formatPdfCurrency(c.netRevenue),
+        })),
+      });
+    }
+
+    // 4. Daily Sales Breakdown Table (width = 507)
+    if (data.dailySales.length) {
+      drawPdfTable(doc, {
+        title: "Daily Sales Breakdown",
+        columns: [
+          { key: "date", label: "Date", width: 137, align: "left" },
+          { key: "orders", label: "Orders", width: 80, align: "right" },
+          { key: "gross", label: "Gross Sales", width: 145, align: "right" },
+          { key: "net", label: "Net Sales", width: 145, align: "right", bold: true },
+        ],
+        rows: data.dailySales.slice(0, 31).map((d) => ({
+          date: d.date,
+          orders: String(d.orders),
+          gross: formatPdfCurrency(d.grossSales),
+          net: formatPdfCurrency(d.netSales),
+        })),
       });
     }
 
