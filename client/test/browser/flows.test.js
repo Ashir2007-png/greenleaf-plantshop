@@ -523,44 +523,43 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     }
   });
 
-  await t.test("Razorpay test-mode checkout, verification, order cancellation, and admin refund reconciliation", async () => {
+  await t.test("Razorpay test-mode checkout, verification, and order cancellation credits GreenLeaf Wallet", async () => {
     const rzpProduct = fixture.products[2];
+    const walletBefore = (await fixture.Wallet.findOne({ user: fixture.customer._id }).lean())?.balance ?? 0;
     const checkoutPage = await startSession(customerContext, fixture.customer, `/checkout?buyNow=1&productId=${rzpProduct._id}&quantity=1`);
-    await checkoutPage.getByRole("radio", { name: /Pay Online with Razorpay/i }).check();
-    await checkoutPage.getByRole("button", { name: /Pay .* with Razorpay/i }).click();
-    await checkoutPage.waitForURL(/\/payment\/success\?orderId=/);
-    const createdOrderId = new URL(checkoutPage.url()).searchParams.get("orderId");
-    const paidOrder = await fixture.Order.findById(createdOrderId).lean();
-    assert.equal(paidOrder.status, "Confirmed");
-    assert.equal(paidOrder.payment.status, "paid");
-    assert.equal(paidOrder.payment.gatewayPaymentId, "pay_rzpBrowser1");
-    assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 9);
+    try {
+      await checkoutPage.getByRole("radio", { name: /Pay Online with Razorpay/i }).check();
+      await checkoutPage.getByRole("button", { name: /Pay .* with Razorpay/i }).click();
+      await checkoutPage.waitForURL(/\/payment\/success\?orderId=/);
+      const createdOrderId = new URL(checkoutPage.url()).searchParams.get("orderId");
+      const paidOrder = await fixture.Order.findById(createdOrderId).lean();
+      assert.equal(paidOrder.status, "Confirmed");
+      assert.equal(paidOrder.payment.status, "paid");
+      assert.equal(paidOrder.payment.gatewayPaymentId, "pay_rzpBrowser1");
+      assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 9);
 
-    await checkoutPage.goto(`${clientOrigin}/orders/${createdOrderId}`);
-    await checkoutPage.getByRole("button", { name: "Cancel Order", exact: true }).click();
-    const cancellation = checkoutPage.waitForResponse((response) =>
-      response.url() === `${apiOrigin}/api/orders/${createdOrderId}/cancel`
-      && response.request().method() === "POST"
-    );
-    await checkoutPage.getByRole("button", { name: "Confirm Cancellation", exact: true }).click();
-    assert.equal((await cancellation).status(), 200);
-    await checkoutPage.locator(".gl-order-meta-line")
-      .filter({ hasText: "Refund Status" })
-      .getByText(/^PROCESSING \(rfnd_rzpBrowser1\)$/)
-      .waitFor();
-    assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 10);
+      await checkoutPage.goto(`${clientOrigin}/orders/${createdOrderId}`);
+      await checkoutPage.getByRole("button", { name: "Cancel Order", exact: true }).click();
+      const cancellation = checkoutPage.waitForResponse((response) =>
+        response.url() === `${apiOrigin}/api/orders/${createdOrderId}/cancel`
+        && response.request().method() === "POST"
+      );
+      await checkoutPage.getByRole("button", { name: "Confirm Cancellation", exact: true }).click();
+      assert.equal((await cancellation).status(), 200);
+      await checkoutPage.getByText("Refunded to Wallet", { exact: true }).waitFor();
+      assert.equal((await fixture.Product.findById(rzpProduct._id)).stock, 10);
 
-    await admin.goto(`${clientOrigin}/admin/orders?orderId=${createdOrderId}`);
-    const syncBtn = admin.getByRole("button", { name: /Sync \/ Retry Razorpay Refund/i });
-    await syncBtn.click();
-    await admin.getByText(/PROCESSED/i).first().waitFor();
-    const reconciled = await fixture.Order.findById(createdOrderId).lean();
-    assert.equal(reconciled.status, "Cancelled");
-    assert.equal(reconciled.payment.refundStatus, "processed");
-    assert.equal(reconciled.payment.status, "refunded");
-    assert.equal(reconciled.payment.gatewayRefundId, "rfnd_rzpBrowser1");
-    await admin.goto(`${clientOrigin}/admin`);
-    await checkoutPage.close();
+      const cancelledOrder = await fixture.Order.findById(createdOrderId).lean();
+      assert.equal(cancelledOrder.status, "Cancelled");
+      assert.equal(cancelledOrder.payment.refundStatus, "processed");
+      assert.equal(cancelledOrder.payment.status, "refunded");
+      assert.equal(cancelledOrder.walletRefundedTotal, paidOrder.total);
+
+      const updatedWallet = await fixture.Wallet.findOne({ user: fixture.customer._id }).lean();
+      assert.equal(updatedWallet.balance, Number((walletBefore + paidOrder.total).toFixed(2)));
+    } finally {
+      await checkoutPage.close();
+    }
   });
 
   await t.test("delivered Razorpay order return credits GreenLeaf Wallet and updates Wallet page", async () => {

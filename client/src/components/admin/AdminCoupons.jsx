@@ -32,6 +32,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [feedbackModal, setFeedbackModal] = useState(null);
@@ -150,6 +151,7 @@ export default function AdminCoupons({ refreshKey = 0 }) {
       userUsageLimit: "1",
     });
     setModalError("");
+    setFieldErrors({});
     setShowModal(true);
   }
 
@@ -168,7 +170,78 @@ export default function AdminCoupons({ refreshKey = 0 }) {
       userUsageLimit: String(c.userUsageLimit || 1),
     });
     setModalError("");
+    setFieldErrors({});
     setShowModal(true);
+  }
+
+  function updateField(name, value) {
+    setForm((prev) => ({ ...prev, [name]: value }));
+    setFieldErrors((prev) => {
+      if (!Object.keys(prev).length) return prev;
+      const next = { ...prev };
+      delete next[name];
+      if (["discountType", "discountValue", "maxDiscountAmount"].includes(name)) {
+        delete next.minOrderAmount;
+        delete next.discountValue;
+      }
+      if (name === "usageLimit") {
+        delete next.userUsageLimit;
+      }
+      return next;
+    });
+  }
+
+  function validateCouponForm() {
+    const nextErrors = {};
+    const code = String(form.code || "").trim();
+    const hasDiscount = String(form.discountValue ?? "").trim() !== "";
+    const discountVal = Number(form.discountValue);
+    const hasMinOrder = String(form.minOrderAmount ?? "").trim() !== "";
+    const minOrderVal = hasMinOrder ? Number(form.minOrderAmount) : 0;
+    const hasMaxDiscount = String(form.maxDiscountAmount ?? "").trim() !== "";
+    const maxDiscountVal = hasMaxDiscount ? Number(form.maxDiscountAmount) : 0;
+    const totalLimit = Number(form.usageLimit);
+    const perUserLimit = Number(form.userUsageLimit);
+
+    if (!editingCoupon && !code) {
+      nextErrors.code = "Coupon code is required.";
+    }
+    if (!hasDiscount || !Number.isFinite(discountVal) || discountVal <= 0) {
+      nextErrors.discountValue = "Enter a valid discount value greater than 0.";
+    } else if (form.discountType === "percentage" && discountVal > 90) {
+      nextErrors.discountValue = "Percentage discount cannot exceed 90%.";
+    } else if (form.discountType === "flat" && discountVal > 50000) {
+      nextErrors.discountValue = "Flat discount cannot exceed ₹50,000.";
+    }
+    if (hasMinOrder && (!Number.isFinite(minOrderVal) || minOrderVal < 0)) {
+      nextErrors.minOrderAmount = "Minimum purchase amount must be 0 or more.";
+    } else if (form.discountType === "flat" && Number.isFinite(discountVal) && discountVal > 0) {
+      if (!hasMinOrder || minOrderVal <= discountVal) {
+        nextErrors.minOrderAmount = "Minimum purchase amount must be greater than the discount amount.";
+      }
+    } else if (
+      form.discountType === "percentage" &&
+      Number.isFinite(maxDiscountVal) &&
+      maxDiscountVal > 0 &&
+      minOrderVal <= maxDiscountVal
+    ) {
+      nextErrors.minOrderAmount = "Minimum purchase amount must be greater than the maximum discount cap.";
+    }
+    if (form.discountType === "percentage" && hasMaxDiscount && (!Number.isFinite(maxDiscountVal) || maxDiscountVal < 0)) {
+      nextErrors.maxDiscountAmount = "Maximum discount cap must be 0 or more.";
+    }
+    if (!form.expiryDate) {
+      nextErrors.expiryDate = "Expiry date is required.";
+    }
+    if (!Number.isFinite(totalLimit) || totalLimit < 1) {
+      nextErrors.usageLimit = "Total usage limit must be at least 1.";
+    }
+    if (!Number.isFinite(perUserLimit) || perUserLimit < 1) {
+      nextErrors.userUsageLimit = "Limit per customer must be at least 1.";
+    } else if (Number.isFinite(totalLimit) && totalLimit >= 1 && perUserLimit > totalLimit) {
+      nextErrors.userUsageLimit = "Limit per customer cannot exceed total usage limit.";
+    }
+    return nextErrors;
   }
 
   async function handleToggleStatus(couponId) {
@@ -236,47 +309,9 @@ export default function AdminCoupons({ refreshKey = 0 }) {
     e.preventDefault();
     setModalError("");
 
-    const code = String(form.code || "").trim();
-    const discountVal = Number(form.discountValue);
-    const minOrderVal = form.minOrderAmount === "" ? 0 : Number(form.minOrderAmount);
-    const maxDiscountVal = form.maxDiscountAmount === "" ? 0 : Number(form.maxDiscountAmount);
-    const totalLimit = Number(form.usageLimit);
-    const perUserLimit = Number(form.userUsageLimit);
-
-    if (!editingCoupon && !code) {
-      setModalError("Coupon code is required.");
-      return;
-    }
-    if (!Number.isFinite(discountVal) || discountVal <= 0) {
-      setModalError("Enter a valid discount value greater than 0.");
-      return;
-    }
-    if (form.discountType === "percentage" && discountVal > 90) {
-      setModalError("Percentage discount cannot exceed 90%.");
-      return;
-    }
-    if (!Number.isFinite(minOrderVal) || minOrderVal < 0) {
-      setModalError("Minimum purchase amount must be 0 or more.");
-      return;
-    }
-    if (form.discountType === "flat" && minOrderVal <= discountVal) {
-      setModalError("Minimum purchase amount must be greater than the discount amount.");
-      return;
-    }
-    if (form.discountType === "percentage" && maxDiscountVal > 0 && minOrderVal <= maxDiscountVal) {
-      setModalError("Minimum purchase amount must be greater than the maximum discount cap.");
-      return;
-    }
-    if (!Number.isFinite(totalLimit) || totalLimit < 1 || !Number.isFinite(perUserLimit) || perUserLimit < 1) {
-      setModalError("Usage limits must be at least 1.");
-      return;
-    }
-    if (perUserLimit > totalLimit) {
-      setModalError("Limit per customer cannot exceed total usage limit.");
-      return;
-    }
-    if (!form.expiryDate) {
-      setModalError("Expiry date is required.");
+    const validationErrors = validateCouponForm();
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
@@ -543,26 +578,29 @@ export default function AdminCoupons({ refreshKey = 0 }) {
               </div>
             )}
 
-            <form onSubmit={handleFormSubmit}>
+            <form onSubmit={handleFormSubmit} noValidate>
               <div className="gl-admin-form-grid">
                 <div className="gl-admin-form-group">
                   <label className="gl-admin-form-label">Coupon Code *</label>
                   <input
                     type="text"
-                    required
                     disabled={Boolean(editingCoupon)}
                     value={form.code}
-                    onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                    onChange={(e) => updateField("code", e.target.value.toUpperCase())}
                     placeholder="e.g. MONSTERA20"
-                    className="gl-admin-form-input"
+                    className={`gl-admin-form-input${fieldErrors.code ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.code)}
                   />
+                  {fieldErrors.code && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.code}</span>
+                  )}
                 </div>
 
                 <div className="gl-admin-form-group">
                   <label className="gl-admin-form-label">Discount Type *</label>
                   <select
                     value={form.discountType}
-                    onChange={(e) => setForm({ ...form, discountType: e.target.value })}
+                    onChange={(e) => updateField("discountType", e.target.value)}
                     className="gl-admin-form-input"
                   >
                     <option value="percentage">Percentage (%)</option>
@@ -576,14 +614,15 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                   </label>
                   <input
                     type="number"
-                    min="1"
-                    max={form.discountType === "percentage" ? "90" : "50000"}
-                    required
                     value={form.discountValue}
-                    onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
+                    onChange={(e) => updateField("discountValue", e.target.value)}
                     placeholder={form.discountType === "percentage" ? "15" : "200"}
-                    className="gl-admin-form-input"
+                    className={`gl-admin-form-input${fieldErrors.discountValue ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.discountValue)}
                   />
+                  {fieldErrors.discountValue && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.discountValue}</span>
+                  )}
                 </div>
 
                 <div className="gl-admin-form-group">
@@ -592,13 +631,15 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                   </label>
                   <input
                     type="number"
-                    min={form.discountType === "flat" && Number(form.discountValue) > 0 ? Number(form.discountValue) + 1 : 0}
-                    required={form.discountType === "flat"}
                     value={form.minOrderAmount}
-                    onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value })}
+                    onChange={(e) => updateField("minOrderAmount", e.target.value)}
                     placeholder={form.discountType === "flat" && Number(form.discountValue) > 0 ? String(Number(form.discountValue) + 100) : "499"}
-                    className="gl-admin-form-input"
+                    className={`gl-admin-form-input${fieldErrors.minOrderAmount ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.minOrderAmount)}
                   />
+                  {fieldErrors.minOrderAmount && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.minOrderAmount}</span>
+                  )}
                 </div>
 
                 {form.discountType === "percentage" && (
@@ -606,12 +647,15 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                     <label className="gl-admin-form-label">Max Discount Cap (₹)</label>
                     <input
                       type="number"
-                      min="0"
                       value={form.maxDiscountAmount}
-                      onChange={(e) => setForm({ ...form, maxDiscountAmount: e.target.value })}
+                      onChange={(e) => updateField("maxDiscountAmount", e.target.value)}
                       placeholder="0 for unlimited"
-                      className="gl-admin-form-input"
+                      className={`gl-admin-form-input${fieldErrors.maxDiscountAmount ? " is-invalid" : ""}`}
+                      aria-invalid={Boolean(fieldErrors.maxDiscountAmount)}
                     />
+                    {fieldErrors.maxDiscountAmount && (
+                      <span className="gl-admin-field-error" role="alert">{fieldErrors.maxDiscountAmount}</span>
+                    )}
                   </div>
                 )}
 
@@ -619,33 +663,42 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                   <label className="gl-admin-form-label">Expiry Date *</label>
                   <input
                     type="date"
-                    required
                     value={form.expiryDate}
-                    onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
-                    className="gl-admin-form-input"
+                    onChange={(e) => updateField("expiryDate", e.target.value)}
+                    className={`gl-admin-form-input${fieldErrors.expiryDate ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.expiryDate)}
                   />
+                  {fieldErrors.expiryDate && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.expiryDate}</span>
+                  )}
                 </div>
 
                 <div className="gl-admin-form-group">
                   <label className="gl-admin-form-label">Total Usage Limit</label>
                   <input
                     type="number"
-                    min="1"
                     value={form.usageLimit}
-                    onChange={(e) => setForm({ ...form, usageLimit: e.target.value })}
-                    className="gl-admin-form-input"
+                    onChange={(e) => updateField("usageLimit", e.target.value)}
+                    className={`gl-admin-form-input${fieldErrors.usageLimit ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.usageLimit)}
                   />
+                  {fieldErrors.usageLimit && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.usageLimit}</span>
+                  )}
                 </div>
 
                 <div className="gl-admin-form-group">
                   <label className="gl-admin-form-label">Limit Per Customer</label>
                   <input
                     type="number"
-                    min="1"
                     value={form.userUsageLimit}
-                    onChange={(e) => setForm({ ...form, userUsageLimit: e.target.value })}
-                    className="gl-admin-form-input"
+                    onChange={(e) => updateField("userUsageLimit", e.target.value)}
+                    className={`gl-admin-form-input${fieldErrors.userUsageLimit ? " is-invalid" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.userUsageLimit)}
                   />
+                  {fieldErrors.userUsageLimit && (
+                    <span className="gl-admin-field-error" role="alert">{fieldErrors.userUsageLimit}</span>
+                  )}
                 </div>
 
                 <div className="gl-admin-form-group full">

@@ -293,6 +293,23 @@ input:checked + .gl-admin-toggle-slider:before {
   box-shadow: 0 0 0 2px rgba(45, 106, 79, 0.15);
 }
 
+.gl-admin-form-input.is-invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.gl-admin-form-input.is-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.gl-admin-field-error {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #dc2626;
+  line-height: 1.35;
+}
+
 .gl-admin-modal-actions {
   display: flex;
   justify-content: flex-end;
