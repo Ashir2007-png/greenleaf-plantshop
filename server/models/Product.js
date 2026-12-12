@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { visibleProducts } from "../utils/catalog.js";
 
 const productSchema = new mongoose.Schema(
   {
@@ -108,6 +109,19 @@ productSchema.index({ isDeleted: 1, createdAt: -1, _id: -1 });
 productSchema.index({ isDeleted: 1, isPublished: 1, createdAt: -1, _id: -1 });
 productSchema.index({ category: 1, createdAt: -1, _id: -1 });
 productSchema.index({ price: 1 });
+
+const publicNameIndex = {
+  partialFilterExpression: visibleProducts,
+  collation: { locale: "en", strength: 2 },
+};
+const publicPriceIndex = { partialFilterExpression: visibleProducts };
+productSchema.index({ name: 1, createdAt: -1, _id: -1, category: 1 }, publicNameIndex);
+productSchema.index({ name: -1, createdAt: -1, _id: -1, category: 1 }, publicNameIndex);
+productSchema.index({ price: 1, createdAt: -1, _id: -1, category: 1 }, publicPriceIndex);
+productSchema.index({ price: -1, createdAt: -1, _id: -1, category: 1 }, publicPriceIndex);
+productSchema.index({ discountPrice: 1 }, {
+  partialFilterExpression: { ...visibleProducts, discountPrice: { $gt: 0 } },
+});
 
 const Product = mongoose.model("Product", productSchema);
 

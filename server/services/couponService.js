@@ -1,5 +1,5 @@
 import Coupon from "../models/Coupon.js";
-import { calculateOrderBreakdown, escapeRegex, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
+import { calculateOrderBreakdown, escapeRegex, numericValue, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
 
 export async function getAdminCoupons({ page: rawPage = 1, limit: rawLimit = 10, search: rawSearch = "", status } = {}) {
   try {
@@ -113,11 +113,11 @@ function validateCouponRules({
   if (discountType === "percentage" && maxDiscountAmount > 0 && minOrderAmount <= maxDiscountAmount) {
     return "Minimum purchase amount must be greater than the maximum discount amount";
   }
-  if (!Number.isFinite(usageLimit) || usageLimit < 1) {
-    return "Total usage limit must be at least 1";
+  if (!Number.isSafeInteger(usageLimit) || usageLimit < 1) {
+    return "Total usage limit must be a whole number of at least 1";
   }
-  if (!Number.isFinite(userUsageLimit) || userUsageLimit < 1) {
-    return "Limit per customer must be at least 1";
+  if (!Number.isSafeInteger(userUsageLimit) || userUsageLimit < 1) {
+    return "Limit per customer must be a whole number of at least 1";
   }
   if (userUsageLimit > usageLimit) {
     return "Limit per customer cannot exceed total usage limit";
@@ -155,9 +155,9 @@ export async function createCoupon({
     const parsedMaxDiscountAmount =
       maxDiscountAmount === undefined || maxDiscountAmount === "" ? 0 : Number(maxDiscountAmount);
     const parsedUsageLimit =
-      usageLimit === undefined || usageLimit === "" ? 100 : Math.floor(Number(usageLimit));
+      usageLimit === undefined || usageLimit === "" ? 100 : numericValue(usageLimit);
     const parsedUserUsageLimit =
-      userUsageLimit === undefined || userUsageLimit === "" ? 1 : Math.floor(Number(userUsageLimit));
+      userUsageLimit === undefined || userUsageLimit === "" ? 1 : numericValue(userUsageLimit);
 
     const validationError = validateCouponRules({
       discountType: normalizedType,
@@ -241,9 +241,9 @@ export async function updateCoupon({
         ? maxDiscountAmount === "" ? 0 : Number(maxDiscountAmount)
         : Number(coupon.maxDiscountAmount || 0);
     const nextUsageLimit =
-      usageLimit !== undefined ? Math.floor(Number(usageLimit)) : Number(coupon.usageLimit || 1);
+      usageLimit !== undefined ? numericValue(usageLimit) : Number(coupon.usageLimit || 1);
     const nextUserUsageLimit =
-      userUsageLimit !== undefined ? Math.floor(Number(userUsageLimit)) : Number(coupon.userUsageLimit || 1);
+      userUsageLimit !== undefined ? numericValue(userUsageLimit) : Number(coupon.userUsageLimit || 1);
 
     const validationError = validateCouponRules({
       discountType: nextType,

@@ -41,6 +41,7 @@ import {
 } from "../controllers/couponController.js";
 import {
   getAdminOffers,
+  getOfferProductOptions,
   createOffer,
   updateOffer,
   toggleOfferStatus,
@@ -110,6 +111,7 @@ router.patch("/coupons/:id/toggle", toggleCouponStatus);
 router.delete("/coupons/:id", deleteCoupon);
 
 router.get("/offers", getAdminOffers);
+router.get("/offers/product-options", getOfferProductOptions);
 router.post("/offers", createOffer);
 router.put("/offers/:id", updateOffer);
 router.patch("/offers/:id/toggle", toggleOfferStatus);

@@ -251,7 +251,7 @@ export async function getUserFullDetails({ userId }) {
           },
         },
       ]),
-      Wallet.findOne({ user: userId }).select("balance transactions").lean(),
+      Wallet.findOne({ user: userId }, { balance: 1, transactions: { $slice: 20 } }).lean(),
     ]);
 
     const totalSpent = (spentAgg[0]?.totalPaise || 0) / 100;
@@ -283,7 +283,7 @@ export async function getUserFullDetails({ userId }) {
         orders,
         wallet: {
           balance: roundedWalletBalance,
-          transactions: (wallet?.transactions || []).slice(-20).reverse(),
+          transactions: wallet?.transactions || [],
         },
       },
     };

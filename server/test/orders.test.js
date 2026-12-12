@@ -156,11 +156,9 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
 
   let issuedGatewayOrders = 0;
   let refunds = 0;
+  let legacyRefundLookups = 0;
   let captured;
-  let refundStatus = "pending";
   const partialGatewayCalls = [];
-  const partialGatewayRefunds = new Map();
-  let failFirstPartialResponse = true;
   const networkFetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (!String(url).startsWith("https://api.razorpay.com/v1/")) return networkFetch(url, options);
@@ -172,25 +170,15 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
     if (/^\/v1\/orders\/order_test\d+\/payments$/.test(path)) return Response.json({ items: captured ? [captured] : [] });
     if (path === "/v1/payments/pay_test123") return Response.json(captured);
     if (path === "/v1/payments/pay_partial123/refund") {
-      const body = JSON.parse(options.body);
-      const key = options.headers["X-Refund-Idempotency"];
-      partialGatewayCalls.push({ key, body });
-      if (!partialGatewayRefunds.has(key)) {
-        partialGatewayRefunds.set(key, { id: `rfnd_partial${partialGatewayRefunds.size + 1}`, payment_id: "pay_partial123", amount: body.amount, status: "pending", notes: body.notes });
-      }
-      // The gateway accepted the request, but its response was lost.
-      if (failFirstPartialResponse) {
-        failFirstPartialResponse = false;
-        throw new Error("Gateway response timed out");
-      }
-      return Response.json(partialGatewayRefunds.get(key));
+      partialGatewayCalls.push(path);
     }
     if (path === "/v1/payments/pay_test123/refund") {
       refunds++;
-      assert.match(options.headers["X-Refund-Idempotency"], /^refund-/);
-      return Response.json({ id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: refundStatus });
     }
-    if (path === "/v1/refunds/rfnd_test123") return Response.json({ id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: refundStatus });
+    if (path === "/v1/refunds/rfnd_legacy123") {
+      legacyRefundLookups++;
+      return Response.json({ id: "rfnd_legacy123", payment_id: "pay_legacy123", amount: 30900, status: "pending" });
+    }
     throw new Error(`Unexpected gateway path ${path}`);
   });
   await cart(owner, 1);
@@ -220,22 +208,36 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   assert.equal((await request("/orders/razorpay-webhook", { method: "POST", body: webhook, headers: {
     "X-Razorpay-Signature": signed(JSON.stringify(webhook), process.env.RAZORPAY_WEBHOOK_SECRET),
   } })).status, 200);
-  const refunded = await request(`${onlinePath}/cancel`, { method: "POST", user: owner });
-  assert.equal(refunded.value.order.payment.refundStatus, "processing");
-  const refundWebhook = { event: "refund.processed", payload: { refund: { entity: {
-    id: "rfnd_test123", payment_id: "pay_test123", amount: 72900, status: "processed",
-  } } } };
+  const ownerWalletBalance = async () => (await Wallet.findOne({ user: owner._id }).lean())?.balance ?? 0;
+  const walletBeforeCancellation = await ownerWalletBalance();
+  const cancelOnlineOrder = () => request(`${onlinePath}/cancel`, { method: "POST", user: owner });
+  const cancellationResponses = await Promise.all([cancelOnlineOrder(), cancelOnlineOrder()]);
+  assert.ok(cancellationResponses.every((response) => response.status === 200));
+  const cancelledOnline = await Order.findById(third.value.order._id).lean();
+  assert.equal(cancelledOnline.status, "Cancelled");
+  assert.equal(cancelledOnline.payment.refundStatus, "processed");
+  assert.equal(cancelledOnline.payment.status, "refunded");
+  assert.equal(cancelledOnline.payment.refundedAmount || 0, 0);
+  assert.equal(cancelledOnline.walletRefundedTotal, 729);
+  assert.equal(cancelledOnline.refundedAmount, 729);
+  assert.equal(cancelledOnline.refundLedger.length, 1);
+  const [refundEntry] = cancelledOnline.refundLedger;
+  assert.equal(refundEntry.kind, "order_cancel");
+  assert.equal(refundEntry.destination, "wallet");
+  assert.equal(refundEntry.amount, 729);
+  const refundedWallet = await Wallet.findOne({ user: owner._id }).lean();
+  assert.equal(refundedWallet.balance, walletBeforeCancellation + 729);
+  const walletCredits = refundedWallet.transactions.filter((entry) => entry.orderId?.equals(cancelledOnline._id));
+  assert.equal(walletCredits.length, 1);
+  assert.equal(walletCredits[0].amount, 729);
+  assert.equal(walletCredits[0].type, "credit");
+  assert.ok(refundEntry.walletTransactionId.equals(walletCredits[0]._id));
+  assert.equal(refunds, 0);
+  assert.equal(await stock(), 2);
+
   const sendWebhook = (body) => request("/orders/razorpay-webhook", { method: "POST", body, headers: {
     "X-Razorpay-Signature": signed(JSON.stringify(body), process.env.RAZORPAY_WEBHOOK_SECRET),
   } });
-  assert.equal((await sendWebhook(refundWebhook)).status, 200);
-  const afterRefund = await Order.findById(third.value.order._id);
-  assert.equal(afterRefund.payment.refundStatus, "processed");
-  assert.equal(afterRefund.payment.status, "refunded");
-  await sendWebhook(refundWebhook);
-  assert.equal((await Order.findById(afterRefund._id)).history.length, afterRefund.history.length);
-  assert.equal(refunds, 1);
-  assert.equal(await stock(), 2);
 
   const syncCod = await request(`/admin/orders/${purchased._id}/refund-sync`, { method: "POST", user: admin });
   assert.equal(syncCod.status, 400);
@@ -243,6 +245,40 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   assert.equal(syncOnline.status, 200);
   assert.equal(syncOnline.value.order.payment.refundStatus, "processed");
   assert.equal(syncOnline.value.order.payment.status, "refunded");
+  assert.equal(await ownerWalletBalance(), walletBeforeCancellation + 729);
+  assert.equal(refunds, 0);
+
+  // A gateway refund already in flight before wallet refunds were introduced still reconciles.
+  const legacyRefundOrder = await Order.create({
+    number: `GL-LEGACY-REFUND-${randomUUID()}`, user: owner._id, checkoutKey: randomUUID(),
+    items: [{ product: secondProduct._id, name: "Test fern", quantity: 1, unitAmount: 309 }],
+    subtotal: 309, shipping: 0, total: 309, originalTotal: 624, walletRefundedTotal: 315, refundedAmount: 315,
+    status: "Cancelled",
+    payment: {
+      method: "razorpay", status: "paid", capturedAmount: 624, refundStatus: "processing",
+      gatewayPaymentId: "pay_legacy123", gatewayRefundId: "rfnd_legacy123",
+    },
+  });
+  const syncLegacyRefund = await request(`/admin/orders/${legacyRefundOrder.id}/refund-sync`, { method: "POST", user: admin });
+  assert.equal(syncLegacyRefund.status, 200);
+  assert.equal(syncLegacyRefund.value.order.payment.refundStatus, "processing");
+  assert.equal(legacyRefundLookups, 1);
+
+  const refundWebhook = (amount) => ({ event: "refund.processed", payload: { refund: { entity: {
+    id: "rfnd_legacy123", payment_id: "pay_legacy123", amount, status: "processed",
+  } } } });
+  assert.equal((await sendWebhook(refundWebhook(62400))).status, 200);
+  assert.equal((await Order.findById(legacyRefundOrder.id)).payment.refundStatus, "processing");
+  assert.equal((await sendWebhook(refundWebhook(30900))).status, 200);
+  const reconciled = await Order.findById(legacyRefundOrder.id);
+  assert.equal(reconciled.payment.refundStatus, "processed");
+  assert.equal(reconciled.payment.status, "refunded");
+  assert.equal(reconciled.payment.refundedAmount, 309);
+  assert.equal(reconciled.walletRefundedTotal, 315);
+  assert.equal(reconciled.refundedAmount, 624);
+  assert.equal((await sendWebhook(refundWebhook(30900))).status, 200);
+  assert.equal((await Order.findById(legacyRefundOrder.id)).history.length, reconciled.history.length);
+  assert.equal(await ownerWalletBalance(), walletBeforeCancellation + 729);
 
   // Delivered Razorpay returns credit the customer's GreenLeaf Wallet instead of calling the gateway refund API.
   const partialOnline = await Order.create({
@@ -258,7 +294,6 @@ test("checkout, stock, authorization, fulfillment and Razorpay order lifecycle",
   const onlineSelection = { reason: "Item arrived damaged", items: [{ itemIndex: 0, quantity: 1 }] };
   const submitOnlineReturn = () => request(partialOnlinePath, { user: owner, method: "POST", body: onlineSelection });
   const approveOnlineReturn = () => request(`${partialOnlineAdminPath}/return`, { user: admin, method: "PATCH", body: { decision: "approved" } });
-  const ownerWalletBalance = async () => (await Wallet.findOne({ user: owner._id }).lean())?.balance ?? 0;
   const walletBeforeReturn = await ownerWalletBalance();
 
   assert.equal((await submitOnlineReturn()).status, 200);

@@ -329,6 +329,93 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     await admin.getByRole("heading", { name: "Recent Orders" }).waitFor();
   });
 
+  await t.test("the coupon form rejects fractional usage limits before saving", async () => {
+    const { default: Coupon } = await import("../../../server/models/Coupon.js");
+    const page = await startSession(adminContext, fixture.admin, "/admin");
+    try {
+      await page.getByRole("navigation", { name: "Admin navigation" }).getByRole("button", { name: "Coupons", exact: true }).click();
+      await page.getByRole("button", { name: "Create Coupon", exact: true }).click();
+      const modal = page.locator(".gl-admin-modal");
+      await modal.getByPlaceholder("e.g. MONSTERA20").fill("BROWSERWHOLE");
+      await modal.getByPlaceholder("15", { exact: true }).fill("10");
+      await modal.locator("input[type=date]").fill("2099-12-31");
+      const total = modal.locator(".gl-admin-form-group").filter({ hasText: "Total Usage Limit" }).locator("input");
+      const perUser = modal.locator(".gl-admin-form-group").filter({ hasText: "Limit Per Customer" }).locator("input");
+      const save = modal.getByRole("button", { name: "Create Coupon", exact: true });
+      await total.fill("5.9");
+      await perUser.fill("1.9");
+      await save.click();
+      await modal.getByText("Total usage limit must be a whole number of at least 1.").waitFor();
+      await modal.getByText("Limit per customer must be a whole number of at least 1.").waitFor();
+      assert.equal(await Coupon.exists({ code: "BROWSERWHOLE" }), null);
+
+      await total.fill("5");
+      await perUser.fill("2");
+      await save.click();
+      await page.getByText("BROWSERWHOLE", { exact: true }).waitFor();
+      const saved = await Coupon.findOne({ code: "BROWSERWHOLE" }).lean();
+      assert.equal(saved.usageLimit, 5);
+      assert.equal(saved.userUsageLimit, 2);
+    } finally {
+      await page.close();
+      await Coupon.deleteOne({ code: "BROWSERWHOLE" });
+    }
+  });
+
+  await t.test("offer product options load one page at a time and keep the selection across searches", async () => {
+    const { default: Offer } = await import("../../../server/models/Offer.js");
+    const extraProducts = await fixture.Product.insertMany(Array.from({ length: 12 }, (_, index) => ({
+      name: `Offer Picker Fern ${index + 1}`,
+      description: "Offer picker fixture",
+      category: fixture.products[0].category,
+      price: 450,
+      stock: 10,
+      images: [fixtureImage],
+      createdAt: new Date(2020, 0, index + 1),
+    })));
+    const page = await startSession(adminContext, fixture.admin, "/admin");
+    try {
+      const requests = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/admin/offers/product-options") requests.push(url.searchParams);
+      });
+      await page.getByRole("navigation", { name: "Admin navigation" }).getByRole("button", { name: "Offers", exact: true }).click();
+      const create = page.getByRole("button", { name: "Create Offer", exact: true });
+      await create.waitFor();
+      assert.equal(requests.length, 0);
+      await create.click();
+      const modal = page.locator(".gl-admin-modal");
+      const target = modal.getByLabel("Target Plant Product");
+      const next = modal.getByRole("button", { name: "Next products" });
+      await next.waitFor();
+      assert.equal(await target.locator("option").count(), 21);
+      await next.click();
+      await target.locator("option", { hasText: /^Offer Picker Fern 1 \(/ }).waitFor({ state: "attached" });
+      assert.deepEqual(requests.map((params) => params.get("page")), ["1", "2"]);
+
+      const product = extraProducts[0];
+      const search = modal.getByLabel("Find a product");
+      await target.selectOption(product.id);
+      await search.fill("No match");
+      await modal.getByText("No products found.").waitFor();
+      assert.equal(await target.inputValue(), product.id);
+      await modal.getByPlaceholder("e.g. Monsoon Fiddle-Leaf Sale").fill("Browser Offer Picker");
+      await modal.getByPlaceholder("25").fill("20");
+      await modal.locator("input[type=date]").fill("2099-12-31");
+      await modal.getByRole("button", { name: "Create Offer", exact: true }).click();
+      await page.getByText("Browser Offer Picker", { exact: true }).waitFor();
+      const saved = await Offer.findOne({ title: "Browser Offer Picker" }).lean();
+      assert.equal(String(saved.product), product.id);
+    } finally {
+      await page.close();
+      await Offer.deleteOne({ title: "Browser Offer Picker" });
+      await fixture.Product.deleteMany({ _id: { $in: extraProducts.map((product) => product._id) } });
+      const { invalidateCatalogCache } = await import("../../../server/services/catalogCache.js");
+      invalidateCatalogCache();
+    }
+  });
+
   await t.test("cropped product images recover from a failed upload and save actual 1000px bytes", async () => {
     await admin.goto(`${clientOrigin}/admin/products`);
     await admin.getByRole("button", { name: "Add Product" }).click();
@@ -625,6 +712,36 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     } finally {
       await admin.goto(`${clientOrigin}/admin`);
       await customerPage.close();
+    }
+  });
+
+  await t.test("wallet history paginates and changes filters from the first page", async () => {
+    const transactions = Array.from({ length: 25 }, (_, index) => ({
+      amount: 1,
+      type: index % 2 === 0 ? "credit" : "debit",
+      source: "admin_adjustment",
+      description: `Browser ledger entry ${25 - index}`,
+    }));
+    const walletQuery = { user: fixture.customer._id };
+    await fixture.Wallet.updateOne(walletQuery, {
+      $push: { transactions: { $each: transactions, $position: 0 } },
+    });
+    const wallet = await startSession(customerContext, fixture.customer, "/wallet");
+    try {
+      await wallet.getByText("Browser ledger entry 25", { exact: true }).waitFor();
+      const rows = wallet.locator(".gl-wallet-tx-item");
+      assert.equal(await rows.count(), 20);
+      await wallet.getByRole("button", { name: "Next", exact: true }).click();
+      await wallet.getByText("Browser ledger entry 5", { exact: true }).waitFor();
+      assert.equal(await wallet.getByText("Browser ledger entry 25", { exact: true }).count(), 0);
+      await wallet.getByRole("button", { name: "Credits", exact: true }).click();
+      await wallet.getByText("Browser ledger entry 25", { exact: true }).waitFor();
+      assert.equal(await wallet.getByText("Browser ledger entry 24", { exact: true }).count(), 0);
+    } finally {
+      await wallet.close();
+      await fixture.Wallet.updateOne(walletQuery, {
+        $pull: { transactions: { description: /^Browser ledger entry / } },
+      });
     }
   });
 

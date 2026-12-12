@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
 import {
+  getCatalogGeneration,
+  invalidateCatalogCache,
+  setCachedActiveOffersEntry,
+} from "../services/catalogCache.js";
+import {
   broadcastCatalogChange,
   closeAllCatalogEventStreams,
   streamCatalogEvents,
@@ -44,6 +49,30 @@ test("a broken listener cannot fail a catalog update", () => {
   streamCatalogEvents(request, response);
   assert.doesNotThrow(broadcastCatalogChange);
   request.emit("close");
+});
+
+test("an offer transition refreshes connected catalog viewers", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const request = new EventEmitter();
+  const chunks = [];
+  streamCatalogEvents(request, {
+    set() {},
+    flushHeaders() {},
+    write(chunk) { chunks.push(chunk); },
+  });
+  t.after(() => {
+    request.emit("close");
+    invalidateCatalogCache();
+  });
+
+  setCachedActiveOffersEntry({
+    generation: getCatalogGeneration(),
+    snapshot: { offers: [], offerTransitionAt: 3000 },
+  });
+  t.mock.timers.tick(1999);
+  assert.deepEqual(chunks, [": connected\n\n"]);
+  t.mock.timers.tick(1);
+  assert.equal(chunks.at(-1), "event: catalog-changed\ndata: {}\n\n");
 });
 
 test("closeAllCatalogEventStreams closes active SSE connections so HTTP server shuts down immediately", async (t) => {

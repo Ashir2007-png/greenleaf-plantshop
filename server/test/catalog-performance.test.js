@@ -56,7 +56,7 @@ test("Catalog performance optimizations preserve filtering, sorting, offers, cac
     { name: "Outdoor Palms", description: "Outdoor plants" },
   ]);
 
-  const [prodA, _prodB, prodC, prodHidden] = await Product.create([
+  const [prodA, prodB, prodC, prodHidden] = await Product.create([
     {
       name: "Boston Fern",
       description: "Lush fern",
@@ -254,4 +254,62 @@ test("Catalog performance optimizations preserve filtering, sorting, offers, cac
   assert.equal(adminCategories.page, 1);
   assert.equal(adminCategories.categories[0]._id, catIndoor.id);
   assert.equal(adminCategories.categories[0].productCount, 3);
+
+  await t.test("native price sorting keeps the range, pagination and public projection", async () => {
+    await Offer.deleteMany({});
+    await Product.updateOne({ _id: prodB._id }, { $set: { discountPrice: 0, costPrice: 425 } });
+    invalidateCatalogCache();
+
+    const response = await fetch(`${origin}/api/products?sort=price-high&minPrice=400&maxPrice=900&page=5&limit=1`);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.total, 2);
+    assert.equal(data.page, 2);
+    assert.deepEqual(data.products.map(({ name, effectivePrice }) => [name, effectivePrice]), [["Aloe Mini", 500]]);
+
+    const firstPage = await fetch(`${origin}/api/products?sort=price-high&maxPrice=900&limit=1`);
+    const [product] = (await firstPage.json()).products;
+    assert.equal(product._id, prodB.id);
+    assert.equal(product.costPrice, undefined);
+  });
+
+  await t.test("list and detail caches expire at both offer boundaries", async (t) => {
+    const now = new Date("2026-07-01T08:00:00Z");
+    const startsAt = new Date(now.getTime() + 5_000);
+    const expiresAt = new Date(now.getTime() + 10_000);
+    t.mock.timers.enable({ apis: ["Date"], now });
+    await Offer.create({
+      title: "Scheduled Offer",
+      offerType: "product",
+      product: prodA._id,
+      discountPercentage: 20,
+      startDate: startsAt,
+      endDate: expiresAt,
+      isActive: true,
+    });
+    invalidateCatalogCache();
+    t.after(invalidateCatalogCache);
+    const listPath = `${origin}/api/products?category=${catIndoor.id}&sort=price-high`;
+    const detailPath = `${origin}/api/products/${prodA.id}`;
+
+    for (const [elapsed, expectedPrice] of [[0, 1000], [5_000, 800], [5_001, 1000]]) {
+      t.mock.timers.tick(elapsed);
+      const [list, detail] = await Promise.all([fetch(listPath), fetch(detailPath)]);
+      assert.equal((await list.json()).products[0].effectivePrice, expectedPrice);
+      assert.equal((await detail.json()).product.effectivePrice, expectedPrice);
+      assert.equal(list.headers.get("x-cache"), "MISS");
+      assert.equal(detail.headers.get("x-cache"), "MISS");
+      if (elapsed === 0) {
+        assert.equal(list.headers.get("expires"), startsAt.toUTCString());
+        assert.equal(detail.headers.get("expires"), startsAt.toUTCString());
+        assert.equal(list.headers.get("cache-control"), "public, max-age=5");
+        assert.equal(detail.headers.get("cache-control"), "public, max-age=5");
+      }
+      const hits = await Promise.all([fetch(listPath), fetch(detailPath)]);
+      for (const hit of hits) {
+        assert.equal(hit.headers.get("x-cache"), "HIT");
+        await hit.arrayBuffer();
+      }
+    }
+  });
 });

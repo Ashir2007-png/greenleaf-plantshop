@@ -12,6 +12,102 @@ function roundMoney(value) {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
 
+function nonNegativePaise(amount) {
+  return {
+    $max: [0, {
+      $floor: {
+        $add: [
+          { $multiply: [{ $convert: { input: amount, to: "double", onNull: 0, onError: 0 } }, 100] },
+          0.5,
+        ],
+      },
+    }],
+  };
+}
+
+async function aggregateRevenue(todayStart, tomorrowStart) {
+  const [revenue] = await Order.aggregate([
+    {
+      $match: {
+        status: { $in: RECOGNIZED_STATUSES },
+        "payment.status": { $nin: ["failed", "void"] },
+      },
+    },
+    { $project: { total: 1, createdAt: 1, returnHistory: 1, returnRequest: 1 } },
+    {
+      $set: {
+        approvedReturns: {
+          $filter: {
+            input: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ["$returnHistory", []] } }, 0] },
+                "$returnHistory",
+                [{ $ifNull: ["$returnRequest", {}] }],
+              ],
+            },
+            as: "record",
+            cond: { $eq: ["$$record.status", "approved"] },
+          },
+        },
+      },
+    },
+    {
+      $set: {
+        refunds: {
+          $reduce: {
+            input: "$approvedReturns",
+            initialValue: { paise: 0, seen: [] },
+            in: {
+              $let: {
+                vars: { requestId: { $ifNull: [{ $toString: "$$this.requestId" }, ""] } },
+                in: {
+                  $cond: [
+                    { $in: ["$$requestId", "$$value.seen"] },
+                    "$$value",
+                    {
+                      paise: { $add: ["$$value.paise", nonNegativePaise("$$this.refundAmount")] },
+                      seen: {
+                        $cond: [
+                          { $eq: ["$$requestId", ""] },
+                          "$$value.seen",
+                          { $concatArrays: ["$$value.seen", ["$$requestId"]] },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      $project: {
+        createdAt: 1,
+        netPaise: { $max: [0, { $subtract: [nonNegativePaise("$total"), "$refunds.paise"] }] },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        recognizedOrdersCount: { $sum: 1 },
+        totalRevenuePaise: { $sum: "$netPaise" },
+        todayRevenuePaise: {
+          $sum: {
+            $cond: [
+              { $and: [{ $gte: ["$createdAt", todayStart] }, { $lt: ["$createdAt", tomorrowStart] }] },
+              "$netPaise",
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  return revenue ?? { recognizedOrdersCount: 0, totalRevenuePaise: 0, todayRevenuePaise: 0 };
+}
+
 export async function getDashboardSummary() {
   try {
     const { year, month, day } = toIstDateParts(new Date());
@@ -24,7 +120,7 @@ export async function getDashboardSummary() {
       cancelledOrdersCount,
       pendingOrdersCount,
       returnedOrdersCount,
-      recognizedOrdersRaw,
+      revenue,
       netProfit,
       totalProductsCount,
       publishedProductsCount,
@@ -58,13 +154,7 @@ export async function getDashboardSummary() {
       Order.countDocuments({ status: "Cancelled" }),
       Order.countDocuments({ status: "Pending" }),
       Order.countDocuments({ status: "Returned" }),
-      Order.find({
-        status: { $in: RECOGNIZED_STATUSES },
-        "payment.status": { $nin: ["failed", "void"] },
-      })
-        .select("total createdAt returnRequest.status returnRequest.refundAmount returnHistory.requestId returnHistory.status returnHistory.refundAmount")
-        .batchSize(10000)
-        .lean(),
+      aggregateRevenue(todayStartIst, tomorrowStartIst),
       getNetProfitReport(),
       Product.countDocuments({ isDeleted: false }),
       Product.countDocuments({ isDeleted: false, isPublished: true, isBlocked: false }),
@@ -74,32 +164,9 @@ export async function getDashboardSummary() {
       User.countDocuments({ role: "customer", isBlocked: true }),
     ]);
 
-    const recognizedOrdersCount = recognizedOrdersRaw.length;
-    let totalRevenuePaise = 0;
-    let todayRevenuePaise = 0;
-    for (const order of recognizedOrdersRaw) {
-      let approvedReturnPaise = 0;
-      const seenReturnIds = new Set();
-      for (const rec of order.returnHistory || []) {
-        if (rec.status !== "approved") continue;
-        const rid = rec.requestId ? String(rec.requestId) : null;
-        if (rid && seenReturnIds.has(rid)) continue;
-        if (rid) seenReturnIds.add(rid);
-        approvedReturnPaise += Math.max(0, Math.round(Number(rec.refundAmount || 0) * 100));
-      }
-      if (!order.returnHistory?.length && order.returnRequest?.status === "approved") {
-        approvedReturnPaise += Math.max(0, Math.round(Number(order.returnRequest.refundAmount || 0) * 100));
-      }
-      const orderTotalPaise = Math.max(0, Math.round(Number(order.total || 0) * 100));
-      const netOrderPaise = Math.max(0, orderTotalPaise - approvedReturnPaise);
-      totalRevenuePaise += netOrderPaise;
-      const createdAt = order.createdAt ? new Date(order.createdAt) : null;
-      if (createdAt && createdAt >= todayStartIst && createdAt < tomorrowStartIst) {
-        todayRevenuePaise += netOrderPaise;
-      }
-    }
-    const totalRevenue = Math.round(totalRevenuePaise) / 100;
-    const todayRevenue = Math.round(todayRevenuePaise) / 100;
+    const { recognizedOrdersCount, totalRevenuePaise, todayRevenuePaise } = revenue;
+    const totalRevenue = totalRevenuePaise / 100;
+    const todayRevenue = todayRevenuePaise / 100;
     const avgOrderValue = recognizedOrdersCount > 0 ? roundMoney(totalRevenue / recognizedOrdersCount) : 0;
 
     const orderStats = {

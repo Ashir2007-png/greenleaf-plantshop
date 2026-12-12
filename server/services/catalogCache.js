@@ -10,6 +10,7 @@ let cachedProductCategoryTime = 0;
 let inFlightProductCategories = null;
 let cachedActiveOffersEntry = null;
 let inFlightActiveOffers = null;
+let offerTransitionTimer = null;
 
 const publicProductsCache = new Map();
 const inFlightProductsCache = new Map();
@@ -52,15 +53,16 @@ export function setInFlightProductCategories(promise) {
 
 export function getPublicProductsCacheEntry(cacheKey, now = Date.now()) {
   const cached = publicProductsCache.get(cacheKey);
-  if (cached && now - cached.time < CATALOG_CACHE_TTL) {
-    return cached.data;
+  if (cached && now < cached.expiresAt) {
+    return cached.payload;
   }
   return null;
 }
 
-export function setPublicProductsCacheEntry(cacheKey, data, generation) {
+export function setPublicProductsCacheEntry(cacheKey, payload, generation) {
   if (generation !== catalogGeneration) return;
-  publicProductsCache.set(cacheKey, { time: Date.now(), data });
+  const expiresAt = Math.min(Date.now() + CATALOG_CACHE_TTL, payload.offerTransitionAt);
+  publicProductsCache.set(cacheKey, { expiresAt, payload });
   if (publicProductsCache.size > 100) {
     const oldest = publicProductsCache.keys().next().value;
     publicProductsCache.delete(oldest);
@@ -83,15 +85,16 @@ export function deleteInFlightProductsPromise(key, promise) {
 
 export function getPublicProductDetailsCacheEntry(id, now = Date.now()) {
   const cached = publicProductDetailsCache.get(id);
-  if (cached && now - cached.time < CATALOG_CACHE_TTL) {
-    return cached.data;
+  if (cached && now < cached.expiresAt) {
+    return cached.payload;
   }
   return null;
 }
 
-export function setPublicProductDetailsCacheEntry(id, data, generation) {
+export function setPublicProductDetailsCacheEntry(id, payload, generation) {
   if (generation !== catalogGeneration) return;
-  publicProductDetailsCache.set(id, { time: Date.now(), data });
+  const expiresAt = Math.min(Date.now() + CATALOG_CACHE_TTL, payload.offerTransitionAt);
+  publicProductDetailsCache.set(id, { expiresAt, payload });
   if (publicProductDetailsCache.size > 200) {
     const oldest = publicProductDetailsCache.keys().next().value;
     publicProductDetailsCache.delete(oldest);
@@ -141,20 +144,37 @@ export function getCachedActiveOffersEntry(dbName = "default", now = Date.now())
     cachedActiveOffersEntry.dbName === dbName &&
     now < cachedActiveOffersEntry.validUntil
   ) {
-    return cachedActiveOffersEntry.offers;
+    return cachedActiveOffersEntry.snapshot;
   }
   return null;
 }
 
-export function setCachedActiveOffersEntry({ offers, dbName = "default", generation, validUntil }) {
+export function setCachedActiveOffersEntry({ snapshot, dbName = "default", generation }) {
   if (generation === catalogGeneration) {
     cachedActiveOffersEntry = {
-      offers,
+      snapshot,
       dbName,
       generation,
-      validUntil: Math.min(Date.now() + CATALOG_CACHE_TTL, validUntil ?? Date.now() + CATALOG_CACHE_TTL),
+      validUntil: Math.min(Date.now() + CATALOG_CACHE_TTL, snapshot.offerTransitionAt),
     };
+    scheduleOfferTransition(snapshot.offerTransitionAt);
   }
+}
+
+function scheduleOfferTransition(transitionAt) {
+  clearTimeout(offerTransitionTimer);
+  offerTransitionTimer = null;
+  if (!Number.isFinite(transitionAt)) return;
+
+  const remaining = transitionAt - Date.now();
+  offerTransitionTimer = setTimeout(() => {
+    if (Date.now() < transitionAt) {
+      scheduleOfferTransition(transitionAt);
+      return;
+    }
+    invalidateCatalogCache();
+  }, Math.max(1, Math.min(remaining, 2_147_483_647)));
+  offerTransitionTimer.unref();
 }
 
 export function getInFlightActiveOffers(key) {
@@ -167,6 +187,8 @@ export function setInFlightActiveOffers(key, promise) {
 
 export function invalidateCatalogCache() {
   catalogGeneration += 1;
+  clearTimeout(offerTransitionTimer);
+  offerTransitionTimer = null;
   cachedProductCategoryData = null;
   cachedProductCategoryTime = 0;
   inFlightProductCategories = null;

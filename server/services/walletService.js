@@ -33,6 +33,11 @@ export async function getOrCreateWallet(userId, session = null) {
   return wallet;
 }
 
+export async function getWalletBalance(userId) {
+  const wallet = await Wallet.findOne({ user: userId }).select("balance").lean();
+  return Math.round((Number(wallet?.balance) || 0) * 100) / 100;
+}
+
 export async function creditWallet({
   userId,
   amount,
@@ -198,11 +203,73 @@ export async function debitWallet({
   return updatedWallet;
 }
 
-export async function getMyWallet({ user }) {
+export async function getMyWallet({ user, query = {} }) {
   try {
     const userId = user?._id || user?.id;
     if (!userId) {
       return { status: 401, body: { message: "Authentication required" } };
+    }
+
+    const { page: rawPage, limit: rawLimit, type = "all" } = query;
+    if (rawPage !== undefined || rawLimit !== undefined || query.type !== undefined) {
+      const page = Number(rawPage ?? 1);
+      const limit = Number(rawLimit ?? 20);
+      const offset = (page - 1) * limit;
+      if (
+        !Number.isSafeInteger(page) || page < 1 || Array.isArray(rawPage) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || Array.isArray(rawLimit) ||
+        offset > 2_147_483_647 || !["all", "credit", "debit"].includes(type)
+      ) {
+        return { status: 400, body: { message: "Invalid wallet page, limit, or transaction type" } };
+      }
+
+      const allTransactions = { $ifNull: ["$transactions", []] };
+      const matchingTransactions = type === "all" ? allTransactions : {
+        $filter: {
+          input: allTransactions,
+          as: "entry",
+          cond: { $eq: ["$$entry.type", type] },
+        },
+      };
+      const [wallet] = await Wallet.aggregate([
+        { $match: { user: new mongoose.Types.ObjectId(userId) } },
+        {
+          $project: {
+            balance: 1,
+            currency: 1,
+            totalTransactions: { $size: allTransactions },
+            matchingTransactions,
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            balance: 1,
+            currency: 1,
+            totalTransactions: 1,
+            total: { $size: "$matchingTransactions" },
+            transactions: { $slice: ["$matchingTransactions", offset, limit] },
+          },
+        },
+      ]);
+      const total = wallet?.total ?? 0;
+      return {
+        status: 200,
+        body: {
+          success: true,
+          balance: Math.round((Number(wallet?.balance) || 0) * 100) / 100,
+          currency: wallet?.currency || "INR",
+          transactions: wallet?.transactions ?? [],
+          razorpayAvailable: razorpayAvailable(),
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / limit)),
+            totalTransactions: wallet?.totalTransactions ?? 0,
+          },
+        },
+      };
     }
 
     const wallet = await getOrCreateWallet(userId);

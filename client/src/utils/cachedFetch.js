@@ -23,7 +23,7 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
 
   if (ttlMs > 0 && cache.has(cacheKey)) {
     const entry = cache.get(cacheKey);
-    if (now - entry.time < ttlMs) {
+    if (now - entry.time < ttlMs && now < entry.expiresAt) {
       return entry.response.clone();
     }
     cache.delete(cacheKey);
@@ -41,7 +41,12 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
         : options;
       const response = await fetch(url, fetchOptions);
       if (response.ok && ttlMs > 0 && generation === cacheGeneration) {
-        cache.set(cacheKey, { time: Date.now(), response: response.clone() });
+        const expires = url.includes("/products") ? Date.parse(response.headers?.get?.("Expires")) : NaN;
+        cache.set(cacheKey, {
+          time: Date.now(),
+          expiresAt: Number.isFinite(expires) ? expires : Infinity,
+          response: response.clone(),
+        });
         if (cache.size > 150) {
           const oldestKey = cache.keys().next().value;
           cache.delete(oldestKey);

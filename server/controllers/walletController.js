@@ -1,7 +1,7 @@
 import * as walletService from "../services/walletService.js";
 
 export async function getMyWallet(req, res) {
-  const result = await walletService.getMyWallet({ user: req.user });
+  const result = await walletService.getMyWallet({ user: req.user, query: req.query });
   return res.status(result.status).json(result.body);
 }
 

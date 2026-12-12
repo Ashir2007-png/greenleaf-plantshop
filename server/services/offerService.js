@@ -1,8 +1,37 @@
 import Offer from "../models/Offer.js";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
-import { escapeRegex, parseIstEndDate, parseIstStartDate } from "../utils/catalog.js";
+import { catalogSearch, escapeRegex, parseIstEndDate, parseIstStartDate, queryText } from "../utils/catalog.js";
 import { invalidateCatalogCache } from "./catalogCache.js";
+
+export async function getOfferProductOptions({ page: rawPage = "1", q } = {}) {
+  const limit = 20;
+  const page = Number(rawPage);
+  const offset = (page - 1) * limit;
+  if (page < 1 || !Number.isSafeInteger(page) || !Number.isSafeInteger(offset)) {
+    return { status: 400, body: { message: "Enter a valid product page" } };
+  }
+
+  try {
+    const filter = { isDeleted: false };
+    const search = queryText(q);
+    if (search) filter.name = catalogSearch(search);
+
+    const products = await Product.find(filter)
+      .select("name price")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(offset)
+      .limit(limit + 1)
+      .lean();
+
+    return {
+      status: 200,
+      body: { products: products.slice(0, limit), hasMore: products.length > limit },
+    };
+  } catch {
+    return { status: 500, body: { message: "Could not load offer products" } };
+  }
+}
 
 export async function getAdminOffers({ page: rawPage = 1, limit: rawLimit = 10, search: rawSearch = "", type } = {}) {
   try {

@@ -233,12 +233,12 @@ export default function AdminCoupons({ refreshKey = 0 }) {
     if (!form.expiryDate) {
       nextErrors.expiryDate = "Expiry date is required.";
     }
-    if (!Number.isFinite(totalLimit) || totalLimit < 1) {
-      nextErrors.usageLimit = "Total usage limit must be at least 1.";
+    if (!Number.isSafeInteger(totalLimit) || totalLimit < 1) {
+      nextErrors.usageLimit = "Total usage limit must be a whole number of at least 1.";
     }
-    if (!Number.isFinite(perUserLimit) || perUserLimit < 1) {
-      nextErrors.userUsageLimit = "Limit per customer must be at least 1.";
-    } else if (Number.isFinite(totalLimit) && totalLimit >= 1 && perUserLimit > totalLimit) {
+    if (!Number.isSafeInteger(perUserLimit) || perUserLimit < 1) {
+      nextErrors.userUsageLimit = "Limit per customer must be a whole number of at least 1.";
+    } else if (!nextErrors.usageLimit && perUserLimit > totalLimit) {
       nextErrors.userUsageLimit = "Limit per customer cannot exceed total usage limit.";
     }
     return nextErrors;
@@ -677,6 +677,8 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                   <label className="gl-admin-form-label">Total Usage Limit</label>
                   <input
                     type="number"
+                    min="1"
+                    step="1"
                     value={form.usageLimit}
                     onChange={(e) => updateField("usageLimit", e.target.value)}
                     className={`gl-admin-form-input${fieldErrors.usageLimit ? " is-invalid" : ""}`}
@@ -691,6 +693,8 @@ export default function AdminCoupons({ refreshKey = 0 }) {
                   <label className="gl-admin-form-label">Limit Per Customer</label>
                   <input
                     type="number"
+                    min="1"
+                    step="1"
                     value={form.userUsageLimit}
                     onChange={(e) => updateField("userUsageLimit", e.target.value)}
                     className={`gl-admin-form-input${fieldErrors.userUsageLimit ? " is-invalid" : ""}`}

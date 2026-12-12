@@ -266,5 +266,36 @@ test(
     const dash2 = await dash2Res.json();
     // Recognized paid deliveries: o2 (800) plus GL-DASH-003 (400).
     assert.equal(dash2.cards.netProfit.documentedBasis.documentedNetProductSales, 1200);
+
+    const duplicateReturn = {
+      requestId: new mongoose.Types.ObjectId(),
+      status: "approved",
+      refundAmount: 10.45,
+    };
+    const refundOrders = [
+      { returnHistory: [duplicateReturn, duplicateReturn] },
+      { returnRequest: { status: "approved", refundAmount: 20.35 } },
+      { returnRequest: { status: "approved", refundAmount: 30.15 }, returnHistory: [{ status: "rejected" }] },
+    ];
+    await Order.collection.insertMany(refundOrders.map((returns, index) => ({
+      ...returns,
+      number: `GL-DASH-RETURN-${index}`,
+      user: cust1._id,
+      checkoutKey: `dash-return-${index}`,
+      status: "Confirmed",
+      payment: { method: "wallet", status: "paid" },
+      total: 90.55,
+      createdAt: new Date(),
+    })));
+
+    const revenueResponse = await fetch(`${origin}/admin/dashboard`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(revenueResponse.status, 200);
+    const revenue = (await revenueResponse.json()).cards.revenue;
+    assert.equal(revenue.recognizedOrdersCount, 6);
+    const expectedRevenueIncreasePaise = 9055 * 3 - 1045 - 2035;
+    assert.equal(Math.round((revenue.value - dash2.cards.revenue.value) * 100), expectedRevenueIncreasePaise);
+    assert.equal(Math.round((revenue.todayValue - dash2.cards.revenue.todayValue) * 100), expectedRevenueIncreasePaise);
   }
 );

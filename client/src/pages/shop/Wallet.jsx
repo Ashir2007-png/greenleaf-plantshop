@@ -3,6 +3,7 @@ import Header from "../../components/common/Header.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import { WALLET_API } from "../../config/api.js";
 import useOrderUpdates from "../../hooks/useOrderUpdates.js";
+import { notifyWalletUpdated } from "../../utils/cachedFetch.js";
 import { openRazorpayCheckout } from "../../utils/razorpayCheckout.js";
 import {
   clearAuthStorage,
@@ -13,10 +14,10 @@ import "./Wallet.css";
 
 export default function Wallet() {
   const [balance, setBalance] = useState(0);
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [ledger, setLedger] = useState(null);
+  const [requestError, setRequestError] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
   const [showTopupModal, setShowTopupModal] = useState(false);
   const [topupAmount, setTopupAmount] = useState("");
   const [topupLoading, setTopupLoading] = useState(false);
@@ -26,20 +27,16 @@ export default function Wallet() {
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
 
-  const loadWallet = useCallback(async ({ background = false } = {}) => {
+  const loadWallet = useCallback(() => {
     if (!token) return;
     walletRequestRef.current?.abort();
     const request = new AbortController();
     walletRequestRef.current = request;
-    if (!background) {
-      setLoading(true);
-      setError("");
-    }
-    try {
-      const res = await fetch(WALLET_API, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: request.signal,
-      });
+    const params = new URLSearchParams({ page, limit: 20, type: filter });
+    fetch(`${WALLET_API}?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: request.signal,
+    }).then(async (res) => {
       if (request.signal.aborted) return;
       if (res.status === 401) {
         clearAuthStorage();
@@ -50,85 +47,49 @@ export default function Wallet() {
       if (request.signal.aborted) return;
       if (res.ok && data.success) {
         setBalance(Math.round((Number(data.balance) || 0) * 100) / 100);
-        setTransactions(data.transactions || []);
-        setError("");
+        setLedger({
+          filter,
+          page,
+          transactions: data.transactions || [],
+          totalPages: data.pagination?.totalPages ?? 1,
+          totalTransactions: data.pagination?.totalTransactions ?? data.transactions?.length ?? 0,
+        });
+        setRequestError(null);
       } else {
-        setError(data.message || "Failed to load wallet");
+        setRequestError({ filter, page, message: data.message || "Failed to load wallet" });
       }
-    } catch {
-      if (!request.signal.aborted) setError("Network error while connecting to GreenLeaf Wallet");
-    } finally {
+    }).catch(() => {
+      if (!request.signal.aborted) {
+        setRequestError({ filter, page, message: "Network error while connecting to GreenLeaf Wallet" });
+      }
+    }).finally(() => {
       if (walletRequestRef.current === request) {
         walletRequestRef.current = null;
-        setLoading(false);
       }
-    }
-  }, [token]);
+    });
+  }, [token, page, filter]);
 
   useEffect(() => {
     if (!token) {
       window.location.href = "/login";
       return;
     }
-    walletRequestRef.current?.abort();
-    const request = new AbortController();
-    walletRequestRef.current = request;
-    async function initWallet() {
-      try {
-        const res = await fetch(WALLET_API, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: request.signal,
-        });
-        if (request.signal.aborted) return;
-        if (res.status === 401) {
-          clearAuthStorage();
-          window.location.replace("/login");
-          return;
-        }
-        const data = await res.json();
-        if (request.signal.aborted) return;
-        if (res.ok && data.success) {
-          setBalance(Math.round((Number(data.balance) || 0) * 100) / 100);
-          setTransactions(data.transactions || []);
-          setError("");
-        } else {
-          setError(data.message || "Failed to load wallet");
-        }
-      } catch {
-        if (!request.signal.aborted) setError("Network error while connecting to GreenLeaf Wallet");
-      } finally {
-        if (walletRequestRef.current === request) {
-          walletRequestRef.current = null;
-          setLoading(false);
-        }
-      }
-    }
-    initWallet();
+    loadWallet();
     return () => {
       walletRequestRef.current?.abort();
       walletRequestRef.current = null;
     };
-  }, [token]);
+  }, [token, loadWallet]);
 
-  useOrderUpdates(() => loadWallet({ background: true }));
+  useOrderUpdates(loadWallet);
 
   useEffect(() => {
     function handleWalletEvent(e) {
       const detail = e?.detail;
-      if (detail && detail.balance !== undefined) {
+      if (detail?.balance !== undefined) {
         setBalance(Math.round((Number(detail.balance) || 0) * 100) / 100);
-        if (Array.isArray(detail.transactions)) {
-          walletRequestRef.current?.abort();
-          walletRequestRef.current = null;
-          setTransactions(detail.transactions);
-          setLoading(false);
-          setError("");
-        } else {
-          loadWallet();
-        }
-      } else {
-        loadWallet();
       }
+      loadWallet();
     }
     function handleStorageSync(e) {
       if (e.key === "greenleaf_wallet_sync") {
@@ -198,8 +159,7 @@ export default function Wallet() {
 
               const verifyData = await verifyRes.json();
               if (verifyRes.ok && verifyData.success) {
-                setBalance(Math.round((Number(verifyData.balance) || 0) * 100) / 100);
-                setTransactions(verifyData.transactions || []);
+                notifyWalletUpdated({ balance: verifyData.balance });
                 setShowTopupModal(false);
                 setTopupAmount("");
                 setFeedbackDialog({
@@ -255,11 +215,16 @@ export default function Wallet() {
     }
   }
 
-  const filteredTransactions = transactions.filter((t) => {
-    if (filter === "credit") return t.type === "credit";
-    if (filter === "debit") return t.type === "debit";
-    return true;
-  });
+  function changeFilter(nextFilter) {
+    setFilter(nextFilter);
+    setPage(1);
+  }
+
+  const currentLedger = ledger?.filter === filter && ledger.page === page ? ledger : null;
+  const error = requestError?.filter === filter && requestError.page === page ? requestError.message : "";
+  const loading = !currentLedger && !error;
+  const transactions = currentLedger?.transactions ?? [];
+  const totalPages = ledger?.filter === filter ? ledger.totalPages : 1;
 
   return (
     <div className="gl-wallet-page">
@@ -286,7 +251,7 @@ export default function Wallet() {
             <div className="gl-wallet-card-middle">
               <div className="gl-wallet-balance-label">Available Balance</div>
               <div className="gl-wallet-balance-num">
-                {loading
+                {loading && !ledger
                   ? "..."
                   : `₹${(Math.round((Number(balance) || 0) * 100) / 100).toLocaleString("en-IN", {
                       minimumFractionDigits: 2,
@@ -340,30 +305,35 @@ export default function Wallet() {
             <button
               type="button"
               className={`gl-wallet-filter-pill ${filter === "all" ? "active" : ""}`}
-              onClick={() => setFilter("all")}
+              aria-pressed={filter === "all"}
+              onClick={() => changeFilter("all")}
             >
-              All ({transactions.length})
+              {ledger ? `All (${ledger.totalTransactions})` : "All"}
             </button>
             <button
               type="button"
               className={`gl-wallet-filter-pill ${filter === "credit" ? "active" : ""}`}
-              onClick={() => setFilter("credit")}
+              aria-pressed={filter === "credit"}
+              onClick={() => changeFilter("credit")}
             >
               Credits
             </button>
             <button
               type="button"
               className={`gl-wallet-filter-pill ${filter === "debit" ? "active" : ""}`}
-              onClick={() => setFilter("debit")}
+              aria-pressed={filter === "debit"}
+              onClick={() => changeFilter("debit")}
             >
               Debits
             </button>
           </div>
         </div>
 
-        {error && <div style={{ color: "#dc2626", marginBottom: "16px" }}>{error}</div>}
+        {error && <div role="alert" style={{ color: "#dc2626", marginBottom: "16px" }}>{error}</div>}
 
-        {filteredTransactions.length === 0 ? (
+        {loading ? (
+          <p className="gl-wallet-ledger-loading" role="status">Loading transactions…</p>
+        ) : transactions.length === 0 && !error ? (
           <div className="gl-wallet-empty">
             <svg
               className="gl-wallet-empty-icon"
@@ -380,9 +350,9 @@ export default function Wallet() {
               Any refund credits or wallet checkout debits will appear here in real time.
             </div>
           </div>
-        ) : (
+        ) : transactions.length > 0 && (
           <div className="gl-wallet-tx-table">
-            {filteredTransactions.map((tx, idx) => (
+            {transactions.map((tx, idx) => (
               <div key={tx._id || idx} className="gl-wallet-tx-item">
                 <div className="gl-wallet-tx-left">
                   <div className={`gl-wallet-tx-icon-wrap ${tx.type}`}>
@@ -422,6 +392,27 @@ export default function Wallet() {
               </div>
             ))}
           </div>
+        )}
+        {totalPages > 1 && (
+          <nav className="gl-wallet-pagination" aria-label="Wallet transaction pages">
+            <button
+              type="button"
+              className="gl-wallet-filter-pill"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">Page {page} of {totalPages}</span>
+            <button
+              type="button"
+              className="gl-wallet-filter-pill"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </button>
+          </nav>
         )}
       </main>
 

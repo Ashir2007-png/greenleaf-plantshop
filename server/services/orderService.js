@@ -30,7 +30,7 @@ import {
   validSignature,
   verifyRazorpayPaymentSignature,
 } from "../utils/razorpay.js";
-import { creditWallet, debitWallet, getOrCreateWallet } from "./walletService.js";
+import { creditWallet, debitWallet, getWalletBalance } from "./walletService.js";
 import {
   activeItemQuantity,
   returnedQuantities,
@@ -2254,10 +2254,10 @@ export async function getCheckoutPreview({ user, params }) {
       ? readBuyNowTotals(productId, quantity)
       : readCheckoutCart(user._id, null, selectedProductIds).then((r) => r.totals);
 
-    const [totals, addresses, wallet] = await Promise.all([
+    const [totals, addresses, walletBalance] = await Promise.all([
       totalsPromise,
       Address.find({ userId: user._id }).sort({ isDefault: -1, createdAt: -1 }).lean(),
-      getOrCreateWallet(user._id),
+      getWalletBalance(user._id),
     ]);
 
     const enabled = razorpayAvailable();
@@ -2267,7 +2267,7 @@ export async function getCheckoutPreview({ user, params }) {
         ...totals,
         taxRate: TAX_RATE,
         addresses,
-        walletBalance: Math.round((Number(wallet.balance) || 0) * 100) / 100,
+        walletBalance,
         razorpayEnabled: enabled,
         keyId: enabled ? process.env.RAZORPAY_KEY_ID : null,
         isBuyNow: isDirectBuy,

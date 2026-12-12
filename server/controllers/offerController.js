@@ -2,6 +2,11 @@ import * as offerService from "../services/offerService.js";
 
 export const { getBestActiveOfferForProduct, getBestActiveOffersForProducts } = offerService;
 
+export async function getOfferProductOptions(req, res) {
+  const result = await offerService.getOfferProductOptions(req.query);
+  return res.status(result.status).json(result.body);
+}
+
 export async function getAdminOffers(req, res) {
   const result = await offerService.getAdminOffers({
     page: req.query?.page,

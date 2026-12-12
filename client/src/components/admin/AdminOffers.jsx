@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "../common/Modal.jsx";
 import useDebouncedSearch from "../../hooks/useDebouncedSearch.js";
-import { ADMIN_OFFERS_API, ADMIN_PRODUCTS_API, PRODUCTS_API, CATEGORIES_API } from "../../config/api.js";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
+import { ADMIN_OFFERS_API, CATEGORIES_API } from "../../config/api.js";
 import { getAuthToken } from "../../utils/auth.js";
 import "./AdminCoupons.css";
 import "./AdminOffers.css";
@@ -30,7 +31,11 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   const [typeFilter, setTypeFilter] = useState("all");
   const [totalPages, setTotalPages] = useState(1);
 
-  const [availableProducts, setAvailableProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState("");
+  const debouncedProductSearch = useDebouncedValue(productSearch.trim());
+  const [productPage, setProductPage] = useState(1);
+  const [productResult, setProductResult] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [availableCategories, setAvailableCategories] = useState([]);
 
   const [showModal, setShowModal] = useState(false);
@@ -51,6 +56,13 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   });
 
   const token = propToken || (typeof window !== "undefined" ? getAuthToken() : null);
+  const productQuery = new URLSearchParams({ q: debouncedProductSearch, page: String(productPage) }).toString();
+  const productSearchReady = productSearch.trim() === debouncedProductSearch;
+  const productResultIsCurrent = productResult?.query === productQuery && productSearchReady;
+  const availableProducts = productResultIsCurrent ? productResult.products : [];
+  const productOptions = selectedProduct && !availableProducts.some((p) => p._id === selectedProduct._id)
+    ? [selectedProduct, ...availableProducts]
+    : availableProducts;
 
   const fetchOffers = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -139,50 +151,52 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
   }, [token, page, activeSearch, typeFilter, refreshKey]);
 
   useEffect(() => {
-    async function loadSelectOptions() {
+    if (!showModal || form.offerType !== "product" || !token || !productSearchReady) return;
+    const controller = new AbortController();
+    async function loadProducts() {
       try {
-        const productsEndpoint = token ? ADMIN_PRODUCTS_API : PRODUCTS_API;
-        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-        const [firstProdRes, catRes] = await Promise.all([
-          fetch(`${productsEndpoint}?limit=100&page=1`, { headers }),
-          fetch(CATEGORIES_API),
-        ]);
-        if (firstProdRes.ok) {
-          const firstData = await firstProdRes.json();
-          let allProducts = firstData.products || [];
-          const totalPagesCount = Math.max(1, Number(firstData.totalPages) || 1);
-          if (totalPagesCount > 1) {
-            const restPages = await Promise.all(
-              Array.from({ length: totalPagesCount - 1 }, (_, i) =>
-                fetch(`${productsEndpoint}?limit=100&page=${i + 2}`, { headers })
-                  .then((r) => (r.ok ? r.json() : { products: [] }))
-                  .catch(() => ({ products: [] }))
-              )
-            );
-            for (const pageData of restPages) {
-              if (Array.isArray(pageData.products)) {
-                allProducts = allProducts.concat(pageData.products);
-              }
-            }
-          }
-          setAvailableProducts(allProducts.filter((p) => !p.isDeleted));
+        const response = await fetch(`${ADMIN_OFFERS_API}/product-options?${productQuery}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not load offer products");
+        if (!controller.signal.aborted) {
+          setProductResult({ query: productQuery, products: data.products, hasMore: data.hasMore });
         }
-        if (catRes.ok) {
-          const catData = await catRes.json();
-          setAvailableCategories(catData.categories || catData || []);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setProductResult({ query: productQuery, products: [], error: err.message });
         }
-      } catch {}
+      }
     }
-    loadSelectOptions();
-  }, [token]);
+    loadProducts();
+    return () => controller.abort();
+  }, [showModal, form.offerType, productQuery, productSearchReady, token]);
+
+  useEffect(() => {
+    if (!showModal || form.offerType !== "category") return;
+    const controller = new AbortController();
+    fetch(CATEGORIES_API, { signal: controller.signal })
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => {
+        if (!controller.signal.aborted && data) setAvailableCategories(data.categories || data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [showModal, form.offerType]);
 
   function handleOpenCreate() {
     setEditingOffer(null);
+    setProductSearch("");
+    setProductPage(1);
+    setProductResult(null);
+    setSelectedProduct(null);
     setForm({
       title: "",
       offerType: "product",
       discountPercentage: "",
-      product: availableProducts[0]?._id || "",
+      product: "",
       category: availableCategories[0]?._id || "",
       endDate: "",
     });
@@ -192,6 +206,10 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
 
   function handleOpenEdit(o) {
     setEditingOffer(o);
+    setProductSearch("");
+    setProductPage(1);
+    setProductResult(null);
+    setSelectedProduct(o.product?._id ? o.product : null);
     const end = toIstDateInput(o.endDate);
     setForm({
       title: o.title,
@@ -585,20 +603,55 @@ export default function AdminOffers({ token: propToken, refreshKey = 0 }) {
 
               {form.offerType === "product" && (
                 <div className="gl-admin-form-group">
-                  <label className="gl-admin-form-label">Target Plant Product *</label>
+                  <label htmlFor="offer-product-search" className="gl-admin-form-label">Find a product</label>
+                  <input
+                    id="offer-product-search"
+                    type="search"
+                    maxLength={120}
+                    className="gl-admin-form-input"
+                    value={productSearch}
+                    onChange={(event) => {
+                      setProductSearch(event.target.value);
+                      setProductPage(1);
+                    }}
+                  />
+                  <label htmlFor="offer-target-product" className="gl-admin-form-label">Target Plant Product *</label>
                   <select
+                    id="offer-target-product"
                     value={form.product}
-                    onChange={(e) => setForm({ ...form, product: e.target.value })}
+                    onChange={(event) => {
+                      const productId = event.target.value;
+                      setSelectedProduct(productOptions.find((p) => p._id === productId) ?? null);
+                      setForm((previous) => ({ ...previous, product: productId }));
+                    }}
                     className="gl-admin-form-input"
                     required
                   >
                     <option value="">Select a product...</option>
-                    {availableProducts.map((p) => (
+                    {productOptions.map((p) => (
                       <option key={p._id} value={p._id}>
                         {p.name} (₹{p.price})
                       </option>
                     ))}
                   </select>
+                  {!productResultIsCurrent && <span role="status">Loading products…</span>}
+                  {productResultIsCurrent && productResult.error && <span role="alert">{productResult.error}</span>}
+                  {productResultIsCurrent && !productResult.error && !availableProducts.length && (
+                    <span role="status">No products found.</span>
+                  )}
+                  {(productPage > 1 || (productResultIsCurrent && productResult.hasMore)) && (
+                    <div className="gl-admin-pagination-controls">
+                      <button type="button" className="gl-admin-page-nav-btn" disabled={productPage === 1}
+                        onClick={() => setProductPage((previous) => previous - 1)}>
+                        Previous products
+                      </button>
+                      <button type="button" className="gl-admin-page-nav-btn"
+                        disabled={!productResultIsCurrent || !productResult.hasMore}
+                        onClick={() => setProductPage((previous) => previous + 1)}>
+                        Next products
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

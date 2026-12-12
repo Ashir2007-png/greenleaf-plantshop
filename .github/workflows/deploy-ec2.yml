@@ -21,12 +21,33 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install client dependencies and build
+      - name: Install test dependencies
+        run: |
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Start an isolated MongoDB replica set
+        run: |
+          set -euo pipefail
+          docker run --detach --name greenleaf-test-mongo --publish 127.0.0.1:27017:27017 \
+            mongo:8.0 --bind_ip_all --replSet greenleafTest
+          timeout 45 bash -c 'until docker exec greenleaf-test-mongo mongosh --quiet --eval "db.adminCommand({ping:1})" >/dev/null 2>&1; do sleep 1; done'
+          docker exec greenleaf-test-mongo mongosh --quiet \
+            --eval 'rs.initiate({_id:"greenleafTest", members:[{_id:0, host:"127.0.0.1:27017"}]})'
+          timeout 45 bash -c 'until docker exec greenleaf-test-mongo mongosh --quiet --eval "if (!db.hello().isWritablePrimary) quit(1)" >/dev/null 2>&1; do sleep 1; done'
+
+      - name: Install Chromium for browser tests
+        working-directory: client
+        run: npx --no-install playwright-core install --with-deps chromium
+
+      - name: Run backend, frontend and browser tests
         env:
+          GREENLEAF_ORDERS_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=greenleafTest
+          GREENLEAF_WALLET_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=greenleafTest
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '87327560918-as0fg8c6nuashhnpdv0jsve88t44e3gf.apps.googleusercontent.com' }}
         run: |
-          npm --prefix client ci
-          npm --prefix client run build
+          npm test
+          NODE_ENV=test npm --prefix client run test:browser
 
       - name: Activate warmed release
         env:

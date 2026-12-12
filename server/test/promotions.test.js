@@ -4,6 +4,27 @@ import { applyOfferToProduct } from "../utils/catalog.js";
 import { topupWallet } from "../controllers/walletController.js";
 import { validateCoupon } from "../controllers/couponController.js";
 import Coupon from "../models/Coupon.js";
+import { createCoupon, updateCoupon } from "../services/couponService.js";
+
+test("coupon creation and updates reject fractional usage limits", async (t) => {
+  const coupon = {
+    discountType: "percentage", discountValue: 10, usageLimit: 100, userUsageLimit: 1,
+    save() { assert.fail("An invalid limit must not be saved"); },
+  };
+  t.mock.method(Coupon, "findOne", (filter) => filter.code
+    ? { select: () => ({ lean: async () => null }) }
+    : Promise.resolve(coupon));
+  t.mock.method(Coupon, "create", async () => assert.fail("An invalid coupon must not be created"));
+
+  for (const usageLimits of [{ usageLimit: "1.9" }, { userUsageLimit: 1.9 }]) {
+    const creation = await createCoupon({ code: "WHOLE", discountValue: 10, ...usageLimits });
+    const update = await updateCoupon({ id: "coupon-id", ...usageLimits });
+    for (const response of [creation, update]) {
+      assert.equal(response.status, 400);
+      assert.match(response.body.message, /whole number/);
+    }
+  }
+});
 
 test("coupon validation returns the payable breakdown used for checkout", async (t) => {
   const originalFindOne = Coupon.findOne;

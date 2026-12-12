@@ -129,7 +129,7 @@ export default function Orders({ orderId = null }) {
 
   const loadWalletSummary = useCallback(async (signal) => {
     try {
-      const data = await apiFetch(WALLET_API, { signal });
+      const data = await apiFetch(`${WALLET_API}?limit=3`, { signal });
       if (!signal?.aborted && data?.success) {
         setWalletSummary({
           balance: Math.round((Number(data.balance) || 0) * 100) / 100,

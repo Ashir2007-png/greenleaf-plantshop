@@ -45,6 +45,23 @@ import {
 export { invalidateCatalogCache };
 
 const MAX_PRODUCT_IMAGES = 12;
+const PRODUCT_NAME_COLLATION = { locale: "en", strength: 2 };
+const HAS_BASE_DISCOUNT = { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] };
+const BASE_EFFECTIVE_PRICE = { $cond: [HAS_BASE_DISCOUNT, "$discountPrice", "$price"] };
+
+function publicProductResponse(payload, cacheStatus, maxAge, staleWindow) {
+  const { data, offerTransitionAt } = payload;
+  const headers = { "X-Cache": cacheStatus };
+  if (Number.isFinite(offerTransitionAt)) {
+    const secondsUntilTransition = Math.max(0, Math.floor((offerTransitionAt - Date.now()) / 1000));
+    maxAge = Math.min(maxAge, secondsUntilTransition);
+    staleWindow = Math.min(staleWindow, secondsUntilTransition - maxAge);
+    headers.Expires = new Date(offerTransitionAt).toUTCString();
+  }
+  headers["Cache-Control"] = `public, max-age=${maxAge}`;
+  if (staleWindow > 0) headers["Cache-Control"] += `, stale-while-revalidate=${staleWindow}`;
+  return { status: 200, headers, body: data };
+}
 
 async function fetchActiveCatalogOffers(nowDate = new Date()) {
   const nowMs = nowDate.getTime();
@@ -82,13 +99,9 @@ async function fetchActiveCatalogOffers(nowDate = new Date()) {
         }
       }
 
-      setCachedActiveOffersEntry({
-        offers: active,
-        dbName,
-        generation,
-        validUntil: nextTransitionMs,
-      });
-      return active;
+      const snapshot = { offers: active, offerTransitionAt: nextTransitionMs };
+      setCachedActiveOffersEntry({ snapshot, dbName, generation });
+      return snapshot;
     })();
     setInFlightActiveOffers(inFlightKey, pending);
     const clear = () => {
@@ -614,22 +627,31 @@ function buildSwitchExpression(fieldPath, entries, idField) {
 
 async function computePublicProductsPayload({ requestedPage, limit, search, category, minPrice, maxPrice, sort }) {
   const nowDate = new Date();
-  const [categoryData, activeOffers] = await Promise.all([
+  const priceSort = ["price-low", "price_asc", "price-high", "price_desc"].includes(sort);
+  const isNameSort = ["name-asc", "name_asc", "name-desc", "name_desc"].includes(sort);
+  const priceRange = {};
+  if (Number.isFinite(minPrice)) priceRange.$gte = minPrice;
+  if (Number.isFinite(maxPrice)) priceRange.$lte = maxPrice;
+  const hasPriceRange = Object.keys(priceRange).length > 0;
+  const needsPriceQuery = priceSort || hasPriceRange;
+  const [categoryData, { offers: activeOffers, offerTransitionAt }, discountedProduct] = await Promise.all([
     getCachedCategoryData(visibleProducts),
     fetchActiveCatalogOffers(nowDate),
+    needsPriceQuery ? Product.exists({ ...visibleProducts, discountPrice: { $gt: 0 } }) : null,
   ]);
 
   const { categoryIds, categoryMap, availableCategories } = categoryData;
+  const emptyPage = { data: { products: [], total: 0, page: 1, totalPages: 1, limit, availableCategories }, offerTransitionAt };
   const offerIndex = indexCatalogOffers(activeOffers);
 
   let matchedCategoryId = null;
   if (category) {
     matchedCategoryId = categoryIds.find((id) => String(id) === category.toLowerCase()) || null;
     if (!matchedCategoryId) {
-      return { products: [], total: 0, page: 1, totalPages: 1, limit, availableCategories };
+      return emptyPage;
     }
   } else if (!categoryIds.length) {
-    return { products: [], total: 0, page: 1, totalPages: 1, limit, availableCategories };
+    return emptyPage;
   }
 
   const filter = {
@@ -642,13 +664,14 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
     filter.$or = [{ name: pattern }, { description: pattern }];
   }
 
-  const priceSort = ["price-low", "price_asc", "price-high", "price_desc"].includes(sort);
-  const isNameSort = ["name-asc", "name_asc", "name-desc", "name_desc"].includes(sort);
-  const hasPriceRange = Number.isFinite(minPrice) || Number.isFinite(maxPrice);
+  // A normal index can serve price filters and sorting when effective price equals list price.
+  const needsComputedPrice = needsPriceQuery && (activeOffers.length > 0 || Boolean(discountedProduct));
+  if (hasPriceRange && !needsComputedPrice) filter.price = priceRange;
 
   let sortOptions = { createdAt: -1, _id: -1 };
   if (priceSort) {
-    sortOptions = { effectivePrice: ["price-low", "price_asc"].includes(sort) ? 1 : -1, ...sortOptions };
+    const priceField = needsComputedPrice ? "effectivePrice" : "price";
+    sortOptions = { [priceField]: ["price-low", "price_asc"].includes(sort) ? 1 : -1, ...sortOptions };
   } else if (isNameSort) {
     sortOptions = { name: ["name-asc", "name_asc"].includes(sort) ? 1 : -1, ...sortOptions };
   }
@@ -658,38 +681,25 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
   let page = 1;
   let results = [];
 
-  if (!priceSort && !hasPriceRange) {
-    const findSkip = (requestedPage - 1) * limit;
-    let listQuery = Product.find(filter, { images: { $slice: 4 } })
-      .sort(sortOptions)
-      .skip(findSkip)
-      .limit(limit)
-      .lean();
-    if (isNameSort) {
-      listQuery = listQuery.collation({ locale: "en", strength: 2 });
-    }
+  if (!needsComputedPrice) {
+    const findPage = (pageNumber) => {
+      const listQuery = Product.find(filter, { images: { $slice: 4 } })
+        .sort(sortOptions)
+        .skip((pageNumber - 1) * limit)
+        .limit(limit)
+        .lean();
+      return isNameSort ? listQuery.collation(PRODUCT_NAME_COLLATION) : listQuery;
+    };
 
     const [docCount, initialList] = await Promise.all([
       Product.countDocuments(filter),
-      listQuery,
+      findPage(requestedPage),
     ]);
     total = docCount;
     totalPages = Math.max(1, Math.ceil(total / limit));
     page = Math.min(requestedPage, totalPages);
 
-    if (total > 0 && requestedPage > totalPages) {
-      let clampedListQuery = Product.find(filter, { images: { $slice: 4 } })
-        .sort(sortOptions)
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean();
-      if (isNameSort) {
-        clampedListQuery = clampedListQuery.collation({ locale: "en", strength: 2 });
-      }
-      results = await clampedListQuery;
-    } else {
-      results = initialList;
-    }
+    results = total > 0 && requestedPage > totalPages ? await findPage(page) : initialList;
   } else {
     const pipeline = [{ $match: filter }, { $unset: "costPrice" }];
     if (activeOffers.length > 100) {
@@ -725,13 +735,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
         },
         {
           $set: {
-            baseEffectivePrice: {
-              $cond: [
-                { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
-                "$discountPrice",
-                "$price",
-              ],
-            },
+            baseEffectivePrice: BASE_EFFECTIVE_PRICE,
             offerDiscountPct: {
               $ifNull: [{ $arrayElemAt: ["$matchedOffer.discountPercentage", 0] }, 0],
             },
@@ -754,13 +758,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
 
       pipeline.push({
         $set: {
-          baseEffectivePrice: {
-            $cond: [
-              { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
-              "$discountPrice",
-              "$price",
-            ],
-          },
+          baseEffectivePrice: BASE_EFFECTIVE_PRICE,
           offerDiscountPct: offerDiscountPctExpr,
         },
       });
@@ -802,10 +800,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
       }
     );
 
-    const priceRange = {};
-    if (Number.isFinite(minPrice)) priceRange.$gte = minPrice;
-    if (Number.isFinite(maxPrice)) priceRange.$lte = maxPrice;
-    if (Object.keys(priceRange).length) {
+    if (hasPriceRange) {
       pipeline.push({ $match: { effectivePrice: priceRange } });
     }
 
@@ -821,7 +816,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
 
     let aggQuery = Product.aggregate([...pipeline, { $facet: facetStages }]);
     if (isNameSort) {
-      aggQuery = aggQuery.collation({ locale: "en", strength: 2 });
+      aggQuery = aggQuery.collation(PRODUCT_NAME_COLLATION);
     }
 
     const [aggResult] = await aggQuery;
@@ -839,7 +834,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
         { $set: { images: { $slice: [{ $ifNull: ["$images", []] }, 4] } } },
       ]);
       if (isNameSort) {
-        clampedQuery = clampedQuery.collation({ locale: "en", strength: 2 });
+        clampedQuery = clampedQuery.collation(PRODUCT_NAME_COLLATION);
       }
       results = await clampedQuery;
     }
@@ -860,7 +855,7 @@ async function computePublicProductsPayload({ requestedPage, limit, search, cate
     };
   });
 
-  return { products, total, page, totalPages, limit, availableCategories };
+  return { data: { products, total, page, totalPages, limit, availableCategories }, offerTransitionAt };
 }
 
 export async function getPublicProducts(query = {}) {
@@ -889,14 +884,7 @@ export async function getPublicProducts(query = {}) {
     const cacheKey = `${requestedPage}:${limit}:${search}:${category}:${Number.isFinite(minPrice) ? minPrice : ""}:${Number.isFinite(maxPrice) ? maxPrice : ""}:${sort}`;
     const cachedData = getPublicProductsCacheEntry(cacheKey);
     if (cachedData) {
-      return {
-        status: 200,
-        headers: {
-          "Cache-Control": "public, max-age=15, stale-while-revalidate=60",
-          "X-Cache": "HIT",
-        },
-        body: cachedData,
-      };
+      return publicProductResponse(cachedData, "HIT", 15, 60);
     }
 
     const inFlightKey = `${generation}:${cacheKey}`;
@@ -917,16 +905,9 @@ export async function getPublicProducts(query = {}) {
     }
 
     const responsePayload = await pending;
+    if (Date.now() >= responsePayload.offerTransitionAt) return getPublicProducts(query);
     setPublicProductsCacheEntry(cacheKey, responsePayload, generation);
-
-    return {
-      status: 200,
-      headers: {
-        "Cache-Control": "public, max-age=15, stale-while-revalidate=60",
-        "X-Cache": "MISS",
-      },
-      body: responsePayload,
-    };
+    return publicProductResponse(responsePayload, "MISS", 15, 60);
   } catch {
     return { status: 500, body: { message: "Could not fetch products" } };
   }
@@ -941,14 +922,7 @@ export async function getPublicProductDetails({ id } = {}) {
 
     const cachedData = getPublicProductDetailsCacheEntry(id);
     if (cachedData) {
-      return {
-        status: 200,
-        headers: {
-          "Cache-Control": "public, max-age=30, stale-while-revalidate=120",
-          "X-Cache": "HIT",
-        },
-        body: cachedData,
-      };
+      return publicProductResponse(cachedData, "HIT", 30, 120);
     }
 
     const inFlightKey = `${generation}:${id}`;
@@ -956,7 +930,7 @@ export async function getPublicProductDetails({ id } = {}) {
     if (!pending) {
       pending = (async () => {
         const nowDate = new Date();
-        const [productDocs, activeOffers] = await Promise.all([
+        const [productDocs, { offers: activeOffers, offerTransitionAt }] = await Promise.all([
           Product.aggregate([
             { $match: { _id: new Types.ObjectId(id), ...visibleProducts } },
             { $limit: 1 },
@@ -1038,7 +1012,7 @@ export async function getPublicProductDetails({ id } = {}) {
           };
         });
 
-        return { product, relatedProducts };
+        return { data: { product, relatedProducts }, offerTransitionAt };
       })();
 
       setInFlightProductDetailsPromise(inFlightKey, pending);
@@ -1051,16 +1025,9 @@ export async function getPublicProductDetails({ id } = {}) {
       return { status: 404, body: { message: "Product is currently unavailable or does not exist" } };
     }
 
+    if (Date.now() >= responsePayload.offerTransitionAt) return getPublicProductDetails({ id });
     setPublicProductDetailsCacheEntry(id, responsePayload, generation);
-
-    return {
-      status: 200,
-      headers: {
-        "Cache-Control": "public, max-age=30, stale-while-revalidate=120",
-        "X-Cache": "MISS",
-      },
-      body: responsePayload,
-    };
+    return publicProductResponse(responsePayload, "MISS", 30, 120);
   } catch {
     return { status: 500, body: { message: "Could not load product details" } };
   }

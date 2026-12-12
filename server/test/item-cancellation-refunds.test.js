@@ -549,44 +549,47 @@ test(
     assert.equal(whReplay.status, 200);
     assert.equal((await Wallet.findOne({ user: customer._id }).lean()).balance, 5630);
 
-    // 4. Verify cumulative refund protection across partial wallet cancel + full Razorpay gateway cancel!
-    // rzpPaidOrder paid ₹624 originally, ₹315 already credited to Wallet -> gateway refund for remaining active item must be strictly ₹309 (30900 paise), NEVER ₹624!
-    let requestedGatewayRefundAmountPaise = null;
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init) => {
-      if (String(url).includes("api.razorpay.com/v1/payments/") && String(url).endsWith("/refund")) {
-        const parsedBody = JSON.parse(init.body);
-        const paymentIdMatch = String(url).match(/\/payments\/([^/]+)\/refund$/);
-        requestedGatewayRefundAmountPaise = parsedBody.amount;
-        return new Response(
-          JSON.stringify({
-            id: "rfnd_partialrem1",
-            payment_id: paymentIdMatch?.[1] || rzpPaidOrder.payment.gatewayPaymentId,
-            status: "processed",
-            amount: parsedBody.amount,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
+    // 4. Cancelling the remainder credits exactly ₹309 to the wallet after the first ₹315 credit.
+    const walletBeforeRemainder = (await Wallet.findOne({ user: customer._id }).lean()).balance;
+    const fetchBeforeRemainder = globalThis.fetch;
+    let remainderGatewayCalls = 0;
+    const gatewayRefundSpy = t.mock.method(globalThis, "fetch", (url, init) => {
+      if (String(url) === `https://api.razorpay.com/v1/payments/${rzpPaidOrder.payment.gatewayPaymentId}/refund`) {
+        remainderGatewayCalls++;
+        return Promise.reject(new Error("Unexpected gateway refund for a wallet-credit cancellation"));
       }
-      return prevFetch(url, init);
-    };
+      return fetchBeforeRemainder(url, init);
+    });
     try {
-      const restCancelRes = await apiJson(origin, `/orders/${rzpPaidOrder._id}/cancel`, {
+      const cancelRemainder = () => apiJson(origin, `/orders/${rzpPaidOrder._id}/cancel`, {
         method: "POST",
         user: customer,
         body: { reason: "Cancel remainder" },
       });
-      assert.equal(restCancelRes.status, 200);
-      assert.equal(requestedGatewayRefundAmountPaise, 30900);
-      assert.equal(restCancelRes.data.order.payment.refundStatus, "processed");
-      const mixedOrder = await Order.findById(rzpPaidOrder._id).lean();
-      assert.equal(mixedOrder.walletRefundedTotal, 315);
-      assert.equal(mixedOrder.payment.refundedAmount, 309);
-      assert.equal(mixedOrder.refundedAmount, 624);
-      const mixedPdf = await buildInvoicePdfBuffer(mixedOrder);
-      assert.equal(mixedPdf.subarray(0, 4).toString(), "%PDF");
+      const cancellationResponses = await Promise.all([cancelRemainder(), cancelRemainder()]);
+      assert.ok(cancellationResponses.every((response) => response.status === 200));
+      assert.equal(remainderGatewayCalls, 0);
+
+      const cancelledOrder = await Order.findById(rzpPaidOrder._id).lean();
+      assert.equal(cancelledOrder.status, "Cancelled");
+      assert.equal(cancelledOrder.payment.refundStatus, "processed");
+      assert.equal(cancelledOrder.payment.status, "refunded");
+      assert.equal(cancelledOrder.payment.refundedAmount || 0, 0);
+      assert.equal(cancelledOrder.walletRefundedTotal, 624);
+      assert.equal(cancelledOrder.refundedAmount, 624);
+      assert.deepEqual(
+        cancelledOrder.refundLedger.map(({ kind, amount, destination }) => [kind, amount, destination]),
+        [["item_cancel", 315, "wallet"], ["order_cancel", 309, "wallet"]]
+      );
+      const wallet = await Wallet.findOne({ user: customer._id }).lean();
+      assert.equal(wallet.balance, walletBeforeRemainder + 309);
+      const credits = wallet.transactions.filter((entry) => entry.orderId?.equals(cancelledOrder._id));
+      assert.deepEqual(credits.map(({ amount }) => amount), [309, 315]);
+      assert.ok(cancelledOrder.refundLedger[1].walletTransactionId.equals(credits[0]._id));
+      const cancelledPdf = await buildInvoicePdfBuffer(cancelledOrder);
+      assert.equal(cancelledPdf.subarray(0, 4).toString(), "%PDF");
     } finally {
-      globalThis.fetch = prevFetch;
+      gatewayRefundSpy.mock.restore();
     }
 
     // 5. Verify final active item cancel on Pending Razorpay order moves gatewayOrderId -> previousGatewayOrders
@@ -1065,8 +1068,7 @@ test(
       Number((walletBeforeMultiCancels + 340).toFixed(2))
     );
 
-    // 9. Mixed pre-shipping item cancel (₹315 to wallet) + post-delivery approved Razorpay return (₹309 via gateway)
-    // Must accumulate payment.refundedAmount = 309, walletRefundedTotal = 315, and refundedAmount = 624!
+    // 9. A pre-shipping cancellation (₹315) and approved return (₹309) both credit the wallet.
     const mixedRetPayId = `pay_${randomUUID().replaceAll("-", "")}`;
     const mixedRetRzpId = `order_${randomUUID().replaceAll("-", "")}`;
     const mixedRetOrder = await Order.create({
