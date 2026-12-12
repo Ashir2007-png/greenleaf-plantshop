@@ -9,24 +9,12 @@ import {
   WISHLIST_API,
 } from "../../config/api.js";
 import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
+import { readShopStateFromSearch, shopProductsQuery } from "../../utils/catalogStartup.js";
 import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
 import { DEFAULT_PRODUCT_IMAGE, optimizeCloudinaryUrl } from "../../config/cloudinaryAssets.js";
-
-function readShopStateFromUrl() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const parsedPage = Number(urlParams.get("page"));
-  return {
-    search: urlParams.get("q") || urlParams.get("search") || "",
-    category: urlParams.get("category") || "",
-    sortBy: urlParams.get("sort") || urlParams.get("sortBy") || "newest",
-    minPrice: urlParams.get("minPrice") || "",
-    maxPrice: urlParams.get("maxPrice") || "",
-    page: Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1,
-  };
-}
 
 export default function Shop() {
   const catalogRevision = useCatalogUpdates();
@@ -34,7 +22,8 @@ export default function Shop() {
   const prevCatalogRevisionRef = useRef(catalogRevision);
   const toastTimeoutRef = useRef(null);
   const addingTimeoutRef = useRef(null);
-  const initialState = readShopStateFromUrl();
+  const hasCategoriesRef = useRef(false);
+  const initialState = readShopStateFromSearch(window.location.search);
 
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
@@ -95,7 +84,7 @@ export default function Shop() {
     }
     function handlePopState() {
       if (window.location.pathname !== "/shop") return;
-      const next = readShopStateFromUrl();
+      const next = readShopStateFromSearch(window.location.search);
       setSearch(next.search);
       setSelectedCategory(next.category);
       setSortBy(next.sortBy);
@@ -132,19 +121,6 @@ export default function Shop() {
   }, [search, selectedCategory, appliedMinPrice, appliedMaxPrice, sortBy, page]);
 
   useEffect(() => {
-    async function loadCategories() {
-      try {
-        const res = await cachedFetch(CATEGORIES_API, {}, 60000);
-        if (res.ok) {
-          const data = await res.json();
-          setCategories(data.categories || []);
-        }
-      } catch {}
-    }
-    loadCategories();
-  }, []);
-
-  useEffect(() => {
     if (!token) return;
     async function loadWishlist() {
       try {
@@ -165,22 +141,24 @@ export default function Shop() {
 
   const fetchProducts = useCallback(async ({ background = false } = {}) => {
     const request = ++productRequestRef.current;
+    async function loadFallbackCategories() {
+      try {
+        const res = await cachedFetch(CATEGORIES_API, {}, 60000);
+        const data = res.ok ? await res.json() : null;
+        if (request === productRequestRef.current && Array.isArray(data?.categories)) {
+          hasCategoriesRef.current = true;
+          setCategories(data.categories);
+        }
+      } catch {}
+    }
     if (!background) {
       setLoading(true);
     }
     try {
-      const params = new URLSearchParams();
-      if (search.trim()) {
-        params.set("q", search.trim());
-      }
-      if (selectedCategory) params.set("category", selectedCategory);
-      if (appliedMinPrice) params.set("minPrice", appliedMinPrice);
-      if (appliedMaxPrice) params.set("maxPrice", appliedMaxPrice);
-      params.set("sort", sortBy);
-      params.set("page", String(page));
-      params.set("limit", "12");
-
-      const res = await cachedFetch(`${PRODUCTS_API}?${params.toString()}`, {}, 30000);
+      const query = shopProductsQuery({
+        search, category: selectedCategory, sortBy, minPrice: appliedMinPrice, maxPrice: appliedMaxPrice, page,
+      });
+      const res = await cachedFetch(`${PRODUCTS_API}?${query}`, {}, 30000);
       if (res.ok) {
         const data = await res.json();
         if (request !== productRequestRef.current) return;
@@ -190,14 +168,18 @@ export default function Shop() {
         if (typeof data.page === "number" && data.page !== page) {
           setPage(data.page);
         }
-        if (data.availableCategories && data.availableCategories.length > 0) {
+        if (Array.isArray(data.availableCategories)) {
+          hasCategoriesRef.current = true;
           setCategories(data.availableCategories);
         }
       }
     } catch {
       if (request === productRequestRef.current && !background) setProducts([]);
     } finally {
-      if (request === productRequestRef.current) setLoading(false);
+      if (request === productRequestRef.current) {
+        setLoading(false);
+        if (!hasCategoriesRef.current) void loadFallbackCategories();
+      }
     }
   }, [search, selectedCategory, appliedMinPrice, appliedMaxPrice, sortBy, page]);
 

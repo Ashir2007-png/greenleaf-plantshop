@@ -10,20 +10,21 @@ export default function useOrderUpdates(onUpdate) {
   }, [onUpdate]);
 
   useEffect(() => {
-    const refresh = () => onUpdateRef.current();
+    const refresh = (reason) => onUpdateRef.current(reason);
+    const handleFocus = () => refresh("focus");
     const stop = subscribeToOrderUpdates({
       url: `${ORDERS_API}/events`,
       getToken: getAuthToken,
       onUpdate: refresh,
     });
     const handleVisible = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") handleFocus();
     };
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisible);
     return () => {
       stop();
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisible);
     };
   }, []);

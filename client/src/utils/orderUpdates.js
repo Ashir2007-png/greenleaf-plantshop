@@ -4,6 +4,7 @@ export function subscribeToOrderStream({
   eventName: targetEvent = "order-changed",
   onEvent,
   onConnect,
+  onDisconnect,
   fetcher = fetch,
   retryDelay = 1000,
 }) {
@@ -72,6 +73,7 @@ export function subscribeToOrderStream({
           }
         } finally {
           reader.releaseLock();
+          onDisconnect?.();
         }
       } catch {
         if (controller.signal.aborted) return;
@@ -95,7 +97,7 @@ export function subscribeToOrderStream({
 
 const userStreams = new WeakMap();
 
-function subscribeToUserOrderStream({ url, getToken, eventName, onEvent, onConnect, fetcher, retryDelay }) {
+function subscribeToUserOrderStream({ url, getToken, eventName, onEvent, onConnect, notifyOnJoin = true, fetcher, retryDelay }) {
   const token = getToken();
   if (!token) return () => {};
 
@@ -107,10 +109,10 @@ function subscribeToUserOrderStream({ url, getToken, eventName, onEvent, onConne
 
   if (stream) {
     stream.subscribers.add(subscription);
-    if (stream.connections) onConnect?.(stream.connections);
+    if (notifyOnJoin && stream.connected) onConnect?.(stream.connections);
   } else {
     const subscribers = new Set([subscription]);
-    stream = { subscribers, connections: 0, stop: null };
+    stream = { subscribers, connections: 0, connected: false, stop: null };
     streams.set(key, stream);
     stream.stop = subscribeToOrderStream({
       url,
@@ -118,8 +120,10 @@ function subscribeToUserOrderStream({ url, getToken, eventName, onEvent, onConne
       eventName: null,
       onConnect: (connections) => {
         stream.connections = connections;
+        stream.connected = true;
         for (const listener of subscribers) listener.onConnect?.(connections);
       },
+      onDisconnect: () => { stream.connected = false; },
       onEvent: (event, type) => {
         for (const listener of subscribers) {
           if (listener.eventName === type) listener.onEvent?.(event);
@@ -142,8 +146,10 @@ export function subscribeToOrderUpdates({ url, getToken, onUpdate, fetcher = fet
     url,
     getToken,
     eventName: "order-changed",
-    onConnect: () => onUpdate?.(),
-    onEvent: () => onUpdate?.(),
+    // The page's own initial read catches up when it joins an established stream.
+    notifyOnJoin: false,
+    onConnect: (connections) => onUpdate?.(connections === 1 ? "initial-connect" : "reconnect"),
+    onEvent: () => onUpdate?.("event"),
     fetcher,
     retryDelay,
   });

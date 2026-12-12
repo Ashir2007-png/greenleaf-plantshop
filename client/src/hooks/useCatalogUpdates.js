@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { PRODUCTS_API } from "../config/api.js";
 import { invalidateClientCache, notifyCountsUpdated } from "../utils/cachedFetch.js";
 
-export default function useCatalogUpdates() {
+export default function useCatalogUpdates(enabled = true) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
+    if (!enabled || typeof EventSource === "undefined") return;
     const source = new EventSource(`${PRODUCTS_API}/events`);
     let hasOpened = false;
 
@@ -28,7 +28,7 @@ export default function useCatalogUpdates() {
     source.addEventListener("open", handleOpen);
     source.addEventListener("catalog-changed", refresh);
     return () => source.close();
-  }, []);
+  }, [enabled]);
 
   return revision;
 }

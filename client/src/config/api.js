@@ -1,17 +1,10 @@
+import { resolvePublicApiOrigin } from "../utils/catalogStartup.js";
+
 export function resolveApiOrigin(
   configuredUrl = import.meta.env?.VITE_API_URL,
   browserLocation = typeof window !== "undefined" ? window.location : null
 ) {
-  const configured = String(configuredUrl || "").trim().replace(/\/$/, "");
-  if (browserLocation?.origin) {
-    const host = browserLocation.hostname;
-    const isLocalBrowser = host === "localhost" || host === "127.0.0.1";
-    const isLocalConfig = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(configured);
-    if (!isLocalBrowser && (!configured || isLocalConfig)) {
-      return browserLocation.origin;
-    }
-  }
-  return configured || "http://localhost:5001";
+  return resolvePublicApiOrigin(configuredUrl, browserLocation);
 }
 
 export const API_ORIGIN = resolveApiOrigin();

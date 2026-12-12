@@ -1,8 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from "react";
 import "./ProductDetails.css";
 import "./Shop.css";
 import Header from "../../components/common/Header.jsx";
-import ProductReviews from "../../components/shop/ProductReviews.jsx";
 
 import { PRODUCTS_API, CART_API, WISHLIST_API } from "../../config/api.js";
 import { cachedFetch, notifyCountsUpdated } from "../../utils/cachedFetch.js";
@@ -10,7 +9,76 @@ import { navigateTo } from "../../utils/navigation.js";
 import { formatINR } from "../../utils/orders.js";
 import useCatalogUpdates from "../../hooks/useCatalogUpdates.js";
 import { getAuthToken, getStoredUser } from "../../utils/auth.js";
-import { DEFAULT_PRODUCT_IMAGE } from "../../config/cloudinaryAssets.js";
+import { DEFAULT_PRODUCT_IMAGE, optimizeCloudinaryUrl } from "../../config/cloudinaryAssets.js";
+
+const ProductReviews = lazy(() => import("../../components/shop/ProductReviews.jsx"));
+const REVIEW_HASH = "#product-reviews";
+const GALLERY_WIDTHS = [480, 720, 1080, 1440];
+const GALLERY_SIZES = "(max-width: 600px) calc(100vw - 58px), (max-width: 900px) calc(100vw - 70px), (max-width: 1280px) calc(50vw - 85px), 555px";
+
+function showGalleryFallback(event, width) {
+  const image = event.currentTarget;
+  const fallback = optimizeCloudinaryUrl(DEFAULT_PRODUCT_IMAGE, { width });
+  image.removeAttribute("srcset");
+  if (image.getAttribute("src") !== fallback) image.src = fallback;
+}
+
+function DeferredProductReviews({ productId, onSummaryChange }) {
+  const sectionRef = useRef(null);
+  const [requested, setRequested] = useState(() => typeof window !== "undefined"
+    && (window.location.hash === REVIEW_HASH || typeof window.IntersectionObserver !== "function"));
+
+  useEffect(() => {
+    function openFromLink() {
+      if (window.location.hash === REVIEW_HASH) setRequested(true);
+    }
+
+    if (window.location.hash === REVIEW_HASH) {
+      sectionRef.current?.scrollIntoView?.({ behavior: "smooth" });
+    }
+    window.addEventListener("hashchange", openFromLink);
+    window.addEventListener("greenleaf-navigate", openFromLink);
+    return () => {
+      window.removeEventListener("hashchange", openFromLink);
+      window.removeEventListener("greenleaf-navigate", openFromLink);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (requested || !sectionRef.current || typeof window.IntersectionObserver !== "function") return;
+    const observer = new window.IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        setRequested(true);
+      }
+    }, { rootMargin: "0px 0px 120px 0px" });
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [requested]);
+
+  const fallback = (
+    <div className="gl-details-reviews-placeholder">
+      <h2>Ratings &amp; Reviews</h2>
+      {requested ? (
+        <p role="status">Loading reviews...</p>
+      ) : (
+        <button type="button" className="gl-btn-add-cart" onClick={() => setRequested(true)}>
+          Load reviews
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <section id="product-reviews" className="gl-details-reviews-anchor" ref={sectionRef} aria-label="Customer Reviews">
+      {requested ? (
+        <Suspense fallback={fallback}>
+          <ProductReviews productId={productId} onSummaryChange={onSummaryChange} />
+        </Suspense>
+      ) : fallback}
+    </section>
+  );
+}
 
 export default function ProductDetails({ productId: propProductId }) {
   const catalogRevision = useCatalogUpdates();
@@ -111,6 +179,7 @@ export default function ProductDetails({ productId: propProductId }) {
           setRelated(data.relatedProducts || []);
           if (!isBackground) {
             setActiveImageIndex(0);
+            setIsZooming(false);
             setQuantity(1);
           } else if (typeof data.product?.stock === "number") {
             const maxAllowed = Math.max(1, Math.min(10, data.product.stock));
@@ -127,13 +196,6 @@ export default function ProductDetails({ productId: propProductId }) {
     loadProduct();
     return () => { active = false; };
   }, [productId, catalogRevision]);
-
-  useEffect(() => {
-    if (!loading && product && typeof window !== "undefined" && window.location.hash === "#product-reviews") {
-      const target = document.getElementById("product-reviews");
-      target?.scrollIntoView?.({ behavior: "smooth" });
-    }
-  }, [loading, product]);
 
   useEffect(() => {
     if (!loading && (error || !product)) {
@@ -169,6 +231,7 @@ export default function ProductDetails({ productId: propProductId }) {
 
   function handleMouseMove(e) {
     if (!imageRef.current) return;
+    if (!isZooming) setIsZooming(true);
     const { left, top, width, height } = imageRef.current.getBoundingClientRect();
     const x = ((e.clientX - left) / width) * 100;
     const y = ((e.clientY - top) / height) * 100;
@@ -368,6 +431,10 @@ export default function ProductDetails({ productId: propProductId }) {
       ? product.images
       : [DEFAULT_PRODUCT_IMAGE];
   const currentImg = images[activeImageIndex] || images[0];
+  const galleryImg = optimizeCloudinaryUrl(currentImg, { width: 720 });
+  const gallerySrcSet = galleryImg !== currentImg
+    ? GALLERY_WIDTHS.map((width) => `${optimizeCloudinaryUrl(currentImg, { width })} ${width}w`).join(", ")
+    : undefined;
 
   const finalPrice =
     typeof product.effectivePrice === "number"
@@ -410,20 +477,18 @@ export default function ProductDetails({ productId: propProductId }) {
             <div
               ref={imageRef}
               className="gl-gallery-main-view"
-              onMouseEnter={() => setIsZooming(true)}
               onMouseLeave={() => setIsZooming(false)}
               onMouseMove={handleMouseMove}
             >
               <img
-                src={currentImg}
+                src={galleryImg}
+                srcSet={gallerySrcSet}
+                sizes={gallerySrcSet ? GALLERY_SIZES : undefined}
                 alt={product.name}
                 className="gl-gallery-main-img"
                 fetchPriority="high"
                 decoding="async"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-                }}
+                onError={(event) => showGalleryFallback(event, 720)}
               />
               {isZooming && (
                 <div
@@ -449,13 +514,11 @@ export default function ProductDetails({ productId: propProductId }) {
                     }`}
                   >
                     <img
-                      src={img}
+                      src={optimizeCloudinaryUrl(img, { width: 144 })}
                       alt={`${product.name} thumbnail ${idx + 1}`}
+                      loading="lazy"
                       decoding="async"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-                      }}
+                      onError={(event) => showGalleryFallback(event, 144)}
                     />
                   </button>
                 ))}
@@ -469,7 +532,7 @@ export default function ProductDetails({ productId: propProductId }) {
             </span>
             <h1 className="gl-details-title">{product.name}</h1>
 
-            <a href="#product-reviews" className="gl-details-rating-pill">
+            <a href={REVIEW_HASH} className="gl-details-rating-pill">
               <svg viewBox="0 0 24 24" className="gl-details-rating-star" aria-hidden="true">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
               </svg>
@@ -704,7 +767,8 @@ export default function ProductDetails({ productId: propProductId }) {
           </div>
         </section>
 
-        <ProductReviews
+        <DeferredProductReviews
+          key={product._id}
           productId={product._id}
           onSummaryChange={handleReviewSummaryChange}
         />
@@ -739,15 +803,12 @@ export default function ProductDetails({ productId: propProductId }) {
                   >
                     <div className="gl-product-img-wrap">
                       <img
-                        src={rpImg}
+                        src={optimizeCloudinaryUrl(rpImg, { width: 480 })}
                         alt={rp.name}
                         className="gl-product-img"
                         loading="lazy"
                         decoding="async"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_PRODUCT_IMAGE;
-                        }}
+                        onError={(event) => showGalleryFallback(event, 480)}
                       />
                       {rpDiscount > 0 && (
                         <span className="gl-product-discount-pill">

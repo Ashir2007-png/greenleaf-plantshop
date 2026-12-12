@@ -1,3 +1,5 @@
+import { claimStartupCatalogRequest, invalidateStartupCatalogRequests } from "./catalogStartup.js";
+
 const inFlight = new Map();
 const cache = new Map();
 let cacheGeneration = 0;
@@ -39,7 +41,8 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
       const fetchOptions = url.includes("/products") || url.includes("/categories")
         ? { ...options, cache: "no-store" }
         : options;
-      const response = await fetch(url, fetchOptions);
+      const startup = authHeader || Object.keys(options).length ? null : claimStartupCatalogRequest(url);
+      const response = (startup && await startup) || await fetch(url, fetchOptions);
       if (response.ok && ttlMs > 0 && generation === cacheGeneration) {
         const expires = url.includes("/products") ? Date.parse(response.headers?.get?.("Expires")) : NaN;
         cache.set(cacheKey, {
@@ -65,6 +68,7 @@ export async function cachedFetch(url, options = {}, ttlMs = 0) {
 
 export function invalidateClientCache(urlPattern) {
   cacheGeneration += 1;
+  invalidateStartupCatalogRequests(urlPattern);
   if (!urlPattern) {
     cache.clear();
     inFlight.clear();

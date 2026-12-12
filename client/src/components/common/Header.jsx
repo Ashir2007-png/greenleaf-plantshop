@@ -67,101 +67,82 @@ export default function Header({ initialSearch = "", activeNav = "" }) {
   }, [initialSearch, replaceSearchTerm]);
 
   useEffect(() => {
-    if (!token) return;
     let active = true;
     const isCurrentSession = () => active && getAuthToken() === token;
+    const options = { headers: { Authorization: `Bearer ${token}` } };
+    let cartRequest = 0;
+    let wishlistRequest = 0;
 
-    async function loadUserData() {
+    async function loadUser() {
       try {
-        const [userRes, cartRes, wishRes] = await Promise.all([
-          cachedFetch(
-            `${AUTH_API}/me`,
-            { headers: { Authorization: `Bearer ${token}` } },
-            15000
-          ).catch(() => null),
-          cachedFetch(
-            CART_API,
-            { headers: { Authorization: `Bearer ${token}` } },
-            4000
-          ).catch(() => null),
-          cachedFetch(
-            WISHLIST_API,
-            { headers: { Authorization: `Bearer ${token}` } },
-            8000
-          ).catch(() => null),
-        ]);
+        const response = await cachedFetch(`${AUTH_API}/me`, options, 15000);
         if (!isCurrentSession()) return;
-
-        if (userRes && (userRes.status === 401 || userRes.status === 403)) {
+        if (response.status === 401 || response.status === 403) {
           clearAuthStorage();
           setCurrentUser(null);
           setCartCount(0);
           setWishlistCount(0);
           return;
         }
-
-        if (userRes && userRes.ok) {
-          const userData = await userRes.json();
-          if (!isCurrentSession()) return;
-          if (userData.user) {
-            setCurrentUser(userData.user);
-            syncStoredUser(userData.user);
-          }
-        }
-
-        if (cartRes && cartRes.ok) {
-          const cartData = await cartRes.json();
-          if (!isCurrentSession()) return;
-          const count =
-            cartData.itemsCount ||
-            (cartData.cart?.items || []).reduce((acc, item) => acc + item.quantity, 0) ||
-            0;
-          setCartCount(count);
-        }
-        if (wishRes && wishRes.ok) {
-          const wishData = await wishRes.json();
-          if (isCurrentSession()) setWishlistCount(wishData.items?.length || 0);
+        if (!response.ok) return;
+        const { user } = await response.json();
+        if (user && isCurrentSession()) {
+          setCurrentUser(user);
+          syncStoredUser(user);
         }
       } catch {}
     }
 
-    loadUserData();
-    return () => { active = false; };
-  }, [token]);
+    async function loadCartCount() {
+      const request = ++cartRequest;
+      try {
+        const response = await cachedFetch(`${CART_API}/count`, options, 4000);
+        if (!response.ok) return;
+        const { itemsCount } = await response.json();
+        if (request === cartRequest && isCurrentSession()) {
+          setCartCount(itemsCount ?? 0);
+        }
+      } catch {}
+    }
 
-  useEffect(() => {
+    async function loadWishlistCount() {
+      const request = ++wishlistRequest;
+      try {
+        const response = await cachedFetch(`${WISHLIST_API}/count`, options, 8000);
+        if (!response.ok) return;
+        const { count } = await response.json();
+        if (request === wishlistRequest && isCurrentSession()) {
+          setWishlistCount(count ?? 0);
+        }
+      } catch {}
+    }
+
     function handleCountsUpdate(event) {
       const detail = event?.detail || {};
       if (typeof detail.cartCount === "number") {
+        cartRequest += 1;
         setCartCount(detail.cartCount);
+      } else if (token && detail.refreshCart) {
+        void loadCartCount();
       }
       if (typeof detail.wishlistCount === "number") {
+        wishlistRequest += 1;
         setWishlistCount(detail.wishlistCount);
-      }
-      if (token && detail.refreshWishlist) {
-        cachedFetch(WISHLIST_API, { headers: { Authorization: `Bearer ${token}` } }, 8000)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (data && Array.isArray(data.items)) {
-              setWishlistCount(data.items.length);
-            }
-          })
-          .catch(() => {});
-      }
-      if (token && detail.refreshCart) {
-        cachedFetch(CART_API, { headers: { Authorization: `Bearer ${token}` } }, 4000)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (data) {
-              setCartCount(data.itemsCount || 0);
-            }
-          })
-          .catch(() => {});
+      } else if (token && detail.refreshWishlist) {
+        void loadWishlistCount();
       }
     }
 
+    if (token) {
+      void loadUser();
+      void loadCartCount();
+      void loadWishlistCount();
+    }
     window.addEventListener("greenleaf-counts-updated", handleCountsUpdate);
-    return () => window.removeEventListener("greenleaf-counts-updated", handleCountsUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("greenleaf-counts-updated", handleCountsUpdate);
+    };
   }, [token]);
 
   useEffect(() => {

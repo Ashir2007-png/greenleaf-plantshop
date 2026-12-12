@@ -11,19 +11,20 @@ import { ADMIN_DASHBOARD_API, ADMIN_ORDERS_API, ADMIN_USERS_API, AUTH_API } from
 import { cachedFetch } from "../../utils/cachedFetch.js";
 import { subscribeToAdminOrderEvents } from "../../utils/orderUpdates.js";
 import { performSignOutCleanup } from "../../utils/signOut.js";
+import { adminTabLoaders } from "./adminTabLoaders.js";
 import {
   clearAuthStorage,
   getAuthToken,
   getStoredUser,
 } from "../../utils/auth.js";
 
-const AdminCategories = lazy(() => import("../../components/admin/AdminCategories.jsx"));
-const AdminProducts = lazy(() => import("../../components/admin/AdminProducts.jsx"));
-const AdminOrders = lazy(() => import("../../components/admin/AdminOrders.jsx"));
-const AdminCoupons = lazy(() => import("../../components/admin/AdminCoupons.jsx"));
-const AdminOffers = lazy(() => import("../../components/admin/AdminOffers.jsx"));
-const AdminReviews = lazy(() => import("../../components/admin/AdminReviews.jsx"));
-const AdminAnalytics = lazy(() => import("../../components/admin/AdminAnalytics.jsx"));
+const AdminCategories = lazy(adminTabLoaders.categories);
+const AdminProducts = lazy(adminTabLoaders.products);
+const AdminOrders = lazy(adminTabLoaders.orders);
+const AdminCoupons = lazy(adminTabLoaders.coupons);
+const AdminOffers = lazy(adminTabLoaders.offers);
+const AdminReviews = lazy(adminTabLoaders.reviews);
+const AdminAnalytics = lazy(adminTabLoaders.analytics);
 
 function getPaymentBadgeClass(paymentStatus) {
   const normalized = String(paymentStatus || "unpaid").toLowerCase();
@@ -229,11 +230,32 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
       }
     }
 
-    void loadNotifications();
+    let pendingNotifications = null;
+    let catchUpNotifications = false;
+    function syncNotifications() {
+      if (request.signal.aborted) return;
+      if (pendingNotifications) {
+        catchUpNotifications = true;
+        return;
+      }
+      pendingNotifications = loadNotifications().finally(() => {
+        pendingNotifications = null;
+        if (catchUpNotifications) {
+          catchUpNotifications = false;
+          syncNotifications();
+        }
+      });
+    }
+
+    // Load after SSE opens to cover the read-to-stream gap, with a fallback for a slow stream.
+    const fallback = setTimeout(syncNotifications, 750);
     const unsubscribe = subscribeToAdminOrderEvents({
       url: `${ADMIN_ORDERS_API}/events`,
       getToken: () => getAuthToken(),
-      onConnect: loadNotifications,
+      onConnect: () => {
+        clearTimeout(fallback);
+        syncNotifications();
+      },
       onEvent: (eventData) => {
         if (!eventData?.type || !eventData.id) return;
         const entry = eventData;
@@ -253,6 +275,7 @@ export default function AdminDashboard({ initialTab = "dashboard" }) {
     });
 
     return () => {
+      clearTimeout(fallback);
       request.abort();
       unsubscribe();
     };

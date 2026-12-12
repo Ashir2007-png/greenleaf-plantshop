@@ -91,6 +91,8 @@ export default function Orders({ orderId = null }) {
   const requestRef = useRef(0);
   const abortControllerRef = useRef(null);
   const pendingRefreshRef = useRef(false);
+  const initialReadRef = useRef(null);
+  const refreshLiveOrderRef = useRef(null);
 
   const loadOrdersList = useCallback(async ({ background = false } = {}) => {
     const requestId = ++requestRef.current;
@@ -152,13 +154,11 @@ export default function Orders({ orderId = null }) {
       setLoading(true);
       setError("");
     }
+    const walletRequest = loadWalletSummary(controller.signal);
     try {
-      const [data] = await Promise.all([
-        apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
-          signal: controller.signal,
-        }),
-        loadWalletSummary(controller.signal),
-      ]);
+      const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
+        signal: controller.signal,
+      });
       if (requestId !== requestRef.current) return;
       setOrder(data.order);
     } catch (err) {
@@ -166,6 +166,7 @@ export default function Orders({ orderId = null }) {
       if (!background && requestId === requestRef.current) setError(err.message || "Could not load order details");
     } finally {
       if (requestId === requestRef.current) setLoading(false);
+      await walletRequest;
     }
   }, [orderId, loadWalletSummary]);
 
@@ -206,16 +207,16 @@ export default function Orders({ orderId = null }) {
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const initialRead = { needsCatchUp: false };
+    initialReadRef.current = initialRead;
 
     async function syncOrders() {
+      const walletRequest = orderId ? loadWalletSummary(controller.signal) : null;
       try {
         if (orderId) {
-          const [data] = await Promise.all([
-            apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
-              signal: controller.signal,
-            }),
-            loadWalletSummary(controller.signal),
-          ]);
+          const data = await apiFetch(`${ORDERS_API}/${encodeURIComponent(orderId)}`, {
+            signal: controller.signal,
+          });
           if (requestId !== requestRef.current) return;
           setError("");
           setOrder(data.order);
@@ -244,17 +245,30 @@ export default function Orders({ orderId = null }) {
         }
       } finally {
         if (requestId === requestRef.current) setLoading(false);
+        await walletRequest;
+        if (initialReadRef.current === initialRead) {
+          initialReadRef.current = null;
+          if (initialRead.needsCatchUp && requestId === requestRef.current) {
+            refreshLiveOrderRef.current?.();
+          }
+        }
       }
     }
 
     syncOrders();
     return () => {
       requestRef.current += 1;
+      initialReadRef.current = null;
       controller.abort();
     };
   }, [orderId, page, statusFilter, activeSearch, loadWalletSummary]);
 
-  const refreshLiveOrder = useCallback(() => {
+  const refreshLiveOrder = useCallback((reason) => {
+    if (reason === "initial-connect" && initialReadRef.current) {
+      // A read begun before SSE connected may miss an update. Let it paint before catching up.
+      initialReadRef.current.needsCatchUp = true;
+      return;
+    }
     if (busy) {
       pendingRefreshRef.current = true;
       return;
@@ -262,6 +276,10 @@ export default function Orders({ orderId = null }) {
     if (orderId) loadOrderDetail({ background: true });
     else loadOrdersList({ background: true });
   }, [busy, orderId, loadOrderDetail, loadOrdersList]);
+
+  useEffect(() => {
+    refreshLiveOrderRef.current = refreshLiveOrder;
+  }, [refreshLiveOrder]);
 
   useOrderUpdates(refreshLiveOrder);
 

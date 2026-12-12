@@ -6,16 +6,20 @@ import { activeProducts, applyOfferToProduct, isObjectId, isProductActive } from
 import { addCartProduct } from "./cartService.js";
 import { getBestActiveOffersForProducts } from "./offerService.js";
 
-export async function readWishlist(user) {
+async function readActiveWishlistProducts(user, fields = "name price discountPrice stock images") {
   const wishlist = await Wishlist.findOne({ user })
     .populate({
       path: "products",
       match: activeProducts,
-      select: "name price discountPrice stock images isPublished isDeleted isBlocked category",
+      select: `${fields} isPublished isDeleted isBlocked category`,
       populate: { path: "category", select: "name isDeleted" },
     })
     .lean();
-  const activeItems = (wishlist?.products ?? []).filter(isProductActive);
+  return (wishlist?.products ?? []).filter(isProductActive);
+}
+
+export async function readWishlist(user) {
+  const activeItems = await readActiveWishlistProducts(user);
   const offerMap = await getBestActiveOffersForProducts(activeItems);
   const items = activeItems.map((product) => {
     const offer = offerMap.get(String(product._id));
@@ -68,10 +72,14 @@ async function addWishlistProduct(user, productId, toggle = false) {
   return { isWishlisted, message, ...(await readWishlist(user)) };
 }
 
-export async function getWishlist({ user } = {}) {
+export async function getWishlist({ user, countOnly = false } = {}) {
   try {
     if (user?.role === "admin") {
       return { status: 403, body: { message: "Administrators do not have a wishlist" } };
+    }
+    if (countOnly) {
+      const products = await readActiveWishlistProducts(user._id, "_id");
+      return { status: 200, body: { count: products.length } };
     }
     return { status: 200, body: await readWishlist(user._id) };
   } catch {

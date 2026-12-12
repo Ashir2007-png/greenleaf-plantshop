@@ -8,7 +8,7 @@ import {
 
 test("authenticated order stream handles split events and revalidates after reconnect", async (t) => {
   let connections = 0;
-  let updates = 0;
+  const updates = [];
   let stream;
   let signal;
   let resolveUpdates;
@@ -36,15 +36,15 @@ test("authenticated order stream handles split events and revalidates after reco
         },
       }), { headers: { "Content-Type": "text/event-stream" } });
     },
-    onUpdate() {
-      updates += 1;
-      if (updates === 3) resolveUpdates("updated");
+    onUpdate(reason) {
+      updates.push(reason);
+      if (updates.length === 3) resolveUpdates("updated");
     },
   });
   t.after(stop);
   assert.equal(await received, "updated");
   assert.equal(connections, 2);
-  assert.equal(updates, 3);
+  assert.deepEqual(updates, ["initial-connect", "event", "reconnect"]);
   stop();
   assert.equal(signal.aborted, true);
   stream.close();
@@ -103,6 +103,40 @@ test("customer order updates and notifications share one stream and release it a
   assert.equal(signal.aborted, false);
   stopNotifications();
   assert.equal(signal.aborted, true);
+  readerController.close();
+});
+
+test("joining an established customer stream relies on the page's own initial read", { timeout: 1500 }, async (t) => {
+  let readerController;
+  let connected;
+  let resolveUpdate;
+  const initialConnect = new Promise((resolve) => { connected = resolve; });
+  const updated = new Promise((resolve) => { resolveUpdate = resolve; });
+  const reasons = [];
+  const options = {
+    url: "/api/orders/events",
+    getToken: () => "shared-established-token",
+    fetcher: async () => new Response(new ReadableStream({
+      start(controller) { readerController = controller; },
+    }), { headers: { "Content-Type": "text/event-stream" } }),
+  };
+  const stopFirst = subscribeToOrderUpdates({ ...options, onUpdate: connected });
+  t.after(stopFirst);
+  assert.equal(await initialConnect, "initial-connect");
+
+  const stopSecond = subscribeToOrderUpdates({
+    ...options,
+    onUpdate(reason) {
+      reasons.push(reason);
+      resolveUpdate();
+    },
+  });
+  t.after(stopSecond);
+  readerController.enqueue(new TextEncoder().encode("event: order-changed\ndata: {}\n\n"));
+  await updated;
+  assert.deepEqual(reasons, ["event"]);
+  stopSecond();
+  stopFirst();
   readerController.close();
 });
 

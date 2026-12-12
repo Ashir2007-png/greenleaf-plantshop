@@ -100,6 +100,27 @@
   padding-bottom: 4px;
 }
 
+.gl-details-reviews-anchor {
+  scroll-margin-top: 88px;
+}
+
+.gl-details-reviews-placeholder {
+  padding: 24px;
+  margin-bottom: 48px;
+  border: 1px solid #e2e9df;
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+.gl-details-reviews-placeholder h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+}
+
+.gl-details-reviews-placeholder p {
+  margin: 0;
+}
+
 .gl-gallery-thumb-btn {
   width: 72px;
   height: 72px;

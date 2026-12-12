@@ -2,6 +2,7 @@ import express from "express";
 import { protect } from "../middleware/authMiddleware.js";
 import {
   getWishlist,
+  getWishlistCount,
   toggleWishlist,
   addToWishlist,
   removeFromWishlist,
@@ -15,6 +16,7 @@ const router = express.Router();
 router.use(protect);
 
 router.get("/", getWishlist);
+router.get("/count", getWishlistCount);
 router.post("/toggle", toggleWishlist);
 router.post("/", addToWishlist);
 router.post("/move-all-to-cart", moveAllToCart);

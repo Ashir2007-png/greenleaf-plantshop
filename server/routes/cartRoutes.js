@@ -2,6 +2,7 @@ import express from "express";
 import { protect } from "../middleware/authMiddleware.js";
 import {
   getCart,
+  getCartCount,
   addToCart,
   updateCartItemQuantity,
   removeFromCart,
@@ -14,6 +15,7 @@ const router = express.Router();
 router.use(protect);
 
 router.get("/", getCart);
+router.get("/count", getCartCount);
 router.post("/", addToCart);
 router.post("/add", addToCart);
 

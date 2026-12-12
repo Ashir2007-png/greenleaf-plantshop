@@ -17,11 +17,12 @@ function redirectExpiredSession() {
 }
 
 export default function Cart() {
-  const catalogRevision = useCatalogUpdates();
+  const token = getAuthToken();
+  const catalogRevision = useCatalogUpdates(Boolean(token));
   const [cartData, setCartData] = useState(null);
   const [categories, setCategories] = useState([]);
   const [rawSelectedProductIds, setSelectedProductIds] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(token));
   const [loadError, setLoadError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [actionItemId, setActionItemId] = useState(null);
@@ -37,8 +38,6 @@ export default function Cart() {
   const inFlightQtyPromisesRef = useRef(new Map());
   const latestCartDataRef = useRef(null);
   const hasLoadedCartRef = useRef(false);
-
-  const token = getAuthToken();
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg);
@@ -56,16 +55,21 @@ export default function Cart() {
     };
   }, []);
 
+  const showEmptyCategories = Boolean(token && !loading && !loadError && cartData?.items?.length === 0);
+
   useEffect(() => {
+    if (!showEmptyCategories) return;
+    let active = true;
     cachedFetch(CATEGORIES_API, {}, 60000)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.categories)) {
+        if (active && Array.isArray(data?.categories)) {
           setCategories(data.categories.filter((c) => !c.isDeleted).slice(0, 4));
         }
       })
       .catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, [showEmptyCategories, catalogRevision]);
 
   const loadCart = useCallback(async ({ background = false } = {}) => {
     if (!token) {
@@ -510,7 +514,7 @@ export default function Cart() {
   const { originalSubtotal, totalSavings } = getCartSummaryAmounts({ subtotal, items: selectedItems });
   const taxRatePercent = Math.round((cartData?.taxRate ?? 0) * 10000) / 100;
 
-  if (loading) {
+  if (token && loading) {
     return (
       <div className="gl-cart-page">
         <Header activeNav="cart" />

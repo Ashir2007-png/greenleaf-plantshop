@@ -277,6 +277,72 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
   const admin = await startSession(adminContext, fixture.admin, "/admin");
   placeholder = Buffer.from((await admin.evaluate(fixtureDataUrl)).split(",")[1], "base64");
 
+  await t.test("guest Wishlist and Cart render sign-in prompts without catalog requests", async () => {
+    const context = await openContext();
+    try {
+      const page = await context.newPage();
+      const apiRequests = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.origin === apiOrigin) apiRequests.push(url.pathname);
+      });
+      for (const [path, heading] of [
+        ["/wishlist", "Save Your Favorites"],
+        ["/cart", "Sign In to View Your Cart"],
+      ]) {
+        await page.goto(clientOrigin + path);
+        await page.getByRole("heading", { name: heading }).waitFor();
+      }
+      assert.deepEqual(apiRequests, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  await t.test("direct protected routes render Login and sign-in returns to checkout without a document reload", async () => {
+    const context = await openContext();
+    try {
+      const checkout = `/checkout?buyNow=1&productId=${fixture.products[0].id}&quantity=2`;
+      const page = await context.newPage();
+      for (const path of ["/orders", "/profile", "/admin/orders", checkout]) {
+        await page.goto(clientOrigin + path);
+        await page.getByRole("heading", { name: "Sign in to your account" }).waitFor();
+        const currentUrl = new URL(page.url());
+        assert.equal(currentUrl.pathname, "/login");
+        assert.equal(currentUrl.searchParams.get("redirect"), path);
+      }
+
+      await page.evaluate(() => { window.loginDocumentMarker = "same-document"; });
+      await page.locator("#login-email").fill(fixture.customer.email);
+      await page.locator("#login-password").fill("FixturePassword1!");
+      await page.getByRole("button", { name: "Sign In", exact: true }).click();
+      await page.waitForURL(clientOrigin + checkout);
+      await page.getByRole("heading", { name: "Checkout", exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.loginDocumentMarker), "same-document");
+    } finally {
+      await context.close();
+    }
+  });
+
+  await t.test("the Google sign-in SDK loads on the login route only", async () => {
+    const context = await openContext();
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        window.VITE_GOOGLE_CLIENT_ID = "greenleaf-browser-test.apps.googleusercontent.com";
+      });
+      await page.goto(`${clientOrigin}/shop`);
+      await page.getByRole("combobox", { name: "Sort by" }).waitFor();
+      const sdk = page.locator("script[src*='accounts.google.com/gsi/client']");
+      assert.equal(await sdk.count(), 0);
+      await page.goto(`${clientOrigin}/login`);
+      await sdk.first().waitFor({ state: "attached" });
+      assert.equal(await sdk.count(), 1);
+    } finally {
+      await context.close();
+    }
+  });
+
   await t.test("the homepage preloads only the hero variant it renders", async () => {
     for (const [width, expected] of [[1365, HOME_HERO_IMAGE.desktop], [390, HOME_HERO_IMAGE.mobile]]) {
       const context = await openContext({ viewport: { width, height: 900 } });
@@ -502,6 +568,35 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
   const customerContext = await openContext();
   const customer = await startSession(customerContext, fixture.customer, "/orders?search=Browser&page=2");
 
+  await t.test("order details render while the wallet summary response is pending", async () => {
+    const page = await customerContext.newPage();
+    const order = fixture.orders[0];
+    let releaseWallet;
+    const holdWallet = new Promise((resolve) => { releaseWallet = resolve; });
+    try {
+      const walletUrl = `${apiOrigin}/api/wallet?limit=3`;
+      await page.route(walletUrl, async (route) => {
+        await holdWallet;
+        await route.continue();
+      });
+      const walletRequested = page.waitForRequest(walletUrl);
+      const walletResponse = page.waitForResponse(walletUrl).catch((error) => error);
+      const navigation = page.goto(`${clientOrigin}/orders/${order.id}`, { waitUntil: "domcontentloaded" });
+      await Promise.all([navigation, walletRequested]);
+      try {
+        await page.getByRole("heading", { name: `Order ${order.number}`, exact: true }).waitFor();
+      } finally {
+        releaseWallet();
+        const response = await walletResponse;
+        if (response instanceof Error) throw response;
+        assert.equal(response.status(), 200);
+      }
+    } finally {
+      releaseWallet();
+      await page.close();
+    }
+  });
+
   await t.test("customer order search submits once and restores pagination on history navigation", async () => {
     await customer.getByText("GL-BROWSER-1", { exact: true }).waitFor();
     const queries = [];
@@ -580,6 +675,60 @@ test("GreenLeaf browser flows on a loopback MongoDB replica set", { timeout: 120
     await search.fill("");
     await page.waitForURL(/\/shop\?category=[^&]+&sort=price-low$/);
     await page.close();
+  });
+
+  await t.test("product details load sized gallery images and defer reviews until they are approached", async () => {
+    const context = await openContext({ viewport: { width: 390, height: 600 }, deviceScaleFactor: 1 });
+    const productId = String(fixture.products[0]._id);
+    const detailsUrl = `${clientOrigin}/product/${productId}`;
+    const productApi = `${apiOrigin}/api/products/${productId}`;
+    const isReviewsUrl = (url) => url.startsWith(`${productApi}/reviews?`);
+
+    try {
+      const page = await context.newPage();
+      const requestedUrls = [];
+      page.on("request", (request) => requestedUrls.push(request.url()));
+      await page.route(productApi, async (route) => {
+        const response = await route.fetch();
+        const details = await response.json();
+        details.product.images = [fixtureImage, fixtureImage.replace("fixture.png", "alternate.png")];
+        await route.fulfill({ response, json: details });
+      });
+
+      await page.goto(detailsUrl);
+      const image = page.locator(".gl-gallery-main-img");
+      assert.match(await image.evaluate(async (element) => {
+        await element.decode();
+        return element.currentSrc;
+      }), /\/f_auto,q_auto,w_480,c_limit\//);
+
+      const thumbnails = await page.locator(".gl-gallery-thumb-btn img").evaluateAll((images) =>
+        images.map((thumbnail) => thumbnail.getAttribute("src"))
+      );
+      assert.equal(thumbnails.length, 2);
+      assert.ok(thumbnails.every((source) => source.includes("/f_auto,q_auto,w_144,c_limit/")));
+      assert.equal(requestedUrls.includes(fixtureImage), false);
+      assert.equal(requestedUrls.some(isReviewsUrl), false);
+      assert.equal(requestedUrls.some((url) => new URL(url).pathname.endsWith("/ProductReviews.jsx")), false);
+
+      const zoomRequest = page.waitForRequest((request) => request.url() === fixtureImage);
+      await image.hover();
+      await zoomRequest;
+
+      const reviews = page.locator("#product-reviews");
+      const reviewResponse = page.waitForResponse((response) => isReviewsUrl(response.url()));
+      await reviews.scrollIntoViewIfNeeded();
+      assert.equal((await reviewResponse).status(), 200);
+      await reviews.getByRole("button", { name: "Sign in to Review" }).waitFor();
+
+      const directPage = await context.newPage();
+      const linkedReviews = directPage.waitForResponse((response) => isReviewsUrl(response.url()));
+      await directPage.goto(`${detailsUrl}#product-reviews`);
+      assert.equal((await linkedReviews).status(), 200);
+      await directPage.locator("#product-reviews").getByRole("button", { name: "Sign in to Review" }).waitFor();
+    } finally {
+      await context.close();
+    }
   });
 
   await t.test("a wallet balance recovery does not reselect wallet payment at checkout", async () => {

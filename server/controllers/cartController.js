@@ -7,6 +7,11 @@ export async function getCart(req, res) {
   return res.status(result.status).json(result.body);
 }
 
+export async function getCartCount(req, res) {
+  const result = await cartService.getCart({ user: req.user, countOnly: true });
+  return res.set("Cache-Control", "private, no-store").status(result.status).json(result.body);
+}
+
 export async function addToCart(req, res) {
   const result = await cartService.addToCart({
     user: req.user,

@@ -3,12 +3,15 @@ import "./Login.css";
 import "./Register.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import GoogleSignInModal from "../../components/auth/GoogleSignInModal.jsx";
-import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
+import { getGoogleClientId, loadGoogleGsiScript, triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
+import { navigateTo } from "../../utils/navigation.js";
 
 import { AUTH_API } from "../../config/api.js";
 import {
   clearAuthStorage,
   getAuthToken,
+  getSafeAuthRedirect,
+  getSignedInPath,
   getStoredUser,
   isTokenUsable,
 } from "../../utils/auth.js";
@@ -26,42 +29,18 @@ export default function Register() {
     return isTokenUsable(existingToken);
   });
 
-  function getSafeRedirectUrl() {
-    if (typeof window === "undefined") return "/";
-    const params = new URLSearchParams(window.location.search);
-    const redirect = params.get("redirect");
-    if (
-      redirect &&
-      redirect.startsWith("/") &&
-      !redirect.startsWith("//") &&
-      !["/login", "/admin/login", "/register"].includes(redirect.split("?")[0])
-    ) {
-      return redirect;
-    }
-    return "/";
-  }
-
-  const redirectParam = typeof window !== "undefined"
-    ? new URLSearchParams(window.location.search).get("redirect")
-    : null;
-  const loginUrl =
-    redirectParam &&
-    redirectParam.startsWith("/") &&
-    !redirectParam.startsWith("//") &&
-    !["/login", "/admin/login", "/register"].includes(redirectParam.split("?")[0])
-      ? `/login?redirect=${encodeURIComponent(redirectParam)}`
-      : "/login";
+  const redirectParam = getSafeAuthRedirect();
+  const loginUrl = redirectParam ? `/login?redirect=${encodeURIComponent(redirectParam)}` : "/login";
 
   useEffect(() => {
     const existingToken = getAuthToken();
 
     if (isTokenUsable(existingToken)) {
-      let target = getSafeRedirectUrl();
-      if (getStoredUser()?.role === "admin") target = "/admin";
-      window.location.replace(target);
+      navigateTo(getSignedInPath(getStoredUser()?.role), { replace: true });
     } else if (existingToken) {
       clearAuthStorage();
     }
+    if (!isTokenUsable(existingToken) && getGoogleClientId()) loadGoogleGsiScript();
   }, []);
 
   useEffect(() => {
@@ -69,9 +48,7 @@ export default function Register() {
       const existingToken = getAuthToken();
 
       if (isTokenUsable(existingToken)) {
-        let target = getSafeRedirectUrl();
-        if (getStoredUser()?.role === "admin") target = "/admin";
-        window.location.replace(target);
+        navigateTo(getSignedInPath(getStoredUser()?.role), { replace: true });
       } else if (existingToken) {
         clearAuthStorage();
       }
@@ -388,11 +365,7 @@ export default function Register() {
     if (data.user?.name) {
       sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
     }
-    setIsSuccess(true);
-    setMessage("Signed in with Google. Redirecting...");
-    setTimeout(() => {
-      window.location.replace(data.user?.role === "admin" ? "/admin" : getSafeRedirectUrl());
-    }, 500);
+    navigateTo(getSignedInPath(data.user?.role), { replace: true });
   }
 
   function handleGoogleSignUp() {

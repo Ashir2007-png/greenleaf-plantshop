@@ -5,6 +5,11 @@ export async function getWishlist(req, res) {
   return res.status(result.status).json(result.body);
 }
 
+export async function getWishlistCount(req, res) {
+  const result = await wishlistService.getWishlist({ user: req.user, countOnly: true });
+  return res.set("Cache-Control", "private, no-store").status(result.status).json(result.body);
+}
+
 export async function toggleWishlist(req, res) {
   const result = await wishlistService.saveWishlist({
     user: req.user,

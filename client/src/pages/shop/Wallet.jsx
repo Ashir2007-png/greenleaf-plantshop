@@ -27,11 +27,18 @@ export default function Wallet() {
 
   const token = typeof window !== "undefined" ? getAuthToken() : null;
 
-  const loadWallet = useCallback(() => {
+  const loadWallet = useCallback(function refreshWallet(reason) {
     if (!token) return;
-    walletRequestRef.current?.abort();
+    const pending = walletRequestRef.current;
+    if (reason === "initial-connect" && pending) {
+      // Catch up after the first ledger can render if its read began before SSE connected.
+      pending.needsCatchUp = true;
+      return;
+    }
+    pending?.controller.abort();
     const request = new AbortController();
-    walletRequestRef.current = request;
+    const current = { controller: request, needsCatchUp: false };
+    walletRequestRef.current = current;
     const params = new URLSearchParams({ page, limit: 20, type: filter });
     fetch(`${WALLET_API}?${params}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -63,8 +70,9 @@ export default function Wallet() {
         setRequestError({ filter, page, message: "Network error while connecting to GreenLeaf Wallet" });
       }
     }).finally(() => {
-      if (walletRequestRef.current === request) {
+      if (walletRequestRef.current === current) {
         walletRequestRef.current = null;
+        if (current.needsCatchUp) refreshWallet();
       }
     });
   }, [token, page, filter]);
@@ -76,7 +84,7 @@ export default function Wallet() {
     }
     loadWallet();
     return () => {
-      walletRequestRef.current?.abort();
+      walletRequestRef.current?.controller.abort();
       walletRequestRef.current = null;
     };
   }, [token, loadWallet]);

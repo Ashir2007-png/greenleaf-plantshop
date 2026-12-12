@@ -10,24 +10,27 @@ export function getGoogleClientId() {
   return String(fromEnv || fromWindow || "").trim();
 }
 
+export function loadGoogleGsiScript() {
+  if (typeof document === "undefined" || !document.head) return;
+  const existing = Array.from(document.querySelectorAll("script")).some((script) =>
+    String(script.src || "").includes("accounts.google.com/gsi/client")
+  );
+  if (!existing) {
+    const script = document.createElement("script");
+    script.src = GSI_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    document.head.appendChild(script);
+  }
+}
+
 export async function ensureGoogleGsiLoaded({ timeoutMs = 5000 } = {}) {
   if (typeof window === "undefined") return false;
   if (window.google?.accounts?.oauth2 || window.google?.accounts?.id) {
     return true;
   }
 
-  if (typeof document !== "undefined") {
-    const existing = Array.from(document.querySelectorAll("script")).find((s) =>
-      String(s.src || "").includes("accounts.google.com/gsi/client")
-    );
-    if (!existing && document.head) {
-      const script = document.createElement("script");
-      script.src = GSI_SCRIPT_SRC;
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-  }
+  loadGoogleGsiScript();
 
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

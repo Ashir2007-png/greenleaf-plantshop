@@ -3,11 +3,14 @@ import "./ForgotPassword.css";
 import "./Login.css";
 import GreenLeafLogo from "../../components/common/GreenLeafLogo.jsx";
 import GoogleSignInModal from "../../components/auth/GoogleSignInModal.jsx";
-import { triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
+import { getGoogleClientId, loadGoogleGsiScript, triggerGoogleSignIn } from "../../utils/googleAuthHelper.js";
+import { navigateTo } from "../../utils/navigation.js";
 import { AUTH_API } from "../../config/api.js";
 import {
   clearAuthStorage,
   getAuthToken,
+  getSafeAuthRedirect,
+  getSignedInPath,
   getStoredUser,
   isTokenUsable,
 } from "../../utils/auth.js";
@@ -35,31 +38,8 @@ export default function Login() {
     return "";
   }
 
-  function getSafeRedirectUrl() {
-    if (typeof window === "undefined") return "/";
-    const params = new URLSearchParams(window.location.search);
-    const redirect = params.get("redirect");
-    if (
-      redirect &&
-      redirect.startsWith("/") &&
-      !redirect.startsWith("//") &&
-      !["/login", "/admin/login", "/register"].includes(redirect.split("?")[0])
-    ) {
-      return redirect;
-    }
-    return "/";
-  }
-
-  const redirectParam = typeof window !== "undefined"
-    ? new URLSearchParams(window.location.search).get("redirect")
-    : null;
-  const registerUrl =
-    redirectParam &&
-    redirectParam.startsWith("/") &&
-    !redirectParam.startsWith("//") &&
-    !["/login", "/admin/login", "/register"].includes(redirectParam.split("?")[0])
-      ? `/register?redirect=${encodeURIComponent(redirectParam)}`
-      : "/register";
+  const redirectParam = getSafeAuthRedirect();
+  const registerUrl = redirectParam ? `/register?redirect=${encodeURIComponent(redirectParam)}` : "/register";
 
   const emailError = getEmailError(email, emailTouched);
 
@@ -72,14 +52,11 @@ export default function Login() {
     const existingToken = getAuthToken();
 
     if (isTokenUsable(existingToken)) {
-      let target = getSafeRedirectUrl();
-      if (getStoredUser()?.role === "admin") {
-        target = "/admin";
-      }
-      window.location.replace(target);
+      navigateTo(getSignedInPath(getStoredUser()?.role), { replace: true });
     } else if (existingToken) {
       clearAuthStorage();
     }
+    if (!isTokenUsable(existingToken) && getGoogleClientId()) loadGoogleGsiScript();
   }, []);
 
   useEffect(() => {
@@ -89,11 +66,7 @@ export default function Login() {
       if (isTokenUsable(existingToken)) {
         setEmail("");
         setPassword("");
-        let target = getSafeRedirectUrl();
-        if (getStoredUser()?.role === "admin") {
-          target = "/admin";
-        }
-        window.location.replace(target);
+        navigateTo(getSignedInPath(getStoredUser()?.role), { replace: true });
       } else if (existingToken) {
         clearAuthStorage();
       }
@@ -139,19 +112,7 @@ export default function Login() {
       sessionStorage.setItem("greenleafWelcomeUser", data.user.name);
     }
 
-    if (role === "admin") {
-      setMessage("Signed in. Opening admin dashboard...");
-      setTimeout(() => {
-        window.location.replace("/admin");
-      }, 400);
-      return;
-    }
-
-    const targetUrl = getSafeRedirectUrl();
-    setMessage(`Welcome back, ${data.user?.name || "Member"}! Signing in...`);
-    setTimeout(() => {
-      window.location.replace(targetUrl);
-    }, 500);
+    navigateTo(getSignedInPath(role), { replace: true });
   }
 
   function handleGoogleLogin() {

@@ -1,30 +1,56 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import ProtectedRoute from "./components/common/ProtectedRoute.jsx";
 import Footer from "./components/common/Footer.jsx";
-import { getAuthRedirectPath } from "./utils/auth.js";
+import { getAuthRedirectPath, getSignedInPath } from "./utils/auth.js";
 import { navigateTo } from "./utils/navigation.js";
+import { adminTabLoaders } from "./pages/admin/adminTabLoaders.js";
 
 const Login = lazy(() => import("./pages/auth/Login.jsx"));
 const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword.jsx"));
 const ResetPassword = lazy(() => import("./pages/auth/ResetPassword.jsx"));
 const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail.jsx"));
-const ChangeEmail = lazy(() => import("./pages/profile/ChangeEmail.jsx"));
-const Profile = lazy(() => import("./pages/profile/Profile.jsx"));
-const EditProfile = lazy(() => import("./pages/profile/EditProfile.jsx"));
-const ChangePassword = lazy(() => import("./pages/profile/ChangePassword.jsx"));
-const SavedAddresses = lazy(() => import("./pages/profile/SavedAddresses.jsx"));
+const ChangeEmail = lazyRoute(() => import("./pages/profile/ChangeEmail.jsx"));
+const Profile = lazyRoute(() => import("./pages/profile/Profile.jsx"));
+const EditProfile = lazyRoute(() => import("./pages/profile/EditProfile.jsx"));
+const ChangePassword = lazyRoute(() => import("./pages/profile/ChangePassword.jsx"));
+const SavedAddresses = lazyRoute(() => import("./pages/profile/SavedAddresses.jsx"));
 const Register = lazy(() => import("./pages/auth/Register.jsx"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.jsx"));
-const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.jsx"));
-const Home = lazy(() => import("./pages/shop/Home.jsx"));
-const Shop = lazy(() => import("./pages/shop/Shop.jsx"));
-const ProductDetails = lazy(() => import("./pages/shop/ProductDetails.jsx"));
+const AdminUsers = lazyRoute(() => import("./pages/admin/AdminUsers.jsx"));
+const AdminDashboard = lazyRoute(() => import("./pages/admin/AdminDashboard.jsx"));
+const Home = lazyRoute(() => import("./pages/shop/Home.jsx"));
+const Shop = lazyRoute(() => import("./pages/shop/Shop.jsx"));
+const ProductDetails = lazyRoute(() => import("./pages/shop/ProductDetails.jsx"));
 const Cart = lazy(() => import("./pages/shop/Cart.jsx"));
 const Wishlist = lazy(() => import("./pages/shop/Wishlist.jsx"));
-const Checkout = lazy(() => import("./pages/shop/Checkout.jsx"));
-const PaymentResult = lazy(() => import("./pages/shop/PaymentResult.jsx"));
-const Orders = lazy(() => import("./pages/shop/Orders.jsx"));
-const Wallet = lazy(() => import("./pages/shop/Wallet.jsx"));
+const Checkout = lazyRoute(() => import("./pages/shop/Checkout.jsx"));
+const PaymentResult = lazyRoute(() => import("./pages/shop/PaymentResult.jsx"));
+const Orders = lazyRoute(() => import("./pages/shop/Orders.jsx"));
+const Wallet = lazyRoute(() => import("./pages/shop/Wallet.jsx"));
+
+function lazyRoute(importPage) {
+  let pending;
+  const preload = () => {
+    pending ??= importPage().catch((error) => {
+      pending = undefined;
+      throw error;
+    });
+    return pending;
+  };
+  return { Page: lazy(preload), preload };
+}
+
+function protectedPage({ Page, preload }, props = {}, adminOnly = false) {
+  return (
+    <ProtectedRoute
+      key={adminOnly ? "admin" : "account"}
+      adminOnly={adminOnly}
+      preload={preload}
+      preloadTab={adminOnly ? adminTabLoaders[props.initialTab] : undefined}
+    >
+      <Page {...props} />
+    </ProtectedRoute>
+  );
+}
 
 function PageLoader() {
   return (
@@ -57,12 +83,10 @@ function PageLoader() {
   );
 }
 
-function RedirectTo({ to, onNavigate }) {
+function RedirectTo({ to }) {
   useEffect(() => {
-    const cleanTarget = to.split("?")[0] || "/";
-    window.history.replaceState({}, "", to);
-    onNavigate(normalizePath(cleanTarget));
-  }, [to, onNavigate]);
+    navigateTo(to, { replace: true });
+  }, [to]);
   return <PageLoader />;
 }
 
@@ -95,7 +119,28 @@ function normalizePath(rawPath) {
   return rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
 }
 
-function renderContent(path, onNavigate) {
+function getCurrentPath() {
+  return normalizePath(window.location.pathname);
+}
+
+function subscribeToPath(onChange) {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener("greenleaf-navigate", onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener("greenleaf-navigate", onChange);
+  };
+}
+
+function getPublicPreload(target) {
+  const path = normalizePath(new URL(target, window.location.origin).pathname);
+  if (path === "/") return Home.preload;
+  if (path === "/shop") return Shop.preload;
+  if (path.startsWith("/product/")) return ProductDetails.preload;
+  return null;
+}
+
+function renderContent(path) {
   const authRedirect = getAuthRedirectPath();
   const isAuthPage =
     path === "/login" ||
@@ -103,7 +148,7 @@ function renderContent(path, onNavigate) {
     path === "/register";
 
   if (authRedirect && isAuthPage) {
-    return <RedirectTo to={authRedirect} onNavigate={onNavigate} />;
+    return <RedirectTo to={getSignedInPath(authRedirect === "/admin" ? "admin" : undefined)} />;
   }
 
   if (path === "/forgot-password") return <ForgotPassword />;
@@ -111,201 +156,121 @@ function renderContent(path, onNavigate) {
   if (path === "/verify-email") return <VerifyEmail />;
   if (path === "/register") return <Register />;
   if (path === "/admin/login") return <Login />;
-  if (path === "/") return <Home />;
+  if (path === "/") return <Home.Page />;
 
-  if (path === "/shop") return <Shop />;
+  if (path === "/shop") return <Shop.Page />;
 
   if (path === "/product" || path.startsWith("/product/")) {
     const id = path === "/product" ? "" : path.replace("/product/", "");
-    return <ProductDetails productId={id} />;
+    return <ProductDetails.Page productId={id} />;
   }
 
   if (path === "/cart" || path === "/wishlist") {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin" />;
     }
     return path === "/cart" ? <Cart /> : <Wishlist />;
   }
 
   if (path === "/checkout") {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin" />;
     }
-    return (
-      <ProtectedRoute>
-        <Checkout />
-      </ProtectedRoute>
-    );
+    return protectedPage(Checkout);
   }
 
   if (path === "/payment/success" || path === "/payment/failed") {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin" />;
     }
-    return (
-      <ProtectedRoute>
-        <PaymentResult mode={path === "/payment/success" ? "success" : "failed"} />
-      </ProtectedRoute>
-    );
+    return protectedPage(PaymentResult, { mode: path === "/payment/success" ? "success" : "failed" });
   }
 
   if (path === "/orders") {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin/orders" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin/orders" />;
     }
-    return (
-      <ProtectedRoute>
-        <Orders />
-      </ProtectedRoute>
-    );
+    return protectedPage(Orders);
   }
 
   if (path.startsWith("/orders/")) {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin/orders" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin/orders" />;
     }
     const orderId = path.replace("/orders/", "").replace(/\/$/, "");
-    return (
-      <ProtectedRoute>
-        <Orders orderId={orderId} />
-      </ProtectedRoute>
-    );
+    return protectedPage(Orders, { orderId });
   }
 
   if (path === "/wallet") {
     if (authRedirect === "/admin") {
-      return <RedirectTo to="/admin" onNavigate={onNavigate} />;
+      return <RedirectTo to="/admin" />;
     }
-    return (
-      <ProtectedRoute>
-        <Wallet />
-      </ProtectedRoute>
-    );
+    return protectedPage(Wallet);
   }
 
   if (path === "/profile") {
-    return (
-      <ProtectedRoute>
-        <Profile />
-      </ProtectedRoute>
-    );
+    return protectedPage(Profile);
   }
 
   if (path === "/profile/edit") {
-    return (
-      <ProtectedRoute>
-        <EditProfile />
-      </ProtectedRoute>
-    );
+    return protectedPage(EditProfile);
   }
 
   if (path === "/change-email") {
-    return (
-      <ProtectedRoute>
-        <ChangeEmail />
-      </ProtectedRoute>
-    );
+    return protectedPage(ChangeEmail);
   }
 
   if (path === "/change-password") {
-    return (
-      <ProtectedRoute>
-        <ChangePassword />
-      </ProtectedRoute>
-    );
+    return protectedPage(ChangePassword);
   }
 
   if (path === "/addresses" || path === "/saved-addresses") {
-    return (
-      <ProtectedRoute>
-        <SavedAddresses />
-      </ProtectedRoute>
-    );
+    return protectedPage(SavedAddresses);
   }
 
   if (path === "/admin") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, {}, true);
   }
 
   if (path === "/admin/categories") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="categories" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "categories" }, true);
   }
 
   if (path === "/admin/products") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="products" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "products" }, true);
   }
 
   if (path === "/admin/orders") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="orders" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "orders" }, true);
   }
 
   if (path === "/admin/coupons") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="coupons" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "coupons" }, true);
   }
 
   if (path === "/admin/offers") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="offers" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "offers" }, true);
   }
 
   if (path === "/admin/reviews") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="reviews" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "reviews" }, true);
   }
 
   if (path === "/admin/analytics") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminDashboard initialTab="analytics" />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminDashboard, { initialTab: "analytics" }, true);
   }
 
   if (path === "/admin/users") {
-    return (
-      <ProtectedRoute adminOnly={true}>
-        <AdminUsers />
-      </ProtectedRoute>
-    );
+    return protectedPage(AdminUsers, {}, true);
   }
 
   return <Login />;
 }
 
 export default function App() {
-  const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const path = useSyncExternalStore(subscribeToPath, getCurrentPath);
 
   useEffect(() => {
-    function syncLocation() {
-      setPath(normalizePath(window.location.pathname));
-    }
-
     function handleDocumentClick(event) {
       if (
         event.defaultPrevented ||
@@ -325,35 +290,29 @@ export default function App() {
       navigateTo(target);
     }
 
-    window.addEventListener("popstate", syncLocation);
-    window.addEventListener("greenleaf-navigate", syncLocation);
-    document.addEventListener("click", handleDocumentClick);
-    return () => {
-      window.removeEventListener("popstate", syncLocation);
-      window.removeEventListener("greenleaf-navigate", syncLocation);
-      document.removeEventListener("click", handleDocumentClick);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const warm = () => {
-      import("./pages/shop/Shop.jsx");
-      import("./pages/shop/ProductDetails.jsx");
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(warm, { timeout: 1500 });
-      return () => window.cancelIdleCallback?.(id);
+    function preloadLink(event) {
+      if (navigator.connection?.saveData) return;
+      const anchor = event.target?.closest?.("a[href]");
+      const target = anchor && isInternalSpaTarget(anchor);
+      const preload = target && getPublicPreload(target);
+      if (preload) void preload().catch(() => {});
     }
-    const timer = setTimeout(warm, 600);
-    return () => clearTimeout(timer);
+
+    document.addEventListener("click", handleDocumentClick);
+    document.addEventListener("pointerover", preloadLink);
+    document.addEventListener("focusin", preloadLink);
+    return () => {
+      document.removeEventListener("click", handleDocumentClick);
+      document.removeEventListener("pointerover", preloadLink);
+      document.removeEventListener("focusin", preloadLink);
+    };
   }, []);
 
   const isAdminPage = path === "/admin" || path.startsWith("/admin/");
 
   return (
     <Suspense fallback={<PageLoader />}>
-      {renderContent(path, setPath)}
+      {renderContent(path)}
       {!isAdminPage && <Footer />}
     </Suspense>
   );

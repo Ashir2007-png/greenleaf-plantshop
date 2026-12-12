@@ -3,6 +3,7 @@ import "./EditProfile.css";
 import Header from "../../components/common/Header.jsx";
 
 import { AUTH_API } from "../../config/api.js";
+import { cachedFetch } from "../../utils/cachedFetch.js";
 import {
   clearAuthStorage,
   getAuthToken,
@@ -47,9 +48,9 @@ export default function EditProfile() {
 
     async function loadProfile() {
       try {
-        const response = await fetch(`${AUTH_API}/me`, {
+        const response = await cachedFetch(`${AUTH_API}/me`, {
           headers: { Authorization: `Bearer ${token}` },
-        });
+        }, 15000);
 
         if (response.status === 401 || response.status === 403) {
           clearAuthStorage();
@@ -110,7 +111,7 @@ export default function EditProfile() {
     setSaving(true);
 
     try {
-      const response = await fetch(`${AUTH_API}/me`, {
+      const response = await cachedFetch(`${AUTH_API}/me`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

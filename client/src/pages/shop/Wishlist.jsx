@@ -24,19 +24,18 @@ function getResolvedWishlistPrice(p) {
 }
 
 export default function Wishlist() {
-  const catalogRevision = useCatalogUpdates();
+  const token = getAuthToken();
+  const catalogRevision = useCatalogUpdates(Boolean(token));
   const wishlistRequestRef = useRef(0);
   const toastTimerRef = useRef(null);
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(token));
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [isClearingAll, setIsClearingAll] = useState(false);
   const [isMovingAll, setIsMovingAll] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
-
-  const token = getAuthToken();
 
   const showToast = useCallback((msg) => {
     if (toastTimerRef.current) {
@@ -58,15 +57,18 @@ export default function Wishlist() {
   }, []);
 
   useEffect(() => {
+    if (!token || loading || items.length > 0) return;
+    let active = true;
     cachedFetch(CATEGORIES_API, {}, 60000)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.categories)) {
+        if (active && Array.isArray(data?.categories)) {
           setCategories(data.categories.filter((c) => !c.isDeleted).slice(0, 4));
         }
       })
       .catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, [token, loading, items.length, catalogRevision]);
 
   const loadWishlist = useCallback(async ({ fresh = false } = {}) => {
     if (!token) {
@@ -282,7 +284,7 @@ export default function Wishlist() {
     };
   }, [items]);
 
-  if (loading) {
+  if (token && loading) {
     return (
       <div className="gl-wishlist-page">
         <Header activeNav="wishlist" />

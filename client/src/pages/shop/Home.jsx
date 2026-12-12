@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./Home.css";
+import "./HomeHero.css";
+import HomeHero from "./HomeHero.jsx";
 import Header from "../../components/common/Header.jsx";
 import {
   AUTH_API,
@@ -13,7 +15,6 @@ import { getAuthToken, getStoredUser } from "../../utils/auth.js";
 import {
   CLOUDINARY_CATEGORY_FALLBACKS,
   CLOUDINARY_PRODUCT_FALLBACKS,
-  HOME_HERO_IMAGE,
   optimizeCloudinaryUrl,
 } from "../../config/cloudinaryAssets.js";
 
@@ -24,12 +25,98 @@ function readWelcomeName() {
   return sessionStorage.getItem("greenleafWelcomeUser") || getStoredUser()?.name || "";
 }
 
+function mapHomeCategories(categories) {
+  return categories.filter((category) => !category.isDeleted).map((category, index) => {
+    const fallback = CLOUDINARY_CATEGORY_FALLBACKS[index % CLOUDINARY_CATEGORY_FALLBACKS.length];
+    return {
+      id: String(category._id),
+      _id: String(category._id),
+      tag: category.tag || "",
+      title: category.name,
+      desc: category.description || "Explore products in this category.",
+      img: category.image || fallback,
+      fallback,
+      href: `/shop?category=${category._id}`,
+    };
+  });
+}
+
+function mapHomeProducts(products) {
+  const fallbackImgs = CLOUDINARY_PRODUCT_FALLBACKS;
+  return products.filter((product) =>
+    product?.category && !product.category.isDeleted && product.isPublished &&
+    !product.isDeleted && !product.isBlocked && product.stock > 0
+  ).map((p, idx) => {
+    const fallback = fallbackImgs[idx % fallbackImgs.length];
+    const img =
+      Array.isArray(p.images) && p.images.length > 0 && p.images[0]
+        ? p.images[0]
+        : fallback;
+    const resolvedPrice =
+      typeof p.effectivePrice === "number"
+        ? p.effectivePrice
+        : typeof p.discountPrice === "number" &&
+            p.discountPrice > 0 &&
+            p.discountPrice < p.price
+        ? p.discountPrice
+        : p.price;
+    const hasDiscount = resolvedPrice < p.price;
+    const traits =
+      Array.isArray(p.highlights) && p.highlights.length > 0
+        ? p.highlights.slice(0, 2)
+        : [];
+
+    const catTags = ["all"];
+    const allHighlights = Array.isArray(p.highlights) ? p.highlights.join(" ") : "";
+    const textContent = `${p.name} ${p.description || ""} ${allHighlights} ${p.category?.name || ""}`.toLowerCase();
+    if (textContent.includes("pet") || textContent.includes("safe")) {
+      catTags.push("pet-friendly");
+    }
+    if (textContent.includes("low") || textContent.includes("light") || textContent.includes("shade")) {
+      catTags.push("low-light");
+    }
+    if (textContent.includes("air") || textContent.includes("purif") || textContent.includes("clean")) {
+      catTags.push("air-purifying");
+    }
+
+    return {
+      id: String(p._id),
+      _id: String(p._id),
+      name: p.name,
+      latin:
+        p.latin ||
+        (p.category?.name || "") ||
+        (p.description ? p.description.split(".")[0].slice(0, 36) : "") ||
+        "Plant",
+      tag:
+        p.tag ||
+        (hasDiscount
+          ? "Special Price"
+          : p.stock < 5
+          ? "Limited Stock"
+          : ""),
+      traits,
+      rating: typeof p.rating === "number" && p.rating > 0 ? p.rating : null,
+      reviews: typeof p.reviews === "number" && p.reviews > 0 ? p.reviews : 0,
+      price: resolvedPrice,
+      originalPrice: hasDiscount ? p.price : null,
+      categories: catTags,
+      img,
+      fallback,
+      stock: p.stock,
+      category: p.category,
+    };
+  });
+}
+
 export default function Home() {
   const catalogRevision = useCatalogUpdates();
-  const hasLoadedCatalogRef = useRef(false);
+  const categoriesLoaded = useRef(false);
+  const productsLoaded = useRef(false);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [activeTab, setActiveTab] = useState("all");
   const [welcomePreference, setWelcomePreference] = useState(readWelcomeName);
 
@@ -40,151 +127,52 @@ export default function Home() {
   const welcomeFullName = (welcomePreference || currentUser?.name || "Member").trim();
   const welcomeName = welcomeFullName.length <= 18 ? welcomeFullName : welcomeFullName.split(" ")[0];
 
+  useLayoutEffect(() => {
+    const shell = document.getElementById?.("greenleaf-home-shell");
+    if (!shell) return;
+    shell.remove();
+    if (window.location.hash === "#categories") {
+      document.getElementById("categories")?.scrollIntoView?.();
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
-    const isBackground = hasLoadedCatalogRef.current;
 
-    async function loadPublicCatalog() {
-      if (!isBackground) {
-        setLoadingCatalog(true);
-      }
+    async function loadCategories() {
+      if (!categoriesLoaded.current) setLoadingCategories(true);
       try {
-        const [catRes, prodRes] = await Promise.all([
-          cachedFetch(CATEGORIES_API, {}, 60000).catch(() => null),
-          cachedFetch(`${PRODUCTS_API}?limit=24&sort=newest`, {}, 30000).catch(() => null),
-        ]);
-
-        if (catRes && catRes.ok) {
-          const catData = await catRes.json();
-          if (Array.isArray(catData.categories)) {
-            const activeCats = catData.categories.filter((c) => !c.isDeleted);
-            if (isMounted) {
-              if (activeCats.length > 0) {
-                const fallbackImgs = CLOUDINARY_CATEGORY_FALLBACKS;
-                const mappedCats = activeCats.map((cat, idx) => ({
-                  id: String(cat._id),
-                  _id: String(cat._id),
-                  tag: cat.tag || "",
-                  title: cat.name,
-                  desc: cat.description || "Explore products in this category.",
-                  img: cat.image || fallbackImgs[idx % fallbackImgs.length],
-                  fallback: fallbackImgs[idx % fallbackImgs.length],
-                  href: `/shop?category=${cat._id}`,
-                }));
-                setCategories(mappedCats);
-              } else {
-                setCategories([]);
-              }
-            }
-          }
-        } else if (isMounted && !isBackground) {
-          setCategories([]);
-        }
-
-        if (prodRes && prodRes.ok) {
-          const prodData = await prodRes.json();
-          if (Array.isArray(prodData.products)) {
-            const activeProds = prodData.products.filter(
-              (p) =>
-                p &&
-                p.category &&
-                !p.category.isDeleted &&
-                p.isPublished &&
-                !p.isDeleted &&
-                !p.isBlocked &&
-                p.stock > 0
-            );
-            if (isMounted) {
-              if (activeProds.length > 0) {
-                const fallbackImgs = CLOUDINARY_PRODUCT_FALLBACKS;
-                const mappedProds = activeProds.map((p, idx) => {
-                  const fallback = fallbackImgs[idx % fallbackImgs.length];
-                  const img =
-                    Array.isArray(p.images) && p.images.length > 0 && p.images[0]
-                      ? p.images[0]
-                      : fallback;
-                  const resolvedPrice =
-                    typeof p.effectivePrice === "number"
-                      ? p.effectivePrice
-                      : typeof p.discountPrice === "number" &&
-                          p.discountPrice > 0 &&
-                          p.discountPrice < p.price
-                      ? p.discountPrice
-                      : p.price;
-                  const hasDiscount = resolvedPrice < p.price;
-                  const traits =
-                    Array.isArray(p.highlights) && p.highlights.length > 0
-                      ? p.highlights.slice(0, 2)
-                      : [];
-
-                  const catTags = ["all"];
-                  const allHighlights = Array.isArray(p.highlights) ? p.highlights.join(" ") : "";
-                  const textContent = `${p.name} ${p.description || ""} ${allHighlights} ${p.category?.name || ""}`.toLowerCase();
-                  if (textContent.includes("pet") || textContent.includes("safe")) {
-                    catTags.push("pet-friendly");
-                  }
-                  if (textContent.includes("low") || textContent.includes("light") || textContent.includes("shade")) {
-                    catTags.push("low-light");
-                  }
-                  if (textContent.includes("air") || textContent.includes("purif") || textContent.includes("clean")) {
-                    catTags.push("air-purifying");
-                  }
-
-                  return {
-                    id: String(p._id),
-                    _id: String(p._id),
-                    name: p.name,
-                    latin:
-                      p.latin ||
-                      (p.category?.name || "") ||
-                      (p.description ? p.description.split(".")[0].slice(0, 36) : "") ||
-                      "Plant",
-                    tag:
-                      p.tag ||
-                      (hasDiscount
-                        ? "Special Price"
-                        : p.stock < 5
-                        ? "Limited Stock"
-                        : ""),
-                    traits,
-                    rating: typeof p.rating === "number" && p.rating > 0 ? p.rating : null,
-                    reviews: typeof p.reviews === "number" && p.reviews > 0 ? p.reviews : 0,
-                    price: resolvedPrice,
-                    originalPrice: hasDiscount ? p.price : null,
-                    categories: catTags,
-                    img,
-                    fallback,
-                    stock: p.stock,
-                    category: p.category,
-                  };
-                });
-                setProducts(mappedProds);
-              } else {
-                setProducts([]);
-              }
-            }
-          } else if (isMounted && !isBackground) {
-            setProducts([]);
-          }
-        } else if (isMounted && !isBackground) {
-          setProducts([]);
-        }
-
-        if (isMounted && (catRes?.ok || prodRes?.ok)) {
-          hasLoadedCatalogRef.current = true;
+        const response = await cachedFetch(CATEGORIES_API, {}, 60000);
+        const data = response.ok ? await response.json() : null;
+        if (isMounted && Array.isArray(data?.categories)) {
+          setCategories(mapHomeCategories(data.categories));
+          categoriesLoaded.current = true;
         }
       } catch {
-        if (isMounted && !isBackground) {
-          setCategories([]);
-          setProducts([]);
-        }
+        // Keep the last successful categories visible during a transient refresh failure.
       } finally {
-        if (isMounted) setLoadingCatalog(false);
+        if (isMounted) setLoadingCategories(false);
       }
     }
 
-    loadPublicCatalog();
+    async function loadProducts() {
+      if (!productsLoaded.current) setLoadingProducts(true);
+      try {
+        const response = await cachedFetch(`${PRODUCTS_API}?limit=24&sort=newest`, {}, 30000);
+        const data = response.ok ? await response.json() : null;
+        if (isMounted && Array.isArray(data?.products)) {
+          setProducts(mapHomeProducts(data.products));
+          productsLoaded.current = true;
+        }
+      } catch {
+        // Keep the last successful products visible during a transient refresh failure.
+      } finally {
+        if (isMounted) setLoadingProducts(false);
+      }
+    }
 
+    loadCategories();
+    loadProducts();
     return () => {
       isMounted = false;
     };
@@ -236,88 +224,7 @@ export default function Home() {
     <div className="gl-home-page">
       <Header activeNav="home" />
 
-      <section className="gl-home-hero">
-        <div className="gl-hero-card">
-          <picture>
-            <source
-              media={HOME_HERO_IMAGE.mobileMedia}
-              srcSet={HOME_HERO_IMAGE.mobile}
-            />
-            <img
-              className="gl-hero-photo"
-              src={HOME_HERO_IMAGE.desktop}
-              alt=""
-              fetchPriority="high"
-            />
-          </picture>
-          <div className="gl-hero-overlay" />
-          <div className="gl-hero-content">
-            <div className="gl-hero-pill">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 10v-5" />
-                <path d="M9 7a3 3 0 0 1 6 0" />
-                <path d="M5 10h14" />
-                <path d="M6.5 10l1.3 9.1a2 2 0 0 0 2 1.7h4.4a2 2 0 0 0 2-1.7l1.3-9.1" />
-              </svg>
-              <span>PLANTS FOR YOUR HOME</span>
-            </div>
-
-            <h1 className="gl-hero-title">
-              Bring a little green <br />
-              <em>into your home.</em>
-            </h1>
-
-            <p className="gl-hero-desc">
-              Explore plants and find your favorites for your home.
-            </p>
-
-            <div className="gl-hero-actions">
-              <a href="/shop" className="gl-hero-btn-primary">
-                <span>Shop All Plants</span>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ width: "16px", height: "16px" }}
-                  aria-hidden="true"
-                >
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </a>
-
-              <a href="#categories" className="gl-hero-btn-secondary">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ width: "16px", height: "16px" }}
-                  aria-hidden="true"
-                >
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-                </svg>
-                <span>Browse Categories</span>
-              </a>
-            </div>
-
-          </div>
-        </div>
-      </section>
+      <HomeHero />
 
       <section id="categories" className="gl-section-container">
         <div className="gl-section-header-row">
@@ -346,7 +253,7 @@ export default function Home() {
           </a>
         </div>
 
-        {loadingCatalog ? (
+        {loadingCategories ? (
           <div style={{ textAlign: "center", padding: "48px 0", color: "#64776a" }}>
             <p>Loading categories...</p>
           </div>
@@ -411,7 +318,7 @@ export default function Home() {
           </div>
         </div>
 
-        {loadingCatalog ? (
+        {loadingProducts ? (
           <div style={{ textAlign: "center", padding: "64px 0", color: "#64776a" }}>
             <p>Loading plants...</p>
           </div>

@@ -487,145 +487,6 @@
   margin: 0;
 }
 
-.gl-home-hero {
-  max-width: 1240px;
-  margin: 16px auto 36px auto;
-  padding: 0 24px;
-  background: transparent;
-}
-
-.gl-hero-card {
-  position: relative;
-  border-radius: 24px;
-  overflow: hidden;
-  min-height: 560px;
-  display: flex;
-  align-items: center;
-  background: #f5f6f0;
-  box-shadow: 0 18px 55px rgba(30, 60, 39, 0.09);
-  border: 1px solid #e2e9df;
-}
-
-.gl-hero-photo {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center right;
-}
-
-.gl-hero-overlay {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(90deg, rgba(245, 246, 240, 0.96) 0%, rgba(245, 246, 240, 0.92) 34%, rgba(245, 246, 240, 0.55) 58%, rgba(245, 246, 240, 0.12) 76%, transparent 100%),
-    linear-gradient(180deg, transparent 65%, #f5f6f0 100%);
-  pointer-events: none;
-}
-
-.gl-hero-content {
-  position: relative;
-  z-index: 2;
-  max-width: 620px;
-  padding: 44px 40px;
-}
-
-.gl-hero-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #edf3e9;
-  border: 1px solid #d6e4ce;
-  color: #62836a;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin-bottom: 22px;
-}
-
-.gl-hero-pill svg {
-  width: 14px;
-  height: 14px;
-  color: #62836a;
-}
-
-.gl-hero-title {
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: 52px;
-  font-weight: 700;
-  line-height: 1.15;
-  color: #183f2b;
-  margin: 0 0 16px 0;
-  letter-spacing: -0.02em;
-}
-
-.gl-hero-title em {
-  font-style: italic;
-  font-weight: 500;
-  color: #829c6d;
-}
-
-.gl-hero-desc {
-  font-size: 15.5px;
-  line-height: 1.6;
-  color: #64776a;
-  margin: 0 0 28px 0;
-  max-width: 480px;
-}
-
-.gl-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 38px;
-  flex-wrap: wrap;
-}
-
-.gl-hero-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #214c34;
-  color: #ffffff;
-  padding: 13px 24px;
-  border-radius: 9px;
-  font-size: 14.5px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(33, 76, 52, 0.22);
-}
-
-.gl-hero-btn-primary:hover {
-  background: #173b28;
-  transform: translateY(-1px);
-}
-
-.gl-hero-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #fafcf9;
-  color: #214c34;
-  border: 1px solid #dce7dc;
-  padding: 13px 22px;
-  border-radius: 9px;
-  font-size: 14.5px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 6px rgba(30, 60, 39, 0.04);
-}
-
-.gl-hero-btn-secondary:hover {
-  background: #fafcf9;
-  border-color: #8b9b8d;
-  transform: translateY(-1px);
-}
-
 .gl-hero-features {
   display: flex;
   align-items: stretch;
@@ -678,24 +539,6 @@
 }
 
 @media (max-width: 992px) {
-  .gl-hero-card {
-    min-height: auto;
-    border-radius: 16px;
-  }
-  .gl-hero-photo {
-    object-position: center;
-  }
-  .gl-hero-overlay {
-    background:
-      linear-gradient(180deg, rgba(245, 246, 240, 0.94) 0%, rgba(245, 246, 240, 0.88) 70%, #f5f6f0 100%);
-  }
-  .gl-hero-content {
-    padding: 32px 20px;
-    max-width: 100%;
-  }
-  .gl-hero-title {
-    font-size: 38px;
-  }
   .gl-hero-features {
     flex-direction: column;
   }
@@ -1344,38 +1187,6 @@
     max-width: 100%;
     width: 100%;
   }
-  .gl-home-hero {
-    padding: 0 14px;
-    margin: 12px auto 20px auto;
-  }
-  .gl-hero-card {
-    min-height: 0;
-    border-radius: 18px;
-  }
-  .gl-hero-content {
-    padding: 24px 18px;
-  }
-  .gl-hero-pill {
-    margin-bottom: 14px;
-  }
-  .gl-hero-title {
-    font-size: 30px;
-    line-height: 1.18;
-    margin-bottom: 10px;
-  }
-  .gl-hero-desc {
-    font-size: 14px;
-    margin-bottom: 20px;
-  }
-  .gl-hero-actions {
-    gap: 10px;
-    margin-bottom: 6px;
-  }
-  .gl-hero-btn-primary,
-  .gl-hero-btn-secondary {
-    padding: 11px 16px;
-    font-size: 13.5px;
-  }
   .gl-section-container {
     padding: 32px 14px;
   }
@@ -1455,14 +1266,6 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-  }
-  .gl-hero-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .gl-hero-btn-primary,
-  .gl-hero-btn-secondary {
-    justify-content: center;
   }
   .gl-toast {
     left: 14px;

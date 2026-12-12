@@ -392,7 +392,7 @@ export default function ProductReviews({ productId, onSummaryChange }) {
   const displayedRating = hoverRating || formRating;
 
   return (
-    <section id="product-reviews" className="gl-reviews-section" aria-label="Customer Reviews">
+    <div className="gl-reviews-section">
       <div className="gl-reviews-header">
         <div>
           <span className="gl-reviews-kicker">Verified Customer Feedback</span>
@@ -854,6 +854,6 @@ export default function ProductReviews({ productId, onSummaryChange }) {
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

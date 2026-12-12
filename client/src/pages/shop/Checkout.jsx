@@ -51,20 +51,24 @@ export default function Checkout() {
   const couponLoadingRef = useRef(false);
   const [couponError, setCouponError] = useState("");
   const [availableCoupons, setAvailableCoupons] = useState([]);
+  const checkoutReady = !loading && Boolean(preview);
 
   useEffect(() => {
+    if (!checkoutReady) return;
+    const controller = new AbortController();
     async function fetchActiveCoupons() {
       try {
-        const res = await apiFetch(`${COUPONS_API}/active`);
-        if (res?.coupons && Array.isArray(res.coupons)) {
+        const res = await apiFetch(`${COUPONS_API}/active`, { signal: controller.signal });
+        if (!controller.signal.aborted && Array.isArray(res?.coupons)) {
           setAvailableCoupons(res.coupons);
         }
       } catch {
-        setAvailableCoupons([]);
+        if (!controller.signal.aborted) setAvailableCoupons([]);
       }
     }
     fetchActiveCoupons();
-  }, []);
+    return () => controller.abort();
+  }, [checkoutReady]);
 
   const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const isBuyNow = searchParams.get("buyNow") === "1" || searchParams.get("buyNow") === "true";

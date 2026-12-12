@@ -430,6 +430,10 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
 
   // 1. Admin role isolation on cart & customer order mutation endpoints
   assert.equal((await request("/cart", { user: admin })).status, 403);
+  for (const path of ["/cart/count", "/wishlist/count"]) {
+    assert.equal((await fetch(`${origin}${path}`)).status, 401);
+    assert.equal((await request(path, { user: admin })).status, 403);
+  }
   assert.equal((await request("/cart/add", { user: admin, method: "POST", body: { productId: product.id, quantity: 1 } })).status, 403);
   assert.equal((await request(`/cart/item/${product.id}`, { user: admin, method: "PATCH", body: { quantity: 1 } })).status, 403);
   assert.equal((await request(`/cart/item/${product.id}`, { user: admin, method: "DELETE" })).status, 403);
@@ -443,6 +447,7 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
 
   assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 11 } })).status, 400);
   assert.equal((await request("/cart/add", { method: "POST", body: { productId: product.id, quantity: 6 } })).status, 200);
+  assert.deepEqual(await request("/cart/count"), { status: 200, value: { itemsCount: 6 } });
 
   // Admin lowers stock below cart quantity via quick-stock API (with invalid input rejections too)
   assert.equal((await request(`/admin/products/${product.id}/stock`, { user: admin, method: "PATCH", body: { stock: -1 } })).status, 400);
@@ -580,6 +585,7 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
   assert.equal(wishZero.status, 200);
   assert.equal(wishZero.value.count, 1);
   assert.equal(wishZero.value.items[0]._id, zeroProd.id);
+  assert.deepEqual(await request("/wishlist/count"), { status: 200, value: { count: 1 } });
   const moveZero = await request(`/wishlist/move-to-cart/${zeroProd.id}`, { method: "POST" });
   assert.equal(moveZero.status, 400);
   const moveAllZero = await request("/wishlist/move-all-to-cart", { method: "POST" });
@@ -587,6 +593,7 @@ test("cart guards, inventory updates, order filtering counts, status notes and f
   await Product.updateOne({ _id: zeroProd._id }, { $set: { isDeleted: true } });
   const wishAfterDelete = await request("/wishlist");
   assert.equal(wishAfterDelete.value.count, 0);
+  assert.deepEqual(await request("/wishlist/count"), { status: 200, value: { count: 0 } });
 
   // Promotional offers integration in Cart, Buy Now, and Order creation
   const now = new Date();

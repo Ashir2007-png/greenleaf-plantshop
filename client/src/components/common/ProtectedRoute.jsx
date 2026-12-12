@@ -11,8 +11,21 @@ import {
   isTokenUsable,
 } from "../../utils/auth.js";
 
-export default function ProtectedRoute({ children, adminOnly = false }) {
+function redirectToLogin() {
+  const { pathname, search, hash } = window.location;
+  if (pathname === "/login") return;
+  const params = new URLSearchParams({ redirect: `${pathname}${search}${hash}` });
+  navigateTo(`/login?${params}`, { replace: true });
+}
+
+export default function ProtectedRoute({ children, adminOnly = false, preload, preloadTab }) {
   const [authStatus, setAuthStatus] = useState("checking");
+
+  useEffect(() => {
+    if (!isTokenUsable(getAuthToken())) return;
+    if (preload) void preload().catch(() => {});
+    if (preloadTab) void preloadTab().catch(() => {});
+  }, [preload, preloadTab]);
 
   useEffect(() => {
     let isMounted = true;
@@ -26,7 +39,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
         }
         if (isMounted) {
           setAuthStatus("unauthenticated");
-          navigateTo("/login", { replace: true });
+          redirectToLogin();
         }
         return;
       }
@@ -46,7 +59,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
           clearAuthStorage();
           if (isMounted) {
             setAuthStatus("unauthenticated");
-            navigateTo("/login", { replace: true });
+            redirectToLogin();
           }
           return;
         }
@@ -87,7 +100,7 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
           clearAuthStorage();
           if (isMounted) {
             setAuthStatus("unauthenticated");
-            navigateTo("/login", { replace: true });
+            redirectToLogin();
           }
         }
       }

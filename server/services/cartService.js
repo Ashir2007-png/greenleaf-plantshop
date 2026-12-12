@@ -198,10 +198,15 @@ export async function addCartProduct(user, productId, quantity = 1) {
   return product;
 }
 
-export async function getCart({ user } = {}) {
+export async function getCart({ user, countOnly = false } = {}) {
   try {
     if (user?.role === "admin") {
       return { status: 403, body: { message: "Administrators do not have a shopping cart" } };
+    }
+    if (countOnly) {
+      const cart = await Cart.findOne({ user: user._id }).select("items.quantity -_id").lean();
+      const itemsCount = (cart?.items || []).reduce((sum, item) => sum + item.quantity, 0);
+      return { status: 200, body: { itemsCount } };
     }
     return { status: 200, body: await readCart(user._id) };
   } catch {

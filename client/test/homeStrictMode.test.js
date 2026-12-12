@@ -195,8 +195,12 @@ test("Home and Cart render fetched data instead of hanging in React StrictMode",
   };
 
   let productTitle = "Monstera Deliciosa";
+  let releaseCategories;
+  const categoriesReady = new Promise((resolve) => { releaseCategories = resolve; });
+  t.after(() => releaseCategories());
   globalThis.fetch = async (url) => {
     if (String(url).includes("/api/categories")) {
+      await categoriesReady;
       return new Response(
         JSON.stringify({
           categories: [{ _id: "cat1", name: "Indoor Plants", isDeleted: false }],
@@ -287,6 +291,9 @@ test("Home and Cart render fetched data instead of hanging in React StrictMode",
 
   await waitForCondition(() => homeContainer.textContent.includes("Monstera Deliciosa"));
   assert.equal(homeContainer.textContent.includes("Loading plants..."), false);
+  assert.equal(homeContainer.textContent.includes("Loading categories..."), true);
+  releaseCategories();
+  await waitForCondition(() => !homeContainer.textContent.includes("Loading categories..."));
   assert.equal(homeContainer.textContent.includes("Indoor Plants"), true);
   assert.equal(homeContainer.textContent.includes("View"), true);
   assert.equal(homeContainer.textContent.includes("In Cart"), false);

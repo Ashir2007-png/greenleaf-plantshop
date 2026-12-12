@@ -85,3 +85,30 @@ export function getAuthRedirectPath() {
   }
   return "/";
 }
+
+export function getSafeAuthRedirect() {
+  if (typeof window === "undefined") return null;
+  const { origin, search } = window.location;
+  const redirect = new URLSearchParams(search).get("redirect");
+  if (!redirect?.startsWith("/") || redirect.startsWith("//")) return null;
+
+  try {
+    const target = new URL(redirect, origin);
+    const path = target.pathname.replace(/\/+$/, "") || "/";
+    if (target.origin !== origin || path.startsWith("/api/") ||
+        ["/login", "/admin/login", "/register", "/api"].includes(path)) {
+      return null;
+    }
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function getSignedInPath(role) {
+  const redirect = getSafeAuthRedirect();
+  if (role === "admin") {
+    return redirect?.startsWith("/admin/") ? redirect : "/admin";
+  }
+  return redirect || "/";
+}

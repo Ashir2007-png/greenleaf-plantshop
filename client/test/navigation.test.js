@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { navigateTo } from "../src/utils/navigation.js";
 import { cachedFetch, invalidateClientCache } from "../src/utils/cachedFetch.js";
 import { resolveApiOrigin } from "../src/config/api.js";
+import { getSafeAuthRedirect, getSignedInPath } from "../src/utils/auth.js";
 
 test("navigateTo uses History API and emits greenleaf-navigate without full reload", () => {
   const savedWindow = globalThis.window;
@@ -52,6 +53,26 @@ test("navigateTo uses History API and emits greenleaf-navigate without full relo
   } finally {
     globalThis.window = savedWindow;
     globalThis.CustomEvent = savedCustomEvent;
+  }
+});
+
+test("sign-in destinations keep internal deep links and discard invalid redirect targets", (t) => {
+  const savedWindow = globalThis.window;
+  t.after(() => { globalThis.window = savedWindow; });
+  globalThis.window = { location: { origin: "https://greenleaf.example" } };
+  const setRedirect = (redirect) => {
+    window.location.search = `?redirect=${encodeURIComponent(redirect)}`;
+  };
+
+  setRedirect("/checkout?buyNow=1&quantity=2#order-summary");
+  assert.equal(getSignedInPath("customer"), "/checkout?buyNow=1&quantity=2#order-summary");
+  assert.equal(getSignedInPath("admin"), "/admin");
+  setRedirect("/admin/orders?orderId=123");
+  assert.equal(getSignedInPath("admin"), "/admin/orders?orderId=123");
+
+  for (const invalid of ["//elsewhere.example/", "/\\elsewhere.example/", "/orders/../login/", "/api/orders"]) {
+    setRedirect(invalid);
+    assert.equal(getSafeAuthRedirect(), null);
   }
 });
 
